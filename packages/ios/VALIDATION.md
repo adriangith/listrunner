@@ -1,5 +1,24 @@
 # Reusable store framework validation
 
+## Shopping widgets — physical iPhone acceptance (8 December 2026)
+
+Branch `feat/widgets`, app revision `4838479f648e99d653962cdd16c923b3c490fb7c`.
+Desktop Xcode build `56015-2` signed the app and widget extension from the
+isolated widgets worktree. The app was installed in place and launched on
+**Adrian’s iPhone** (iPhone 17e, iOS 27.2.1).
+
+**User hands-on acceptance.** The user confirmed the app installed and ticking
+an item from the widget worked on their iPhone. The user has not yet confirmed
+Lock Screen privacy while the phone is locked.
+
+**Data preservation.** The verified pre-install backup is
+`/Users/adrianzafir/listrunner-backups/iphone-widgets-20261208T220559-kU6Wo8/private-shopping.sqlite`.
+It contains 31 items. The private database and its SQLite write log matched the
+pre-install copy byte for byte after the update. Bunnings showed 7 pending items
+before and after; iOS blocked direct export of the App Group database, so the
+full post-migration count was not independently checked. The screenshot and
+install and launch logs are in the same backup directory.
+
 ## Inbox list (17 November 2026)
 
 Branch `feat/inbox-list`, tested in Mac worktree `~/Projects/listrunner-worktrees/inbox-list` on simulator iPhone 18 Pro `BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F`.
