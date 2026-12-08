@@ -1,7 +1,7 @@
 import AppIntents
 import Combine
-import Darwin
 import Foundation
+import notify
 import WidgetKit
 
 enum WidgetRefresh {
