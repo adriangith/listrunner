@@ -17,7 +17,7 @@
 		A10000000000000000000010 /* RecoverySupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* RecoverySupport.swift */; };
 		A10000000000000000000011 /* AppRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* AppRecovery.swift */; };
 		A10000000000000000000012 /* RecoveryServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* RecoveryServices.swift */; };
-		A10000000000000000000034 /* SharedShoppingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000034 /* SharedShoppingStore.swift */; };
+		AD2100000000000000000001 /* SharedShoppingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000001 /* SharedShoppingStore.swift */; };
 		A10000000000000000000013 /* StoreConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* StoreConfiguration.swift */; };
 		A10000000000000000000014 /* ShoppingLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* ShoppingLists.swift */; };
 		A10000000000000000000015 /* StoreSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000015 /* StoreSessions.swift */; };
@@ -90,8 +90,8 @@
 		B10000000000000000000010 /* RecoverySupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoverySupport.swift; sourceTree = "<group>"; };
 		B10000000000000000000011 /* AppRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRecovery.swift; sourceTree = "<group>"; };
 		B10000000000000000000012 /* RecoveryServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryServices.swift; sourceTree = "<group>"; };
-		B10000000000000000000034 /* SharedShoppingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShoppingStore.swift; sourceTree = "<group>"; };
-		B10000000000000000000035 /* ListRunner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ListRunner.entitlements; sourceTree = "<group>"; };
+		BD2100000000000000000001 /* SharedShoppingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShoppingStore.swift; sourceTree = "<group>"; };
+		BD2100000000000000000002 /* ListRunner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ListRunner.entitlements; sourceTree = "<group>"; };
 		B10000000000000000000013 /* StoreConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreConfiguration.swift; sourceTree = "<group>"; };
 		B10000000000000000000014 /* ShoppingLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingLists.swift; sourceTree = "<group>"; };
 		B10000000000000000000015 /* StoreSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSessions.swift; sourceTree = "<group>"; };
@@ -210,8 +210,8 @@
 				B10000000000000000000010 /* RecoverySupport.swift */,
 				B10000000000000000000011 /* AppRecovery.swift */,
 				B10000000000000000000012 /* RecoveryServices.swift */,
-				B10000000000000000000034 /* SharedShoppingStore.swift */,
-				B10000000000000000000035 /* ListRunner.entitlements */,
+				BD2100000000000000000001 /* SharedShoppingStore.swift */,
+				BD2100000000000000000002 /* ListRunner.entitlements */,
 				B10000000000000000000013 /* StoreConfiguration.swift */,
 				B10000000000000000000014 /* ShoppingLists.swift */,
 				B10000000000000000000015 /* StoreSessions.swift */,
@@ -386,7 +386,7 @@
 				A10000000000000000000010 /* RecoverySupport.swift in Sources */,
 				A10000000000000000000011 /* AppRecovery.swift in Sources */,
 				A10000000000000000000012 /* RecoveryServices.swift in Sources */,
-				A10000000000000000000034 /* SharedShoppingStore.swift in Sources */,
+				AD2100000000000000000001 /* SharedShoppingStore.swift in Sources */,
 				A10000000000000000000013 /* StoreConfiguration.swift in Sources */,
 				A10000000000000000000014 /* ShoppingLists.swift in Sources */,
 				A10000000000000000000015 /* StoreSessions.swift in Sources */,

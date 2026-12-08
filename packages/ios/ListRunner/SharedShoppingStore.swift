@@ -214,9 +214,12 @@ extension SharedShoppingStore {
         let container = try openPrepared()
         let fresh = container.mainContext
         let changed = try fresh.fetch(FetchDescriptor<GroceryItem>(predicate: #Predicate { $0.widgetTickRevision != nil }))
+        let current = try context.fetch(FetchDescriptor<GroceryItem>())
+        let localRows = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
         for source in changed {
-            guard let item: GroceryItem = context.registeredModel(for: source.persistentModelID),
-                  !item.isDeleted else { continue }
+            // A PersistentIdentifier belongs to its coordinator; the app and
+            // the fresh reader agree on the item's stored UUID.
+            guard let item = localRows[source.id], !item.isDeleted else { continue }
             let wasPending = item.statusRevision == source.widgetPreviousStatusRevision
             if wasPending {
                 item.statusRawValue = source.statusRawValue
