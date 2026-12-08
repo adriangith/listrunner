@@ -35,6 +35,34 @@ The verifier requires every canonical JSON file (including Bunnings) to be byte-
 
 ## Current implementation
 
+### Shopping widgets and Quick Add
+
+- **Checklist** shows pending items in saved list order. On the Home Screen,
+  tick an item without launching ListRunner. On the Lock Screen, the
+  rectangular widget offers one item to tick after authentication; inline
+  and circular show the remaining count and open the list.
+- **Your Lists** shows pending item counts for enabled lists. Each row opens
+  that list. **Quick Add** opens the existing item editor. The matching
+  **Add item** Control Center control requires iOS 18 or later. Extra Large
+  Portrait requires iOS 27 or later; the other widgets require iOS 17 or later.
+- A tick marks the item Added in every list it belongs to, just as the app
+  does. It never changes a retailer cart. For imports that keep Apple
+  Reminders links, the committed tick queues the app's usual best-effort
+  writeback when ListRunner next opens and linked writeback is enabled.
+
+The first launch with widgets moves the shopping database into
+`group.com.adrianzafir.listrunner`. The app stages a SQLite backup, including
+committed WAL data, upgrades it and verifies it before publishing it to the
+extension. The private original stays in place for recovery. List content has
+one writable database after the move. The extension reads a small
+app-published list directory for visibility; it does not load retailer
+sessions or the app's private defaults.
+
+The `ListRunner` scheme embeds `ListRunnerWidgets.appex`. The app and extension
+must both provision `group.com.adrianzafir.listrunner` with the ListRunner
+development team. `tests/run-recovery-tests.sh` exercises interrupted
+migration, widget reads, competing writes, stale taps, app refresh and routes.
+
 ### All items toolbar filter
 
 All items places an icon-only Filter menu immediately before Settings in one

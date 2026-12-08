@@ -8,6 +8,15 @@ import WebKit
 struct RecoveryTests {
     @MainActor
     static func main() async throws {
+        let arguments = CommandLine.arguments
+        if arguments.count == 6, arguments[1] == "--widget-tick" {
+            let store = SharedShoppingStore(root: URL(fileURLWithPath: arguments[2], isDirectory: true))
+            let listID = UUID(uuidString: arguments[3])!
+            let action = WidgetItemTick(listID: listID, itemID: UUID(uuidString: arguments[4])!,
+                                        expectedRevision: UUID(uuidString: arguments[5]))
+            print(try store.tick(action) { [listID] } ? "applied" : "ignored")
+            return
+        }
         var checks = 0
         func check(_ value: @autoclosure () -> Bool, _ message: String) {
             precondition(value(), message)
@@ -2085,8 +2094,173 @@ struct RecoveryTests {
         try storage.container!.mainContext.save()
         storage.resetAfterConfirmation()
         let healthyCount = try storage.container!.mainContext.fetchCount(FetchDescriptor<GroceryItem>())
-        check(healthyCount == 1, "healthy open database cannot be reset through recovery")
-        let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)
+         check(healthyCount == 1, "healthy open database cannot be reset through recovery")
+
+        do {
+            let originalURL = root.appendingPathComponent("old-v4.store")
+            let colesID = StoreID.coles.listID
+            let woolworthsID = StoreID.woolworths.listID
+            let originalSchema = Schema(versionedSchema: ShoppingSchemaV4.self)
+            let original = try ModelContainer(for: originalSchema, configurations: ModelConfiguration(url: originalURL))
+            let oldItem = ShoppingSchemaV4.GroceryItem(name: "Milk", position: 4, listID: colesID)
+            oldItem.paprikaReminderID = "widget-test-reminder"
+            oldItem.quantityAmount = 2
+            oldItem.quantityUnit = "l"
+            let membershipA = ShoppingSchemaV4.GroceryMembership(id: UUID(), item: oldItem, listID: colesID, position: 4)
+            let membershipB = ShoppingSchemaV4.GroceryMembership(id: UUID(), item: oldItem, listID: woolworthsID, position: 2)
+            original.mainContext.insert(oldItem)
+            original.mainContext.insert(membershipA)
+            original.mainContext.insert(membershipB)
+            try original.mainContext.save()
+            let id = oldItem.id
+            let privateBefore = try Data(contentsOf: originalURL)
+            let shared = SharedShoppingStore(root: root.appendingPathComponent("app-group", isDirectory: true))
+            do {
+                _ = try shared.prepare(legacyURL: originalURL, legacySelectedID: nil) { throw InjectedFailure.unavailable }
+                preconditionFailure("should simulate interrupted move")
+            } catch InjectedFailure.unavailable {}
+            check(!FileManager.default.fileExists(atPath: shared.storeURL.path), "interrupted migration stays unpublished")
+            let privateAfterInterruption = try Data(contentsOf: originalURL)
+            check(privateBefore == privateAfterInterruption, "interrupted copy does not change the private database")
+            do {
+                _ = try shared.openPrepared()
+                preconditionFailure("widget cannot use staging")
+            } catch SharedShoppingStoreError.notPrepared {}
+
+            let app = LocalDataController(diagnostics: memory, defaults: defaults,
+                                          sharedStorage: .success(shared), legacyStoreURL: originalURL)
+            func grocery(in context: ModelContext) throws -> GroceryItem {
+                try context.fetch(FetchDescriptor<GroceryItem>(predicate: #Predicate { $0.id == id })).first!
+            }
+            let appContext = app.container!.mainContext
+            let retained = try grocery(in: appContext)
+            check(retained.name == "Milk" && retained.quantityAmount == 2 && retained.quantityUnit == "l"
+                  && retained.paprikaReminderID == "widget-test-reminder" && retained.status == .pending
+                  && retained.listIDs.count == 2 && retained.sortPosition(in: woolworthsID) == 2,
+                  "retry migrates the exact V4 item and WAL-backed memberships")
+            let privateAfterMigration = try Data(contentsOf: originalURL)
+            check(privateBefore == privateAfterMigration, "successful move keeps the original backup")
+
+            func startWidgetTick(revision: UUID? = nil, listID: UUID = StoreID.coles.listID) throws -> Process {
+                let runner = Process()
+                runner.executableURL = URL(fileURLWithPath: arguments[0])
+                runner.arguments = ["--widget-tick", shared.root.path, listID.uuidString, id.uuidString,
+                                    revision?.uuidString ?? "legacy"]
+                runner.standardOutput = Pipe()
+                try runner.run()
+                return runner
+            }
+            func result(_ runner: Process) -> String {
+                runner.waitUntilExit()
+                precondition(runner.terminationStatus == 0, "independent widget process failed")
+                let output = (runner.standardOutput as! Pipe).fileHandleForReading.readDataToEndOfFile()
+                return String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            let wrongList = try startWidgetTick(listID: StoreID.bunnings.listID)
+            check(result(wrongList) == "ignored", "stale widget membership may not change the item")
+            let wrongRevision = try startWidgetTick(revision: UUID())
+            check(result(wrongRevision) == "ignored", "stale widget status revision may not change the item")
+            retained.name = "Full cream milk"
+            let first = try startWidgetTick()
+            let second = try startWidgetTick(listID: woolworthsID)
+            check(Set([result(first), result(second)]) == ["applied", "ignored"], "concurrent taps on shared memberships commit once")
+            try app.save(appContext)
+            let widgetView = try shared.openPrepared()
+            let committed = try grocery(in: widgetView.mainContext)
+            check(committed.name == "Full cream milk" && committed.status == .added
+                  && committed.widgetReminderWritePending == true, "concurrent app edit preserves name, tick, and durable writeback")
+            retained.status = .pending
+            try app.save(appContext)
+            let delayed = try startWidgetTick()
+            check(result(delayed) == "ignored", "old widget tap does not retick after Mark Pending")
+            let newTick = try startWidgetTick(revision: retained.statusRevision)
+            check(result(newTick) == "applied", "current revision can tick a reactivated row")
+            try app.refreshWidgetChanges()
+            let refreshed = try grocery(in: app.container!.mainContext)
+            check(app.container!.mainContext === appContext && retained === refreshed && retained.status == .added
+                  && retained.name == "Full cream milk", "widget refresh preserves models held by live app views")
+            retained.quantityAmount = 3
+            try app.save(appContext)
+            let editedView = try shared.openPrepared()
+            let edited = try grocery(in: editedView.mainContext)
+            check(edited.status == .added && edited.quantityAmount == 3 && edited.widgetTickRevision == nil,
+                  "an editor opened before the widget tap can still save without replaying the old tick")
+            let widgetLists = [
+                WidgetListDescriptor(id: colesID, name: "Coles", rgb: 0xC02B35),
+                WidgetListDescriptor(id: woolworthsID, name: "Woolworths", rgb: 0x00723D)
+            ]
+            let firstPublication = try shared.publishWidgetLists(widgetLists)
+            let duplicatePublication = try shared.publishWidgetLists(widgetLists)
+            check(firstPublication && !duplicatePublication, "unchanged availability does not republish widget data")
+            let schemaMarker = shared.storeURL.deletingLastPathComponent().appendingPathComponent("ShoppingSchema")
+            try FileManager.default.removeItem(at: schemaMarker)
+            do {
+                _ = try shared.widgetSnapshot(listID: colesID, fallbackToFirst: false, maxRows: 9)
+                preconditionFailure("widget cannot open an unmarked database")
+            } catch SharedShoppingStoreError.notPrepared {}
+            let appUpgrade = try shared.prepare(legacyURL: originalURL, legacySelectedID: nil)
+            let appReopen = try shared.prepare(legacyURL: originalURL, legacySelectedID: nil)
+            let unchangedLists = try shared.widgetLists()
+            check(appUpgrade.publishedSchema && !appReopen.publishedSchema && unchangedLists == widgetLists,
+                  "existing widgets can be reloaded when the app first publishes its schema, even if the list directory is unchanged")
+            let updated = try shared.withLock {
+                try shared.widgetSnapshot(listID: colesID, fallbackToFirst: false, maxRows: 9)
+            }
+            check(updated.checklistID == colesID && updated.items.isEmpty && updated.lists.map(\.pending) == [0, 0],
+                  "widget timelines are read-only and remove the ticked row from every count")
+            let unavailable = try shared.widgetSnapshot(listID: ListOwner.inboxListID, fallbackToFirst: true, maxRows: 9)
+            check(unavailable.checklistID == nil && unavailable.items.isEmpty, "configured hidden list never redirects to another")
+            refreshed.status = .pending
+            try app.save(app.container!.mainContext)
+            let visible = try shared.widgetSnapshot(listID: woolworthsID, fallbackToFirst: false, maxRows: 9)
+            check(visible.items.map(\.label) == ["Full cream milk"] && visible.lists.map(\.pending) == [1, 1],
+                  "pending rows return to their chosen list and both pending counts after app edits")
+            let action = try TickShoppingWidgetItem.action(listID: woolworthsID.uuidString, itemID: id.uuidString,
+                                                           revision: refreshed.statusRevision?.uuidString)
+            let success = try TickShoppingWidgetItem.apply(action, to: shared)
+            let duplicate = try TickShoppingWidgetItem.apply(action, to: shared)
+            check(success && !duplicate, "the widget intent service commits an action exactly once")
+            defaults.set(false, forKey: GroceryImportSource.removeRemindersKey)
+            let reminderAdapter = PaprikaReminders()
+            let writes = try app.takeWidgetReminderWritebacks(using: reminderAdapter)
+            let repeatedWrites = try app.takeWidgetReminderWritebacks(using: reminderAdapter)
+            check(writes.count == 1 && writes.first?.reminderID == "widget-test-reminder"
+                  && writes.first?.isCompleted == true && writes.first?.title == "3.0 l Full cream milk"
+                  && repeatedWrites.isEmpty && refreshed.widgetReminderWritePending == nil,
+                  "app activation hands the latest saved state to the existing Reminder queue once")
+            do {
+                _ = try TickShoppingWidgetItem.action(listID: woolworthsID.uuidString, itemID: id.uuidString, revision: "bad")
+                preconditionFailure("bad token must not resolve to legacy")
+            } catch WidgetTickError.invalidItem {}
+            check([ShoppingWidgetRoute.lists, .list(colesID), .add(nil), .add(woolworthsID)].allSatisfy {
+                ShoppingWidgetRoute(url: $0.url) == $0
+            }, "all list and quick-add routes round trip")
+            check(ShoppingWidgetRoute(url: URL(string: "listrunner://add/\(id.uuidString)?other=1")!) == nil
+                  && ShoppingWidgetRoute(url: URL(string: "https://add")!) == nil
+                  && ShoppingWidgetRoute(url: URL(string: "listrunner://lists/../../junk")!) == nil,
+                  "unexpected URL paths and parameters cannot present the editor")
+            try shared.withLock {
+                let waiting = LocalDataController(diagnostics: memory, defaults: defaults,
+                                                  sharedStorage: .success(shared), legacyStoreURL: originalURL)
+                check(waiting.container == nil && waiting.waitingForLock, "a busy store offers retry rather than reset")
+                waiting.resetAfterConfirmation()
+                check(FileManager.default.fileExists(atPath: shared.storeURL.path), "reset cannot clear a busy store")
+            }
+            let damaged = SharedShoppingStore(root: root.appendingPathComponent("damaged-group", isDirectory: true))
+            try FileManager.default.createDirectory(at: damaged.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("bad store".utf8).write(to: damaged.storeURL)
+            let repairDiagnostics = DiagnosticStore(fileURL: root.appendingPathComponent("widget-repair-diagnostics.json"))
+            let repairDefaults = UserDefaults(suiteName: "ListRunner.WidgetRepair.\(UUID().uuidString)")!
+            let repair = LocalDataController(diagnostics: repairDiagnostics, defaults: repairDefaults,
+                                             sharedStorage: .success(damaged), legacyStoreURL: originalURL)
+            check(repair.container == nil && !repair.waitingForLock, "corrupt group store does not fall back silently to the old private copy")
+            repair.resetAfterConfirmation()
+            let resetCount = try repair.container!.mainContext.fetchCount(FetchDescriptor<GroceryItem>())
+            let privateAfterReset = try Data(contentsOf: originalURL)
+            check(resetCount == 0 && privateAfterReset == privateBefore, "confirmed reset does not restore or delete the retained private copy")
+        }
+
+         let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)
         let nextItem = GroceryItem(name: "Next", position: 1, listID: StoreID.coles.listID)
         check(ShoppingLists.selection(afterRemoving: fromItem.id, from: [fromItem, nextItem]) == nextItem.id, "deletion/move selection uses next Pending row")
         nextItem.status = .added
