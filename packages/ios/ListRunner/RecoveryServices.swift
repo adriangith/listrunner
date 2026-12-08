@@ -115,7 +115,12 @@ final class LocalDataController: ObservableObject {
                                                legacySelectedID: legacySelectedID)
                 // Do not acknowledge a stamp acquired independently from the
                 // connection. The first active refresh reads both together.
-                container = value
+                container = value.container
+                #if os(iOS)
+                // An installed widget may have cached an unavailable snapshot
+                // before the app published the schema, even if its lists stayed the same.
+                if value.publishedSchema { WidgetRefresh.listsChanged() }
+                #endif
                 return
             }
             let value = try opener(configuration)

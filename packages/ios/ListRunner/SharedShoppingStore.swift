@@ -19,6 +19,7 @@ struct SharedShoppingStore {
     private var writeStamp: URL { root.appendingPathComponent("WidgetWrite") }
     var storeURL: URL { liveDirectory.appendingPathComponent("shopping.store") }
     private let schemaMarkerName = "ShoppingSchema"
+    private var schemaMarkerURL: URL { liveDirectory.appendingPathComponent(schemaMarkerName) }
     private var schemaMarker: Data { Data(String(describing: ShoppingLists.currentSchema.versionIdentifier).utf8) }
 
     static func application() throws -> Self {
@@ -37,9 +38,11 @@ struct SharedShoppingStore {
     }
 
     @MainActor
-    func prepare(legacyURL: URL, legacySelectedID: UUID?, beforePublish: () throws -> Void = {}) throws -> ModelContainer {
+    func prepare(legacyURL: URL, legacySelectedID: UUID?,
+                 beforePublish: () throws -> Void = {}) throws -> (container: ModelContainer, publishedSchema: Bool) {
         try withLock(wait: .seconds(1)) {
             let fm = FileManager.default
+            let hadSchema = (try? Data(contentsOf: schemaMarkerURL)) == schemaMarker
             if !fm.fileExists(atPath: liveDirectory.path) {
                 if fm.fileExists(atPath: stageDirectory.path) { try fm.removeItem(at: stageDirectory) }
                 try fm.createDirectory(at: stageDirectory, withIntermediateDirectories: false)
@@ -64,18 +67,16 @@ struct SharedShoppingStore {
             let container = try ShoppingLists.open(configuration: configuration(at: storeURL))
             container.mainContext.autosaveEnabled = false
             try ShoppingLists.prepare(container.mainContext, legacySelectedID: legacySelectedID)
-            let marker = liveDirectory.appendingPathComponent(schemaMarkerName)
-            if (try? Data(contentsOf: marker)) != schemaMarker {
-                try schemaMarker.write(to: marker, options: .atomic)
+            if (try? Data(contentsOf: schemaMarkerURL)) != schemaMarker {
+                try schemaMarker.write(to: schemaMarkerURL, options: .atomic)
             }
-            return container
+            return (container, !hadSchema)
         }
     }
 
     /// Does not create, backfill or repair a store when called by an extension.
     func openPrepared(readOnly: Bool = false) throws -> ModelContainer {
-        let marker = liveDirectory.appendingPathComponent(schemaMarkerName)
-        guard (try? Data(contentsOf: marker)) == schemaMarker,
+        guard (try? Data(contentsOf: schemaMarkerURL)) == schemaMarker,
               FileManager.default.fileExists(atPath: storeURL.path) else {
             throw SharedShoppingStoreError.notPrepared
         }

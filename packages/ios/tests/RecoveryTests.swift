@@ -2192,6 +2192,17 @@ struct RecoveryTests {
             let firstPublication = try shared.publishWidgetLists(widgetLists)
             let duplicatePublication = try shared.publishWidgetLists(widgetLists)
             check(firstPublication && !duplicatePublication, "unchanged availability does not republish widget data")
+            let schemaMarker = shared.storeURL.deletingLastPathComponent().appendingPathComponent("ShoppingSchema")
+            try FileManager.default.removeItem(at: schemaMarker)
+            do {
+                _ = try shared.widgetSnapshot(listID: colesID, fallbackToFirst: false, maxRows: 9)
+                preconditionFailure("widget cannot open an unmarked database")
+            } catch SharedShoppingStoreError.notPrepared {}
+            let appUpgrade = try shared.prepare(legacyURL: originalURL, legacySelectedID: nil)
+            let appReopen = try shared.prepare(legacyURL: originalURL, legacySelectedID: nil)
+            let unchangedLists = try shared.widgetLists()
+            check(appUpgrade.publishedSchema && !appReopen.publishedSchema && unchangedLists == widgetLists,
+                  "existing widgets can be reloaded when the app first publishes its schema, even if the list directory is unchanged")
             let updated = try shared.withLock {
                 try shared.widgetSnapshot(listID: colesID, fallbackToFirst: false, maxRows: 9)
             }
