@@ -19,6 +19,7 @@ struct ListRunnerApp: App {
     @StateObject private var storage = LocalDataController.forApp()
     @StateObject private var reminders = PaprikaReminders()
     @StateObject private var widgetNavigation = WidgetNavigation.shared
+    @State private var observesWidgetTicks = false
 
     var body: some Scene {
         WindowGroup {
@@ -38,8 +39,9 @@ struct ListRunnerApp: App {
             .onOpenURL { url in
                 if let route = ShoppingWidgetRoute(url: url) { widgetNavigation.open(route) }
             }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshWidgetChanges() }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                observesWidgetTicks = phase == .active
+                if observesWidgetTicks { refreshWidgetChanges() }
             }
         }
     }
@@ -58,7 +60,7 @@ struct ListRunnerApp: App {
             continuation.onTermination = { _ in notify_cancel(token) }
         }
         refreshWidgetChanges()
-        for await _ in updates where scenePhase == .active {
+        for await _ in updates where observesWidgetTicks {
             refreshWidgetChanges()
         }
     }
@@ -66,7 +68,9 @@ struct ListRunnerApp: App {
     private func refreshWidgetChanges() {
         do {
             try storage.refreshWidgetChanges()
-            try storage.applyWidgetReminderWritebacks(using: reminders)
+            for request in try storage.takeWidgetReminderWritebacks(using: reminders) {
+                reminders.queueWriteback(request)
+            }
         } catch {
             storage.diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
         }

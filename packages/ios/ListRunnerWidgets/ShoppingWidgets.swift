@@ -49,12 +49,15 @@ struct ShoppingWidgetEntry: TimelineEntry {
         let inbox = WidgetListDescriptor(id: ListOwner.inboxListID, name: "Inbox", rgb: 0x365681)
         let woolworths = WidgetListDescriptor(id: StoreID.woolworths.listID, name: "Woolworths", rgb: 0x00723D)
         let coles = WidgetListDescriptor(id: StoreID.coles.listID, name: "Coles", rgb: 0xC02B35)
-        let items = [
-            WidgetShoppingItem(id: UUID(uuidString: "AA000000-0000-4000-8000-000000000001")!,
-                               label: "Greek yoghurt", quantity: "1", statusRevision: nil),
-            WidgetShoppingItem(id: UUID(uuidString: "AA000000-0000-4000-8000-000000000002")!,
-                               label: "Bananas", quantity: "6", statusRevision: nil)
+        let sampleItems = [
+            ("Greek yoghurt", "1"), ("Bananas", "6"), ("Sourdough", "1"),
+            ("Baby spinach", "1"), ("Whole milk", "2"), ("Cherry tomatoes", "1"),
+            ("Pasta shells", "1"), ("Olive oil", "1"), ("Brown rice", "1")
         ]
+        let items = sampleItems.enumerated().map { index, item in
+            WidgetShoppingItem(id: UUID(uuid: (0xAA, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, UInt8(index + 1))),
+                               label: item.0, quantity: item.1, statusRevision: nil)
+        }
         return Self(date: .now, snapshot: WidgetShoppingSnapshot(
             lists: [WidgetListSummary(list: inbox, pending: 3), WidgetListSummary(list: woolworths, pending: 10),
                     WidgetListSummary(list: coles, pending: 4)], checklistID: woolworths.id, items: items))
@@ -121,6 +124,18 @@ private struct WidgetTypography {
     static let addBackground = accent.opacity(0.12)
 
     static var paper: Color { Color(uiColor: .systemBackground) }
+}
+
+private struct WidgetRowLayout {
+    let compact: Bool
+    let rowHeight: CGFloat
+    let availableHeight: CGFloat
+
+    var rowLimit: Int {
+        let reserved: CGFloat = compact ? 38 : 86
+        let capacity = Int(max(0, availableHeight - reserved) / (rowHeight + 1))
+        return min(compact ? 2 : 9, capacity)
+    }
 }
 
 private struct WidgetHeading: View {
@@ -267,6 +282,7 @@ struct ChecklistWidgetView: View {
 }
 
 private struct HomeChecklist: View {
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 44
     let family: WidgetFamily
     let list: WidgetListSummary
     let items: [WidgetShoppingItem]
@@ -276,17 +292,16 @@ private struct HomeChecklist: View {
             let isSmall = family == .systemSmall
             let isMedium = family == .systemMedium
             let compact = isSmall || isMedium
-            let rowHeight: CGFloat = compact ? 39 : 42
-            let capacity = max(1, Int((geometry.size.height - (compact ? 38 : 86)) / (rowHeight + 1)))
-            let displayed = items.prefix(min(compact ? 2 : 9, capacity))
+            let layout = WidgetRowLayout(compact: compact, rowHeight: rowHeight, availableHeight: geometry.size.height)
+            let displayed = items.prefix(layout.rowLimit)
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: compact ? 3 : 6) {
                     WidgetHeading(title: list.list.name,
                                   subtitle: isSmall ? Text("\(list.pending) pending") : Text("Next to shop"),
                                   compact: compact, pending: compact ? nil : list.pending)
-                    if displayed.isEmpty {
+                    if items.isEmpty {
                         WidgetEmptyState(title: "All caught up", detail: "No pending items")
-                    } else {
+                    } else if !displayed.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(displayed) { item in
                                 Divider()
@@ -352,7 +367,7 @@ private struct AccessoryChecklist: View {
                         .lineLimit(1)
                         .privacySensitive()
                     if let item = entry.snapshot?.items.first {
-                        WidgetTickRow(listID: list.id, item: item, rowHeight: 39,
+                        WidgetTickRow(listID: list.id, item: item, rowHeight: 44,
                                       showsQuantity: false, accessory: true)
                     } else {
                         Text("All caught up").font(.headline).lineLimit(1)
@@ -368,6 +383,7 @@ private struct AccessoryChecklist: View {
 
 struct ListCountsWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 44
     let entry: ShoppingWidgetEntry
 
     var body: some View {
@@ -375,9 +391,8 @@ struct ListCountsWidgetView: View {
             if let data = entry.snapshot, !data.lists.isEmpty {
                 GeometryReader { geometry in
                     let compact = family == .systemMedium
-                    let rowHeight: CGFloat = compact ? 39 : 42
-                    let capacity = max(1, Int((geometry.size.height - (compact ? 38 : 86)) / (rowHeight + 1)))
-                    let shown = data.lists.prefix(min(compact ? 2 : 9, capacity))
+                    let layout = WidgetRowLayout(compact: compact, rowHeight: rowHeight, availableHeight: geometry.size.height)
+                    let shown = data.lists.prefix(layout.rowLimit)
                     VStack(alignment: .leading, spacing: compact ? 3 : 6) {
                         WidgetHeading(title: String(localized: "Your lists"), subtitle: Text("Pending item counts"),
                                       compact: compact, pending: nil)

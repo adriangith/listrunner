@@ -159,6 +159,9 @@ struct ShoppingRootScreen: View {
             onSelectStore: { selectStore($0) }, onSelectAllItems: selectAllItems,
             storeLaunchRequested: $storeLaunchRequested, importLaunchRequested: $importLaunchRequested,
             widgetFocusRequest: widgetFocusOwner == owner ? widgetNavigationID : nil,
+            onWidgetFocus: { id in
+                if widgetNavigationID == id { widgetFocusOwner = nil }
+            },
             onPromoteStore: promote, ownsNavigationStack: false,
             offersAllItems: usesOverview, onListVisibilityChange: listVisibilityChanged)
             .id(owner)
@@ -2350,6 +2353,7 @@ struct GroceryListScreen: View {
     @Binding var storeLaunchRequested: Bool
     @Binding var importLaunchRequested: Bool
     let widgetFocusRequest: UUID?
+    let onWidgetFocus: (UUID) -> Void
     let onPromoteStore: (ListOwner, [UUID]) -> Void
     let onImportCompleted: ((String) -> Void)?
     let onWelcomeStoreEnabled: (ListOwner) -> Void
@@ -2407,6 +2411,7 @@ struct GroceryListScreen: View {
            storeLaunchRequested: Binding<Bool>,
            importLaunchRequested: Binding<Bool>,
            widgetFocusRequest: UUID? = nil,
+           onWidgetFocus: @escaping (UUID) -> Void = { _ in },
           onPromoteStore: @escaping (ListOwner, [UUID]) -> Void,
           onImportCompleted: ((String) -> Void)? = nil,
           ownsNavigationStack: Bool = true, offersAllItems: Bool = true,
@@ -2421,6 +2426,7 @@ struct GroceryListScreen: View {
         self._storeLaunchRequested = storeLaunchRequested
         self._importLaunchRequested = importLaunchRequested
         self.widgetFocusRequest = widgetFocusRequest
+        self.onWidgetFocus = onWidgetFocus
         self.onPromoteStore = onPromoteStore
         self.onImportCompleted = onImportCompleted
         self.ownsNavigationStack = ownsNavigationStack
@@ -2659,7 +2665,7 @@ struct GroceryListScreen: View {
                 onListVisibilityChange(true)
             }
             .task(id: widgetFocusRequest) {
-                guard widgetFocusRequest != nil, !hasNoLists else { return }
+                guard let widgetFocusRequest, !hasNoLists else { return }
                 for _ in 0..<20 {
                     guard !Task.isCancelled else { return }
                     if let editor = productEntryFocus.view, editor.window != nil {
@@ -2667,6 +2673,7 @@ struct GroceryListScreen: View {
                         if !editor.isFirstResponder { editor.becomeFirstResponder() }
                         if editor.isFirstResponder {
                             revealFocusedProductEntry()
+                            onWidgetFocus(widgetFocusRequest)
                             return
                         }
                     }
@@ -3353,27 +3360,27 @@ struct GroceryListScreen: View {
                 let alreadyImportedCount = Set(snapshot.map(\.id)).intersection(linkedIDs).count
                 var importedItemIDs: [UUID] = []
                 let previousItems = items
+                guard !modelContext.hasChanges else { throw PaprikaImportError.transaction }
                 do {
-                    try modelContext.transaction {
-                        let positionBase = (items.map { $0.sortPosition(in: owner.listID) }.max() ?? -1) + 1
-                        var importedItems: [GroceryItem] = []
-                        for (offset, entry) in staged.enumerated() {
-                            let item = GroceryItem(name: entry.grocery.name,
-                                                   amount: entry.grocery.amount,
-                                                   unit: entry.grocery.unit,
-                                                   position: positionBase + offset,
-                                                   listID: owner.listID)
-                            item.paprikaReminderID = entry.reminderID
-                            modelContext.insert(item)
-                            modelContext.insert(GroceryMembership(item: item, listID: owner.listID, position: positionBase + offset))
-                            importedItemIDs.append(item.id)
-                            importedItems.append(item)
-                        }
-                        for (index, item) in (importedItems + previousItems).enumerated() {
-                            if let membership = item.membership(in: owner.listID) { membership.position = index }
-                            if item.listID == owner.listID { item.position = index }
-                        }
+                    let positionBase = (items.map { $0.sortPosition(in: owner.listID) }.max() ?? -1) + 1
+                    var importedItems: [GroceryItem] = []
+                    for (offset, entry) in staged.enumerated() {
+                        let item = GroceryItem(name: entry.grocery.name,
+                                               amount: entry.grocery.amount,
+                                               unit: entry.grocery.unit,
+                                               position: positionBase + offset,
+                                               listID: owner.listID)
+                        item.paprikaReminderID = entry.reminderID
+                        modelContext.insert(item)
+                        modelContext.insert(GroceryMembership(item: item, listID: owner.listID, position: positionBase + offset))
+                        importedItemIDs.append(item.id)
+                        importedItems.append(item)
                     }
+                    for (index, item) in (importedItems + previousItems).enumerated() {
+                        if let membership = item.membership(in: owner.listID) { membership.position = index }
+                        if item.listID == owner.listID { item.position = index }
+                    }
+                    try saveShoppingContext(modelContext)
                     saveFailed = false
                 } catch {
                     modelContext.rollback()

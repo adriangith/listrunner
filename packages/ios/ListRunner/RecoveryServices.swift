@@ -7,6 +7,7 @@ import WebKit
 final class LocalDataController: ObservableObject {
     @Published private(set) var container: ModelContainer?
     @Published private(set) var opening = false
+    @Published private(set) var waitingForLock = false
     private let configuration: ModelConfiguration
     private let sharedStorage: Result<SharedShoppingStore, Error>?
     private let legacyStoreURL: URL?
@@ -105,6 +106,7 @@ final class LocalDataController: ObservableObject {
     func open() {
         guard !opening, container == nil else { return }
         opening = true
+        waitingForLock = false
         defer { opening = false }
         do {
             let legacySelectedID = defaults.string(forKey: "lastOverlaySelectedItemID").flatMap(UUID.init(uuidString:))
@@ -125,6 +127,9 @@ final class LocalDataController: ObservableObject {
                 throw error
             }
             container = value
+        } catch SharedShoppingStoreError.busy {
+            container = nil
+            waitingForLock = true
         } catch {
             container = nil
             diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
@@ -139,7 +144,7 @@ final class LocalDataController: ObservableObject {
         let affectsWidgets = context.insertedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
             || context.changedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
             || context.deletedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
-        try shared.withLock {
+        try shared.withLock(wait: .milliseconds(750)) {
             let newest = try shared.widgetWriteStamp()
             if newest != handledWidgetWrite {
                 try shared.mergeWidgetChanges(into: context)
@@ -164,44 +169,51 @@ final class LocalDataController: ObservableObject {
     }
 
     func refreshWidgetChanges() throws {
-        guard let shared = try sharedStorage?.get(), let current = container,
-              !current.mainContext.hasChanges else { return }
+        guard let shared = try sharedStorage?.get(), let context = container?.mainContext,
+              !context.hasChanges else { return }
         try shared.withLock {
             let newest = try shared.widgetWriteStamp()
             guard newest != handledWidgetWrite else { return }
-            let refreshed = try shared.openPrepared()
-            refreshed.mainContext.autosaveEnabled = false
-            container = refreshed
-            handledWidgetWrite = newest
+            // Sheets and selection providers already hold models from this
+            // context; replace only their changed fields, not their context.
+            do {
+                try shared.mergeWidgetChanges(into: context)
+                if context.hasChanges { try context.save() }
+                handledWidgetWrite = newest
+            } catch {
+                context.rollback()
+                throw error
+            }
         }
     }
 
-    func applyWidgetReminderWritebacks(using reminders: PaprikaReminders) throws {
+    func takeWidgetReminderWritebacks(using reminders: PaprikaReminders) throws -> [ReminderWriteback] {
         guard let shared = try sharedStorage?.get(), let context = container?.mainContext,
-              !context.hasChanges else { return }
+              !context.hasChanges else { return [] }
         let remove = defaults.object(forKey: GroceryImportSource.removeRemindersKey) as? Bool ?? true
-        let requests: [ReminderWriteback] = try shared.withLock {
-            // A widget might have written again after the refresh. Read the
-            // latest committed item before acknowledging its writeback flag.
-            let fresh = try shared.openPrepared()
-            let context = fresh.mainContext
-            context.autosaveEnabled = false
-            let pending = try context.fetch(FetchDescriptor<GroceryItem>(predicate: #Predicate { $0.widgetReminderWritePending == true }))
-            let values = remove ? [] : pending.compactMap { reminders.desiredWriteback(for: $0) }
-            guard !pending.isEmpty else { return [] }
-            for item in pending { item.widgetReminderWritePending = nil }
-            try context.save()
-            // The app's older context may still have the flag cached. It never
-            // writes it unless merging a newer widget tick under this lock.
-            return values
+        return try shared.withLock {
+            do {
+                // A tick can land after the preceding refresh. Merge it into
+                // the retained context before handing off the latest revision.
+                let newest = try shared.widgetWriteStamp()
+                if newest != handledWidgetWrite { try shared.mergeWidgetChanges(into: context) }
+                let pending = try context.fetch(FetchDescriptor<GroceryItem>()).filter { $0.widgetReminderWritePending == true }
+                let values = remove ? [] : pending.compactMap { reminders.desiredWriteback(for: $0) }
+                for item in pending { item.widgetReminderWritePending = nil }
+                if context.hasChanges { try context.save() }
+                handledWidgetWrite = newest
+                return values
+            } catch {
+                context.rollback()
+                throw error
+            }
         }
-        for request in requests { reminders.queueWriteback(request) }
     }
 
     func resetAfterConfirmation() {
         // Offered only when storage cannot open. Never delete an open database,
         // a parent directory, or any WebKit/Reminders storage.
-        guard container == nil, !opening else { return }
+        guard container == nil, !opening, !waitingForLock else { return }
         do {
             if let shared = try sharedStorage?.get() {
                 try shared.resetAfterConfirmation()

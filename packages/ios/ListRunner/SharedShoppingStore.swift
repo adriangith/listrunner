@@ -18,6 +18,8 @@ struct SharedShoppingStore {
     private var abandonedLegacy: URL { root.appendingPathComponent("IgnoreLegacy") }
     private var writeStamp: URL { root.appendingPathComponent("WidgetWrite") }
     var storeURL: URL { liveDirectory.appendingPathComponent("shopping.store") }
+    private let schemaMarkerName = "ShoppingSchema"
+    private var schemaMarker: Data { Data(String(describing: ShoppingSchemaV5.versionIdentifier).utf8) }
 
     static func application() throws -> Self {
         guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) else {
@@ -36,7 +38,7 @@ struct SharedShoppingStore {
 
     @MainActor
     func prepare(legacyURL: URL, legacySelectedID: UUID?, beforePublish: () throws -> Void = {}) throws -> ModelContainer {
-        try withLock {
+        try withLock(wait: .seconds(1)) {
             let fm = FileManager.default
             if !fm.fileExists(atPath: liveDirectory.path) {
                 if fm.fileExists(atPath: stageDirectory.path) { try fm.removeItem(at: stageDirectory) }
@@ -46,25 +48,35 @@ struct SharedShoppingStore {
                                      ofItemAtPath: stageDirectory.path)
                 #endif
                 let stagedURL = stageDirectory.appendingPathComponent(storeURL.lastPathComponent)
-                if fm.fileExists(atPath: legacyURL.path) && !fm.fileExists(atPath: abandonedLegacy.path) {
+                let originalItemCount = if fm.fileExists(atPath: legacyURL.path) && !fm.fileExists(atPath: abandonedLegacy.path) {
                     try Self.cloneSQLiteStore(from: legacyURL, to: stagedURL)
-                }
+                } else { 0 }
                 let expected = try prepareStage(at: stagedURL, legacySelectedID: legacySelectedID)
                 let checked = try verifyStage(at: stagedURL)
-                guard checked == expected else { throw SharedShoppingStoreError.migrationVerificationFailed }
+                guard checked == expected, checked.items == originalItemCount else {
+                    throw SharedShoppingStoreError.migrationVerificationFailed
+                }
+                try schemaMarker.write(to: stageDirectory.appendingPathComponent(schemaMarkerName), options: .atomic)
                 try beforePublish()
                 try fm.moveItem(at: stageDirectory, to: liveDirectory)
             }
-            let container = try openPrepared()
+            guard fm.fileExists(atPath: storeURL.path) else { throw SharedShoppingStoreError.notPrepared }
+            let container = try ShoppingLists.open(configuration: configuration(at: storeURL))
             container.mainContext.autosaveEnabled = false
             try ShoppingLists.prepare(container.mainContext, legacySelectedID: legacySelectedID)
+            let marker = liveDirectory.appendingPathComponent(schemaMarkerName)
+            if (try? Data(contentsOf: marker)) != schemaMarker {
+                try schemaMarker.write(to: marker, options: .atomic)
+            }
             return container
         }
     }
 
     /// Does not create, backfill or repair a store when called by an extension.
     func openPrepared(readOnly: Bool = false) throws -> ModelContainer {
-        guard FileManager.default.fileExists(atPath: storeURL.path) else {
+        let marker = liveDirectory.appendingPathComponent(schemaMarkerName)
+        guard (try? Data(contentsOf: marker)) == schemaMarker,
+              FileManager.default.fileExists(atPath: storeURL.path) else {
             throw SharedShoppingStoreError.notPrepared
         }
         return try ShoppingLists.open(configuration: configuration(at: storeURL, readOnly: readOnly))
@@ -110,12 +122,12 @@ struct SharedShoppingStore {
         }
     }
 
-    func withLock<T>(_ operation: () throws -> T) throws -> T {
+    func withLock<T>(wait: DispatchTimeInterval = .milliseconds(250), _ operation: () throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let descriptor = Darwin.open(root.appendingPathComponent("StoreLock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         defer { Darwin.close(descriptor) }
-        let deadline = DispatchTime.now() + .milliseconds(250)
+        let deadline = DispatchTime.now() + wait
         while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
             let reason = errno
             guard reason == EWOULDBLOCK || reason == EINTR else {
@@ -151,9 +163,19 @@ struct SharedShoppingStore {
 
     /// SQLite's backup API includes committed WAL pages without altering the
     /// private original or copying live database and sidecar files separately.
-    private static func cloneSQLiteStore(from original: URL, to copy: URL) throws {
+    private static func cloneSQLiteStore(from original: URL, to copy: URL) throws -> Int {
         let source = try openSQLite(at: original, flags: SQLITE_OPEN_READONLY)
         defer { sqlite3_close(source) }
+        // Hold one read snapshot so the count and backup include the same WAL
+        // pages. All supported private schemas contain the GroceryItem table.
+        guard sqlite3_exec(source, "BEGIN", nil, nil, nil) == SQLITE_OK else {
+            throw SharedShoppingStoreError.invalidSQLiteStore
+        }
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_prepare_v2(source, "SELECT count(*) FROM ZGROCERYITEM", -1, &statement, nil) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_ROW else { throw SharedShoppingStoreError.invalidSQLiteStore }
+        let originalItemCount = Int(sqlite3_column_int64(statement, 0))
         let target = try openSQLite(at: copy, flags: SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE)
         defer { sqlite3_close(target) }
         guard let backup = sqlite3_backup_init(target, "main", source, "main") else {
@@ -162,6 +184,7 @@ struct SharedShoppingStore {
         let step = sqlite3_backup_step(backup, -1)
         let finish = sqlite3_backup_finish(backup)
         guard step == SQLITE_DONE, finish == SQLITE_OK else { throw SharedShoppingStoreError.invalidSQLiteStore }
+        return originalItemCount
     }
 
     private static func checkSQLiteStore(at url: URL) throws {
@@ -225,9 +248,11 @@ extension SharedShoppingStore {
                 item.statusRawValue = source.statusRawValue
                 item.statusRevision = source.statusRevision
             }
-            item.widgetPreviousStatusRevision = source.widgetPreviousStatusRevision
-            item.widgetTickRevision = source.widgetTickRevision
             item.widgetReminderWritePending = source.widgetReminderWritePending
+            // The app has incorporated the status and durable Reminder flag.
+            // Do not reconsider this historical tick on the next write stamp.
+            item.widgetPreviousStatusRevision = nil
+            item.widgetTickRevision = nil
         }
     }
 }

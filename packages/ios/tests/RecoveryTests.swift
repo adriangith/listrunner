@@ -2177,8 +2177,14 @@ struct RecoveryTests {
             check(result(newTick) == "applied", "current revision can tick a reactivated row")
             try app.refreshWidgetChanges()
             let refreshed = try grocery(in: app.container!.mainContext)
-            check(app.container!.mainContext !== appContext && refreshed.status == .added
-                  && refreshed.name == "Full cream milk", "foreground refresh observes an out-of-process widget change")
+            check(app.container!.mainContext === appContext && retained === refreshed && retained.status == .added
+                  && retained.name == "Full cream milk", "widget refresh preserves models held by live app views")
+            retained.quantityAmount = 3
+            try app.save(appContext)
+            let editedView = try shared.openPrepared()
+            let edited = try grocery(in: editedView.mainContext)
+            check(edited.status == .added && edited.quantityAmount == 3 && edited.widgetTickRevision == nil,
+                  "an editor opened before the widget tap can still save without replaying the old tick")
             let widgetLists = [
                 WidgetListDescriptor(id: colesID, name: "Coles", rgb: 0xC02B35),
                 WidgetListDescriptor(id: woolworthsID, name: "Woolworths", rgb: 0x00723D)
@@ -2186,7 +2192,9 @@ struct RecoveryTests {
             let firstPublication = try shared.publishWidgetLists(widgetLists)
             let duplicatePublication = try shared.publishWidgetLists(widgetLists)
             check(firstPublication && !duplicatePublication, "unchanged availability does not republish widget data")
-            let updated = try shared.widgetSnapshot(listID: colesID, fallbackToFirst: false, maxRows: 9)
+            let updated = try shared.withLock {
+                try shared.widgetSnapshot(listID: colesID, fallbackToFirst: false, maxRows: 9)
+            }
             check(updated.checklistID == colesID && updated.items.isEmpty && updated.lists.map(\.pending) == [0, 0],
                   "widget timelines are read-only and remove the ticked row from every count")
             let unavailable = try shared.widgetSnapshot(listID: ListOwner.inboxListID, fallbackToFirst: true, maxRows: 9)
@@ -2201,6 +2209,14 @@ struct RecoveryTests {
             let success = try TickShoppingWidgetItem.apply(action, to: shared)
             let duplicate = try TickShoppingWidgetItem.apply(action, to: shared)
             check(success && !duplicate, "the widget intent service commits an action exactly once")
+            defaults.set(false, forKey: GroceryImportSource.removeRemindersKey)
+            let reminderAdapter = PaprikaReminders()
+            let writes = try app.takeWidgetReminderWritebacks(using: reminderAdapter)
+            let repeatedWrites = try app.takeWidgetReminderWritebacks(using: reminderAdapter)
+            check(writes.count == 1 && writes.first?.reminderID == "widget-test-reminder"
+                  && writes.first?.isCompleted == true && writes.first?.title == "3.0 l Full cream milk"
+                  && repeatedWrites.isEmpty && refreshed.widgetReminderWritePending == nil,
+                  "app activation hands the latest saved state to the existing Reminder queue once")
             do {
                 _ = try TickShoppingWidgetItem.action(listID: woolworthsID.uuidString, itemID: id.uuidString, revision: "bad")
                 preconditionFailure("bad token must not resolve to legacy")

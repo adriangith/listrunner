@@ -54,29 +54,29 @@ extension SharedShoppingStore {
 
     @MainActor
     func widgetSnapshot(listID: UUID?, fallbackToFirst: Bool, maxRows: Int) throws -> WidgetShoppingSnapshot {
-        try withLock {
-            let lists = try widgetLists()
-            let container = try openPrepared(readOnly: true)
-            let context = container.mainContext
-            let added = GroceryStatus.added.rawValue
-            let skipped = GroceryStatus.skipped.rawValue
-            let pending = try context.fetch(FetchDescriptor<GroceryItem>(predicate: #Predicate {
-                $0.statusRawValue != added && $0.statusRawValue != skipped
-            }))
-            var counts: [UUID: Int] = [:]
-            for item in pending {
-                for member in Set(item.listIDs) { counts[member, default: 0] += 1 }
-            }
-            let summaries = lists.map { WidgetListSummary(list: $0, pending: counts[$0.id, default: 0]) }
-            let selected = listID ?? (fallbackToFirst ? lists.first?.id : nil)
-            guard let selected, lists.contains(where: { $0.id == selected }) else {
-                return WidgetShoppingSnapshot(lists: summaries, checklistID: nil, items: [])
-            }
-            let items = ShoppingLists.orderedItems(in: selected, from: pending).prefix(max(0, maxRows)).map {
-                WidgetShoppingItem(id: $0.id, label: $0.name, quantity: $0.displayQuantity, statusRevision: $0.statusRevision)
-            }
-            return WidgetShoppingSnapshot(lists: summaries, checklistID: selected, items: items)
+        // The list directory is replaced atomically and SQLite has its own
+        // read isolation. A timeline must never block an app or intent save.
+        let lists = try widgetLists()
+        let container = try openPrepared(readOnly: true)
+        let context = container.mainContext
+        let added = GroceryStatus.added.rawValue
+        let skipped = GroceryStatus.skipped.rawValue
+        let pending = try context.fetch(FetchDescriptor<GroceryItem>(predicate: #Predicate {
+            $0.statusRawValue != added && $0.statusRawValue != skipped
+        }))
+        var counts: [UUID: Int] = [:]
+        for item in pending {
+            for member in Set(item.listIDs) { counts[member, default: 0] += 1 }
         }
+        let summaries = lists.map { WidgetListSummary(list: $0, pending: counts[$0.id, default: 0]) }
+        let selected = listID ?? (fallbackToFirst ? lists.first?.id : nil)
+        guard let selected, lists.contains(where: { $0.id == selected }) else {
+            return WidgetShoppingSnapshot(lists: summaries, checklistID: nil, items: [])
+        }
+        let items = ShoppingLists.orderedItems(in: selected, from: pending).prefix(max(0, maxRows)).map {
+            WidgetShoppingItem(id: $0.id, label: $0.name, quantity: $0.displayQuantity, statusRevision: $0.statusRevision)
+        }
+        return WidgetShoppingSnapshot(lists: summaries, checklistID: selected, items: items)
     }
 }
 

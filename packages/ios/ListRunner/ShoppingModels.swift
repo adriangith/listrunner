@@ -63,7 +63,7 @@ final class GroceryItem {
     var status: GroceryStatus {
         get { GroceryStatus(rawValue: statusRawValue) ?? .pending }
         set {
-            guard status != newValue else { return }
+            guard statusRawValue != newValue.rawValue else { return }
             statusRawValue = newValue.rawValue
             statusRevision = UUID()
         }
