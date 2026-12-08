@@ -1,4 +1,5 @@
 import AppIntents
+import OSLog
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -41,9 +42,23 @@ struct ListCountsConfiguration: WidgetConfigurationIntent {
 }
 
 struct ShoppingWidgetEntry: TimelineEntry {
+    private static let logger = Logger(subsystem: "com.adrianzafir.listrunner.widgets", category: "ShoppingData")
+
     let date: Date
     let snapshot: WidgetShoppingSnapshot?
     var selected: WidgetListSummary? { snapshot?.lists.first { $0.id == snapshot?.checklistID } }
+
+    @MainActor
+    static func loadSnapshot(listID: UUID?, fallbackToFirst: Bool, maxRows: Int) -> WidgetShoppingSnapshot? {
+        do {
+            return try SharedShoppingStore.application().widgetSnapshot(
+                listID: listID, fallbackToFirst: fallbackToFirst, maxRows: maxRows)
+        } catch {
+            let failure = error as NSError
+            logger.error("Shopping snapshot unavailable: \(failure.domain, privacy: .public) code \(failure.code, privacy: .public): \(String(describing: error), privacy: .private)")
+            return nil
+        }
+    }
 
     static func sample() -> Self {
         let inbox = WidgetListDescriptor(id: ListOwner.inboxListID, name: "Inbox", rgb: 0x365681)
@@ -82,7 +97,7 @@ struct ChecklistProvider: AppIntentTimelineProvider {
 
     @MainActor
     private func entry(for configuration: ChecklistConfiguration) -> ShoppingWidgetEntry {
-        let snapshot = try? SharedShoppingStore.application().widgetSnapshot(
+        let snapshot = ShoppingWidgetEntry.loadSnapshot(
             listID: configuration.list?.id, fallbackToFirst: true, maxRows: 9)
         return ShoppingWidgetEntry(date: .now, snapshot: snapshot)
     }
@@ -102,7 +117,7 @@ struct ListCountsProvider: AppIntentTimelineProvider {
 
     @MainActor
     private func entry(for configuration: ListCountsConfiguration) -> ShoppingWidgetEntry {
-        guard let data = try? SharedShoppingStore.application().widgetSnapshot(
+        guard let data = ShoppingWidgetEntry.loadSnapshot(
             listID: nil, fallbackToFirst: false, maxRows: 0) else {
             return ShoppingWidgetEntry(date: .now, snapshot: nil)
         }
