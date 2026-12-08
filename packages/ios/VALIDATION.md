@@ -8,8 +8,9 @@ isolated widgets worktree. The app was installed in place and launched on
 **Adrian’s iPhone** (iPhone 17e, iOS 27.2.1).
 
 **User hands-on acceptance.** The user confirmed the app installed and ticking
-an item from the widget worked on their iPhone. The user has not yet confirmed
-Lock Screen privacy while the phone is locked.
+an item from the widget worked on their iPhone. On 2026-12-09, the user checked
+Lock Screen privacy on the same installed revision
+`4838479f648e99d653962cdd16c923b3c490fb7c` and reported, “I think it is ok.”
 
 **Data preservation.** The verified pre-install backup is
 `/Users/adrianzafir/listrunner-backups/iphone-widgets-20261208T220559-kU6Wo8/private-shopping.sqlite`.
