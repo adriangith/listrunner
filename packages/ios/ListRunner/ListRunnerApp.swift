@@ -71,6 +71,8 @@ struct ListRunnerApp: App {
             for request in try storage.takeWidgetReminderWritebacks(using: reminders) {
                 reminders.queueWriteback(request)
             }
+        } catch SharedShoppingStoreError.busy {
+            // The next activation or notification will use the persisted stamp.
         } catch {
             storage.diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
         }

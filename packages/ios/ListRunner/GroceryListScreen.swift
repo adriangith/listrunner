@@ -2680,6 +2680,7 @@ struct GroceryListScreen: View {
                     do { try await Task.sleep(for: .milliseconds(50)) }
                     catch { return }
                 }
+                if !Task.isCancelled { onWidgetFocus(widgetFocusRequest) }
             }
             .onDisappear {
                 groceryInputFocused = false

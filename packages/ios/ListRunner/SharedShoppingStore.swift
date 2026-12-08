@@ -19,7 +19,7 @@ struct SharedShoppingStore {
     private var writeStamp: URL { root.appendingPathComponent("WidgetWrite") }
     var storeURL: URL { liveDirectory.appendingPathComponent("shopping.store") }
     private let schemaMarkerName = "ShoppingSchema"
-    private var schemaMarker: Data { Data(String(describing: ShoppingSchemaV5.versionIdentifier).utf8) }
+    private var schemaMarker: Data { Data(String(describing: ShoppingLists.currentSchema.versionIdentifier).utf8) }
 
     static func application() throws -> Self {
         guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) else {

@@ -2228,6 +2228,25 @@ struct RecoveryTests {
                   && ShoppingWidgetRoute(url: URL(string: "https://add")!) == nil
                   && ShoppingWidgetRoute(url: URL(string: "listrunner://lists/../../junk")!) == nil,
                   "unexpected URL paths and parameters cannot present the editor")
+            try shared.withLock {
+                let waiting = LocalDataController(diagnostics: memory, defaults: defaults,
+                                                  sharedStorage: .success(shared), legacyStoreURL: originalURL)
+                check(waiting.container == nil && waiting.waitingForLock, "a busy store offers retry rather than reset")
+                waiting.resetAfterConfirmation()
+                check(FileManager.default.fileExists(atPath: shared.storeURL.path), "reset cannot clear a busy store")
+            }
+            let damaged = SharedShoppingStore(root: root.appendingPathComponent("damaged-group", isDirectory: true))
+            try FileManager.default.createDirectory(at: damaged.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("bad store".utf8).write(to: damaged.storeURL)
+            let repairDiagnostics = DiagnosticStore(fileURL: root.appendingPathComponent("widget-repair-diagnostics.json"))
+            let repairDefaults = UserDefaults(suiteName: "ListRunner.WidgetRepair.\(UUID().uuidString)")!
+            let repair = LocalDataController(diagnostics: repairDiagnostics, defaults: repairDefaults,
+                                             sharedStorage: .success(damaged), legacyStoreURL: originalURL)
+            check(repair.container == nil && !repair.waitingForLock, "corrupt group store does not fall back silently to the old private copy")
+            repair.resetAfterConfirmation()
+            let resetCount = try repair.container!.mainContext.fetchCount(FetchDescriptor<GroceryItem>())
+            let privateAfterReset = try Data(contentsOf: originalURL)
+            check(resetCount == 0 && privateAfterReset == privateBefore, "confirmed reset does not restore or delete the retained private copy")
         }
 
          let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)

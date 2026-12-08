@@ -212,7 +212,8 @@ enum ShoppingMigration: SchemaMigrationPlan {
 }
 
 enum ShoppingLists {
-    static var schema: Schema { Schema(versionedSchema: ShoppingSchemaV5.self) }
+    static let currentSchema = ShoppingSchemaV5.self
+    static var schema: Schema { Schema(versionedSchema: currentSchema) }
 
     // Items on one list, ordered by that list's own positions. Rows written
     // before memberships exist (fixtures, a mid-upgrade writer) fall back to
