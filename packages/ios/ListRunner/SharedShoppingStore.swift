@@ -30,8 +30,8 @@ struct SharedShoppingStore {
         ModelConfiguration(schema: ShoppingLists.schema, groupContainer: .none, cloudKitDatabase: .none).url
     }
 
-    private func configuration(at url: URL) -> ModelConfiguration {
-        ModelConfiguration(schema: ShoppingLists.schema, url: url, cloudKitDatabase: .none)
+    private func configuration(at url: URL, readOnly: Bool = false) -> ModelConfiguration {
+        ModelConfiguration(schema: ShoppingLists.schema, url: url, allowsSave: !readOnly, cloudKitDatabase: .none)
     }
 
     @MainActor
@@ -63,11 +63,11 @@ struct SharedShoppingStore {
     }
 
     /// Does not create, backfill or repair a store when called by an extension.
-    func openPrepared() throws -> ModelContainer {
+    func openPrepared(readOnly: Bool = false) throws -> ModelContainer {
         guard FileManager.default.fileExists(atPath: storeURL.path) else {
             throw SharedShoppingStoreError.notPrepared
         }
-        return try ShoppingLists.open(configuration: configuration(at: storeURL))
+        return try ShoppingLists.open(configuration: configuration(at: storeURL, readOnly: readOnly))
     }
 
     @MainActor
@@ -104,7 +104,7 @@ struct SharedShoppingStore {
         try withLock {
             try Data().write(to: abandonedLegacy, options: .atomic)
             let fm = FileManager.default
-            for path in [liveDirectory, stageDirectory, writeStamp] where fm.fileExists(atPath: path.path) {
+            for path in [liveDirectory, stageDirectory, writeStamp, widgetListsURL] where fm.fileExists(atPath: path.path) {
                 try fm.removeItem(at: path)
             }
         }

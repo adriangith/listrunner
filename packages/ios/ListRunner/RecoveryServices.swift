@@ -136,6 +136,9 @@ final class LocalDataController: ObservableObject {
             try context.save()
             return
         }
+        let affectsWidgets = context.insertedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+            || context.changedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+            || context.deletedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
         try shared.withLock {
             let newest = try shared.widgetWriteStamp()
             if newest != handledWidgetWrite {
@@ -143,6 +146,20 @@ final class LocalDataController: ObservableObject {
             }
             try context.save()
             handledWidgetWrite = newest
+        }
+        #if os(iOS)
+        if affectsWidgets { WidgetRefresh.listsChanged() }
+        #endif
+    }
+
+    func publishWidgetLists(_ lists: [WidgetListDescriptor]) {
+        do {
+            guard let shared = try sharedStorage?.get(), try shared.publishWidgetLists(lists) else { return }
+            #if os(iOS)
+            WidgetRefresh.listsChanged()
+            #endif
+        } catch {
+            diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
         }
     }
 

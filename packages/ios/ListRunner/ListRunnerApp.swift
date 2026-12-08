@@ -1,3 +1,4 @@
+import Darwin
 import SwiftData
 import SwiftUI
 
@@ -17,24 +18,48 @@ struct ListRunnerApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var storage = LocalDataController.forApp()
     @StateObject private var reminders = PaprikaReminders()
+    @StateObject private var widgetNavigation = WidgetNavigation.shared
 
     var body: some Scene {
         WindowGroup {
             Group {
                 if let container = storage.container {
-                    ShoppingRootScreen(diagnostics: storage.diagnostics, paprikaReminders: reminders)
+                    ShoppingRootScreen(diagnostics: storage.diagnostics, paprikaReminders: reminders,
+                                       widgetNavigation: widgetNavigation, publishWidgetLists: storage.publishWidgetLists)
                         .modelContainer(container)
                         .environment(\.saveShoppingContext, storage.save)
-                        .task { refreshWidgetChanges() }
+                        .task { await observeWidgetChanges() }
                 } else {
                     LocalDataRecoveryScreen(storage: storage)
                 }
             }
             .modifier(AppAppearance(defaults: storage.defaults))
             .defaultAppStorage(storage.defaults)
+            .onOpenURL { url in
+                if let route = ShoppingWidgetRoute(url: url) { widgetNavigation.open(route) }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { refreshWidgetChanges() }
             }
+        }
+    }
+
+    private func observeWidgetChanges() async {
+        let updates = AsyncStream<Void>(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            var identifier: Int32 = 0
+            let status = notify_register_dispatch(ShoppingWidgetKind.didTickNotification, &identifier, .main) { _ in
+                continuation.yield()
+            }
+            guard status == NOTIFY_STATUS_OK else {
+                continuation.finish()
+                return
+            }
+            let token = identifier
+            continuation.onTermination = { _ in notify_cancel(token) }
+        }
+        refreshWidgetChanges()
+        for await _ in updates where scenePhase == .active {
+            refreshWidgetChanges()
         }
     }
 

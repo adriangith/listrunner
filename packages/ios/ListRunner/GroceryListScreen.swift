@@ -10,6 +10,8 @@ struct ShoppingRootScreen: View {
     @StateObject private var sessions: StoreSessions
     @StateObject private var visibility: StoreVisibilityPreferences
     @ObservedObject var paprikaReminders: PaprikaReminders
+    @ObservedObject var widgetNavigation: WidgetNavigation
+    let publishWidgetLists: ([WidgetListDescriptor]) -> Void
     @AppStorage("activeStoreID") private var activeStoreID = StoreID.coles.rawValue
     @State private var drafts: [ListOwner: String] = [:]
     @AppStorage("allItemsScope.v1") private var showingAllItems = false
@@ -27,6 +29,9 @@ struct ShoppingRootScreen: View {
     @State private var listPath: [ListOwner]?
     @State private var overviewEnabled: Bool?
     @State private var listContentVisible = false
+    @State private var widgetNavigationID: UUID?
+    @State private var widgetFocusOwner: ListOwner?
+    @State private var widgetUnavailable = false
     @State private var previewingStoreWelcome: Bool = {
         #if DEBUG
         return ProcessInfo.processInfo.arguments.contains("--preview-store-welcome")
@@ -35,9 +40,12 @@ struct ShoppingRootScreen: View {
         #endif
     }()
 
-    init(diagnostics: DiagnosticStore, paprikaReminders: PaprikaReminders) {
+    init(diagnostics: DiagnosticStore, paprikaReminders: PaprikaReminders, widgetNavigation: WidgetNavigation,
+         publishWidgetLists: @escaping ([WidgetListDescriptor]) -> Void) {
         let preferences = StoreVisibilityPreferences()
         self.paprikaReminders = paprikaReminders
+        self.widgetNavigation = widgetNavigation
+        self.publishWidgetLists = publishWidgetLists
         _visibility = StateObject(wrappedValue: preferences)
         _sessions = StateObject(wrappedValue: StoreSessions(diagnostics: diagnostics, preferences: preferences))
     }
@@ -99,6 +107,7 @@ struct ShoppingRootScreen: View {
                 }
             }
             .id(welcomeCompletion)
+            .id(widgetNavigationID)
             .background(WelcomeTransitionAnchor(transition: welcomeTransition))
             .sensoryFeedback(.success, trigger: welcomeCompletion)
             .onChange(of: shoppingVisibleIDs) { previous, current in
@@ -128,6 +137,17 @@ struct ShoppingRootScreen: View {
                 }
             }
             .onChange(of: nonEmptyListIDs) { _, ids in visibility.updateNonEmptyListIDs(ids) }
+            .onChange(of: availableOwners, initial: true) { _, owners in
+                publishWidgetLists(owners.map(widgetDescriptor))
+            }
+            .onChange(of: widgetNavigation.request, initial: true) { _, request in
+                if let request { navigateFromWidget(request) }
+            }
+            .alert("List unavailable", isPresented: $widgetUnavailable) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Choose an enabled list in ListRunner or edit the widget to choose another list.")
+            }
     }
 
     // Shared route construction for a direct single-list root and a list detail.
@@ -138,9 +158,46 @@ struct ShoppingRootScreen: View {
             onWelcomeStoreEnabled: completeWelcome,
             onSelectStore: { selectStore($0) }, onSelectAllItems: selectAllItems,
             storeLaunchRequested: $storeLaunchRequested, importLaunchRequested: $importLaunchRequested,
+            widgetFocusRequest: widgetFocusOwner == owner ? widgetNavigationID : nil,
             onPromoteStore: promote, ownsNavigationStack: false,
             offersAllItems: usesOverview, onListVisibilityChange: listVisibilityChanged)
             .id(owner)
+    }
+
+    private func widgetDescriptor(for owner: ListOwner) -> WidgetListDescriptor {
+        let definition = sessions.definitions.first { $0.id == owner.store }
+        let accent = definition.map { $0.brandColors?.primary ?? $0.addedColor }
+        let rgb = accent.map { UInt32($0.red) << 16 | UInt32($0.green) << 8 | UInt32($0.blue) }
+        return WidgetListDescriptor(id: owner.listID, name: owner.displayName, rgb: rgb)
+    }
+
+    private func navigateFromWidget(_ request: WidgetNavigation.Request) {
+        widgetNavigation.consume(request)
+        let destination: ListOwner?
+        switch request.route {
+        case .lists:
+            if usesOverview {
+                selectAllItems()
+                widgetFocusOwner = nil
+                widgetNavigationID = request.sequence
+            }
+            return
+        case .list(let id), .add(.some(let id)):
+            destination = availableOwners.first { $0.listID == id }
+            guard destination != nil else { widgetUnavailable = true; return }
+        case .add(nil):
+            destination = availableOwners.contains(activeOwner) ? activeOwner : availableOwners.first
+        }
+        if let destination {
+            selectStore(destination)
+            if case .add = request.route { widgetFocusOwner = destination }
+            else { widgetFocusOwner = nil }
+        } else {
+            widgetFocusOwner = nil
+        }
+        // Restart the navigation presentation to dismiss an open sheet or a
+        // nested settings screen; per-list input drafts live above this stack.
+        widgetNavigationID = request.sequence
     }
 
     private func selectStore(_ store: ListOwner) {
@@ -2292,6 +2349,7 @@ struct GroceryListScreen: View {
     let onSelectAllItems: () -> Void
     @Binding var storeLaunchRequested: Bool
     @Binding var importLaunchRequested: Bool
+    let widgetFocusRequest: UUID?
     let onPromoteStore: (ListOwner, [UUID]) -> Void
     let onImportCompleted: ((String) -> Void)?
     let onWelcomeStoreEnabled: (ListOwner) -> Void
@@ -2346,8 +2404,9 @@ struct GroceryListScreen: View {
           onWelcomeStoreEnabled: @escaping (ListOwner) -> Void,
           onSelectStore: @escaping (ListOwner) -> Void,
           onSelectAllItems: @escaping () -> Void,
-          storeLaunchRequested: Binding<Bool>,
-          importLaunchRequested: Binding<Bool>,
+           storeLaunchRequested: Binding<Bool>,
+           importLaunchRequested: Binding<Bool>,
+           widgetFocusRequest: UUID? = nil,
           onPromoteStore: @escaping (ListOwner, [UUID]) -> Void,
           onImportCompleted: ((String) -> Void)? = nil,
           ownsNavigationStack: Bool = true, offersAllItems: Bool = true,
@@ -2361,6 +2420,7 @@ struct GroceryListScreen: View {
         self.onSelectAllItems = onSelectAllItems
         self._storeLaunchRequested = storeLaunchRequested
         self._importLaunchRequested = importLaunchRequested
+        self.widgetFocusRequest = widgetFocusRequest
         self.onPromoteStore = onPromoteStore
         self.onImportCompleted = onImportCompleted
         self.ownsNavigationStack = ownsNavigationStack
@@ -2597,6 +2657,22 @@ struct GroceryListScreen: View {
                     onSelectStore(selected)
                 }
                 onListVisibilityChange(true)
+            }
+            .task(id: widgetFocusRequest) {
+                guard widgetFocusRequest != nil, !hasNoLists else { return }
+                for _ in 0..<20 {
+                    guard !Task.isCancelled else { return }
+                    if let editor = productEntryFocus.view, editor.window != nil {
+                        groceryInputFocused = true
+                        if !editor.isFirstResponder { editor.becomeFirstResponder() }
+                        if editor.isFirstResponder {
+                            revealFocusedProductEntry()
+                            return
+                        }
+                    }
+                    do { try await Task.sleep(for: .milliseconds(50)) }
+                    catch { return }
+                }
             }
             .onDisappear {
                 groceryInputFocused = false

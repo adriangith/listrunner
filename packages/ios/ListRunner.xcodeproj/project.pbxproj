@@ -18,6 +18,21 @@
 		A10000000000000000000011 /* AppRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* AppRecovery.swift */; };
 		A10000000000000000000012 /* RecoveryServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* RecoveryServices.swift */; };
 		AD2100000000000000000001 /* SharedShoppingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000001 /* SharedShoppingStore.swift */; };
+		AD2100000000000000000002 /* WidgetShoppingData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000003 /* WidgetShoppingData.swift */; };
+		AD2100000000000000000003 /* WidgetActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000004 /* WidgetActions.swift */; };
+		AD2200000000000000000001 /* ShoppingWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2200000000000000000001 /* ShoppingWidgets.swift */; };
+		AD2200000000000000000002 /* WidgetShoppingData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000003 /* WidgetShoppingData.swift */; };
+		AD2200000000000000000003 /* WidgetActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000004 /* WidgetActions.swift */; };
+		AD2200000000000000000004 /* SharedShoppingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000001 /* SharedShoppingStore.swift */; };
+		AD2200000000000000000005 /* ShoppingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000008 /* ShoppingModels.swift */; };
+		AD2200000000000000000006 /* ShoppingLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* ShoppingLists.swift */; };
+		AD2200000000000000000007 /* StoreConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* StoreConfiguration.swift */; };
+		AD2200000000000000000008 /* IngredientQuantity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000019 /* IngredientQuantity.swift */; };
+		AD2200000000000000000009 /* IngredientParseResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000020 /* IngredientParseResult.swift */; };
+		AD220000000000000000000A /* IngredientDictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000021 /* IngredientDictionary.swift */; };
+		AD220000000000000000000B /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* IngredientParser.swift */; };
+		AD220000000000000000000C /* RegionalIngredientSearchResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000031 /* ListRunner/RegionalIngredientSearchResolver.swift */; };
+		AD220000000000000000000D /* ListRunnerWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BD2200000000000000000003 /* ListRunnerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000013 /* StoreConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* StoreConfiguration.swift */; };
 		A10000000000000000000014 /* ShoppingLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* ShoppingLists.swift */; };
 		A10000000000000000000015 /* StoreSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000015 /* StoreSessions.swift */; };
@@ -67,6 +82,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		ED2200000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E10000000000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ED2200000000000000000001;
+			remoteInfo = ListRunnerWidgets;
+		};
 		E20000000000000000000003 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E10000000000000000000002 /* Project object */;
@@ -75,6 +97,20 @@
 			remoteInfo = ListRunner;
 		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CD2200000000000000000003 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AD220000000000000000000D /* ListRunnerWidgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
         B40000000000000000000001 /* StoreProductSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreProductSelection.swift; sourceTree = "<group>"; };
@@ -92,6 +128,11 @@
 		B10000000000000000000012 /* RecoveryServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryServices.swift; sourceTree = "<group>"; };
 		BD2100000000000000000001 /* SharedShoppingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShoppingStore.swift; sourceTree = "<group>"; };
 		BD2100000000000000000002 /* ListRunner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ListRunner.entitlements; sourceTree = "<group>"; };
+		BD2100000000000000000003 /* WidgetShoppingData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShoppingData.swift; sourceTree = "<group>"; };
+		BD2100000000000000000004 /* WidgetActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetActions.swift; sourceTree = "<group>"; };
+		BD2200000000000000000001 /* ShoppingWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingWidgets.swift; sourceTree = "<group>"; };
+		BD2200000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BD2200000000000000000003 /* ListRunnerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ListRunnerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B10000000000000000000013 /* StoreConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreConfiguration.swift; sourceTree = "<group>"; };
 		B10000000000000000000014 /* ShoppingLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingLists.swift; sourceTree = "<group>"; };
 		B10000000000000000000015 /* StoreSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSessions.swift; sourceTree = "<group>"; };
@@ -142,6 +183,12 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		CD2200000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C10000000000000000000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -164,6 +211,7 @@
 			children = (
 				D10000000000000000000002 /* ListRunner */,
 				D20000000000000000000001 /* ListRunnerUITests */,
+				DD2200000000000000000001 /* ListRunnerWidgets */,
 				D10000000000000000000003 /* Products */,
 				B10000000000000000000027 /* ListRunner/Resources/kmart.json */,
 				B10000000000000000000028 /* ListRunner/Resources/costcoUS.json */,
@@ -212,6 +260,8 @@
 				B10000000000000000000012 /* RecoveryServices.swift */,
 				BD2100000000000000000001 /* SharedShoppingStore.swift */,
 				BD2100000000000000000002 /* ListRunner.entitlements */,
+				BD2100000000000000000003 /* WidgetShoppingData.swift */,
+				BD2100000000000000000004 /* WidgetActions.swift */,
 				B10000000000000000000013 /* StoreConfiguration.swift */,
 				B10000000000000000000014 /* ShoppingLists.swift */,
 				B10000000000000000000015 /* StoreSessions.swift */,
@@ -239,6 +289,7 @@
 			children = (
 				B10000000000000000000007 /* ListRunner.app */,
 				B20000000000000000000002 /* ListRunnerUITests.xctest */,
+				BD2200000000000000000003 /* ListRunnerWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -251,6 +302,15 @@
 			path = ListRunnerUITests;
 			sourceTree = "<group>";
 		};
+		DD2200000000000000000001 /* ListRunnerWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				BD2200000000000000000001 /* ShoppingWidgets.swift */,
+				BD2200000000000000000002 /* Info.plist */,
+			);
+			path = ListRunnerWidgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -261,10 +321,12 @@
 				C10000000000000000000002 /* Sources */,
 				C10000000000000000000001 /* Frameworks */,
 				C10000000000000000000003 /* Resources */,
+				CD2200000000000000000003 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				ED2200000000000000000003 /* PBXTargetDependency */,
 			);
 			name = ListRunner;
 			productName = ListRunner;
@@ -288,6 +350,20 @@
 			productReference = B20000000000000000000002 /* ListRunnerUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		ED2200000000000000000001 /* ListRunnerWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FD2200000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunnerWidgets" */;
+			buildPhases = (
+				CD2200000000000000000001 /* Sources */,
+				CD2200000000000000000002 /* Frameworks */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = ListRunnerWidgets;
+			productName = ListRunnerWidgets;
+			productReference = BD2200000000000000000003 /* ListRunnerWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -300,6 +376,12 @@
 				TargetAttributes = {
 					E10000000000000000000001 = {
 						CreatedOnToolsVersion = 27.1;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
+						};
+					};
+					ED2200000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
 						SystemCapabilities = {
 							com.apple.ApplicationGroups.iOS = { enabled = 1; };
 						};
@@ -321,6 +403,7 @@
 			targets = (
 				E10000000000000000000001 /* ListRunner */,
 				E20000000000000000000001 /* ListRunnerUITests */,
+				ED2200000000000000000001 /* ListRunnerWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -387,6 +470,8 @@
 				A10000000000000000000011 /* AppRecovery.swift in Sources */,
 				A10000000000000000000012 /* RecoveryServices.swift in Sources */,
 				AD2100000000000000000001 /* SharedShoppingStore.swift in Sources */,
+				AD2100000000000000000002 /* WidgetShoppingData.swift in Sources */,
+				AD2100000000000000000003 /* WidgetActions.swift in Sources */,
 				A10000000000000000000013 /* StoreConfiguration.swift in Sources */,
 				A10000000000000000000014 /* ShoppingLists.swift in Sources */,
 				A10000000000000000000015 /* StoreSessions.swift in Sources */,
@@ -407,9 +492,33 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CD2200000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD2200000000000000000001 /* ShoppingWidgets.swift in Sources */,
+				AD2200000000000000000002 /* WidgetShoppingData.swift in Sources */,
+				AD2200000000000000000003 /* WidgetActions.swift in Sources */,
+				AD2200000000000000000004 /* SharedShoppingStore.swift in Sources */,
+				AD2200000000000000000005 /* ShoppingModels.swift in Sources */,
+				AD2200000000000000000006 /* ShoppingLists.swift in Sources */,
+				AD2200000000000000000007 /* StoreConfiguration.swift in Sources */,
+				AD2200000000000000000008 /* IngredientQuantity.swift in Sources */,
+				AD2200000000000000000009 /* IngredientParseResult.swift in Sources */,
+				AD220000000000000000000A /* IngredientDictionary.swift in Sources */,
+				AD220000000000000000000B /* IngredientParser.swift in Sources */,
+				AD220000000000000000000C /* RegionalIngredientSearchResolver.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		ED2200000000000000000003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ED2200000000000000000001 /* ListRunnerWidgets */;
+			targetProxy = ED2200000000000000000002 /* PBXContainerItemProxy */;
+		};
 		E20000000000000000000004 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = E10000000000000000000001 /* ListRunner */;
@@ -418,6 +527,56 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		FD2200000000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunner.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = KWV4SPU7LX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ListRunnerWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adrianzafir.listrunner.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FD2200000000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunner.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = KWV4SPU7LX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ListRunnerWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adrianzafir.listrunner.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		110000000000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -594,6 +753,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		FD2200000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunnerWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FD2200000000000000000002 /* Debug */,
+				FD2200000000000000000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		F10000000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunner" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

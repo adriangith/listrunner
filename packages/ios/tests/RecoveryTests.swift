@@ -2179,6 +2179,39 @@ struct RecoveryTests {
             let refreshed = try grocery(in: app.container!.mainContext)
             check(app.container!.mainContext !== appContext && refreshed.status == .added
                   && refreshed.name == "Full cream milk", "foreground refresh observes an out-of-process widget change")
+            let widgetLists = [
+                WidgetListDescriptor(id: colesID, name: "Coles", rgb: 0xC02B35),
+                WidgetListDescriptor(id: woolworthsID, name: "Woolworths", rgb: 0x00723D)
+            ]
+            let firstPublication = try shared.publishWidgetLists(widgetLists)
+            let duplicatePublication = try shared.publishWidgetLists(widgetLists)
+            check(firstPublication && !duplicatePublication, "unchanged availability does not republish widget data")
+            let updated = try shared.widgetSnapshot(listID: colesID, fallbackToFirst: false, maxRows: 9)
+            check(updated.checklistID == colesID && updated.items.isEmpty && updated.lists.map(\.pending) == [0, 0],
+                  "widget timelines are read-only and remove the ticked row from every count")
+            let unavailable = try shared.widgetSnapshot(listID: ListOwner.inboxListID, fallbackToFirst: true, maxRows: 9)
+            check(unavailable.checklistID == nil && unavailable.items.isEmpty, "configured hidden list never redirects to another")
+            refreshed.status = .pending
+            try app.save(app.container!.mainContext)
+            let visible = try shared.widgetSnapshot(listID: woolworthsID, fallbackToFirst: false, maxRows: 9)
+            check(visible.items.map(\.label) == ["Full cream milk"] && visible.lists.map(\.pending) == [1, 1],
+                  "pending rows return to their chosen list and both pending counts after app edits")
+            let action = try TickShoppingWidgetItem.action(listID: woolworthsID.uuidString, itemID: id.uuidString,
+                                                           revision: refreshed.statusRevision?.uuidString)
+            let success = try TickShoppingWidgetItem.apply(action, to: shared)
+            let duplicate = try TickShoppingWidgetItem.apply(action, to: shared)
+            check(success && !duplicate, "the widget intent service commits an action exactly once")
+            do {
+                _ = try TickShoppingWidgetItem.action(listID: woolworthsID.uuidString, itemID: id.uuidString, revision: "bad")
+                preconditionFailure("bad token must not resolve to legacy")
+            } catch WidgetTickError.invalidItem {}
+            check([ShoppingWidgetRoute.lists, .list(colesID), .add(nil), .add(woolworthsID)].allSatisfy {
+                ShoppingWidgetRoute(url: $0.url) == $0
+            }, "all list and quick-add routes round trip")
+            check(ShoppingWidgetRoute(url: URL(string: "listrunner://add/\(id.uuidString)?other=1")!) == nil
+                  && ShoppingWidgetRoute(url: URL(string: "https://add")!) == nil
+                  && ShoppingWidgetRoute(url: URL(string: "listrunner://lists/../../junk")!) == nil,
+                  "unexpected URL paths and parameters cannot present the editor")
         }
 
          let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)
