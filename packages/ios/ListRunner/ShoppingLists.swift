@@ -158,23 +158,61 @@ enum ShoppingSchemaV3: VersionedSchema {
 enum ShoppingSchemaV4: VersionedSchema {
     static var versionIdentifier = Schema.Version(4, 0, 0)
     static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
+
+    @Model final class GroceryItem {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var searchTerm: String
+        var quantityAmount: Double?
+        var quantityUnit: String?
+        var statusRawValue: String
+        var position: Int
+        var listID: UUID? = nil
+        var paprikaReminderID: String? = nil
+        var originStoreID: String? = nil
+        @Relationship(deleteRule: .cascade, inverse: \GroceryMembership.item)
+        var memberships: [GroceryMembership] = []
+
+        init(id: UUID = UUID(), name: String, position: Int, listID: UUID?) {
+            self.id = id; self.name = name; searchTerm = name
+            statusRawValue = GroceryStatus.pending.rawValue
+            self.position = position; self.listID = listID
+        }
+    }
+
+    @Model final class GroceryMembership {
+        @Attribute(.unique) var id: UUID
+        var listID: UUID
+        var position: Int
+        var item: GroceryItem?
+
+        init(id: UUID, item: GroceryItem, listID: UUID, position: Int) {
+            self.id = id; self.item = item; self.listID = listID; self.position = position
+        }
+    }
+}
+
+enum ShoppingSchemaV5: VersionedSchema {
+    static var versionIdentifier = Schema.Version(5, 0, 0)
+    static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
 }
 
 enum ShoppingMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self]
+        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self, ShoppingSchemaV5.self]
     }
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: ShoppingSchemaV1.self, toVersion: ShoppingSchemaV2.self),
             .lightweight(fromVersion: ShoppingSchemaV2.self, toVersion: ShoppingSchemaV3.self),
-            .lightweight(fromVersion: ShoppingSchemaV3.self, toVersion: ShoppingSchemaV4.self)
+            .lightweight(fromVersion: ShoppingSchemaV3.self, toVersion: ShoppingSchemaV4.self),
+            .lightweight(fromVersion: ShoppingSchemaV4.self, toVersion: ShoppingSchemaV5.self)
         ]
     }
 }
 
 enum ShoppingLists {
-    static var schema: Schema { Schema(versionedSchema: ShoppingSchemaV4.self) }
+    static var schema: Schema { Schema(versionedSchema: ShoppingSchemaV5.self) }
 
     // Items on one list, ordered by that list's own positions. Rows written
     // before memberships exist (fixtures, a mid-upgrade writer) fall back to
@@ -209,6 +247,7 @@ enum ShoppingLists {
             let amount: Double?
             let unit: String?
             let status: String
+            let statusRevision: UUID?
             let position: Int
             let membershipPosition: Int?
         }
@@ -221,7 +260,7 @@ enum ShoppingLists {
         init(items: [GroceryItem], owner: ListOwner) {
             rows = items.filter { $0.listIDs.contains(owner.listID) }.map {
                 Row(item: $0, listID: owner.listID, amount: $0.quantityAmount, unit: $0.quantityUnit,
-                    status: $0.statusRawValue, position: $0.position,
+                    status: $0.statusRawValue, statusRevision: $0.statusRevision, position: $0.position,
                     membershipPosition: $0.membership(in: owner.listID)?.position)
             }
         }
@@ -231,6 +270,7 @@ enum ShoppingLists {
                 if row.item.quantityAmount != row.amount { row.item.quantityAmount = row.amount }
                 if row.item.quantityUnit != row.unit { row.item.quantityUnit = row.unit }
                 if row.item.statusRawValue != row.status { row.item.statusRawValue = row.status }
+                if row.item.statusRevision != row.statusRevision { row.item.statusRevision = row.statusRevision }
                 if let membershipPosition = row.membershipPosition {
                     row.item.membership(in: row.listID)?.position = membershipPosition
                 }

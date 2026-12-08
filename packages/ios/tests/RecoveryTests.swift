@@ -8,6 +8,15 @@ import WebKit
 struct RecoveryTests {
     @MainActor
     static func main() async throws {
+        let arguments = CommandLine.arguments
+        if arguments.count == 6, arguments[1] == "--widget-tick" {
+            let store = SharedShoppingStore(root: URL(fileURLWithPath: arguments[2], isDirectory: true))
+            let listID = UUID(uuidString: arguments[3])!
+            let action = WidgetItemTick(listID: listID, itemID: UUID(uuidString: arguments[4])!,
+                                        expectedRevision: UUID(uuidString: arguments[5]))
+            print(try store.tick(action) { [listID] } ? "applied" : "ignored")
+            return
+        }
         var checks = 0
         func check(_ value: @autoclosure () -> Bool, _ message: String) {
             precondition(value(), message)
@@ -2085,8 +2094,94 @@ struct RecoveryTests {
         try storage.container!.mainContext.save()
         storage.resetAfterConfirmation()
         let healthyCount = try storage.container!.mainContext.fetchCount(FetchDescriptor<GroceryItem>())
-        check(healthyCount == 1, "healthy open database cannot be reset through recovery")
-        let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)
+         check(healthyCount == 1, "healthy open database cannot be reset through recovery")
+
+        do {
+            let originalURL = root.appendingPathComponent("old-v4.store")
+            let colesID = StoreID.coles.listID
+            let woolworthsID = StoreID.woolworths.listID
+            let originalSchema = Schema(versionedSchema: ShoppingSchemaV4.self)
+            let original = try ModelContainer(for: originalSchema, configurations: ModelConfiguration(url: originalURL))
+            let oldItem = ShoppingSchemaV4.GroceryItem(name: "Milk", position: 4, listID: colesID)
+            oldItem.paprikaReminderID = "widget-test-reminder"
+            oldItem.quantityAmount = 2
+            oldItem.quantityUnit = "l"
+            let membershipA = ShoppingSchemaV4.GroceryMembership(id: UUID(), item: oldItem, listID: colesID, position: 4)
+            let membershipB = ShoppingSchemaV4.GroceryMembership(id: UUID(), item: oldItem, listID: woolworthsID, position: 2)
+            original.mainContext.insert(oldItem)
+            original.mainContext.insert(membershipA)
+            original.mainContext.insert(membershipB)
+            try original.mainContext.save()
+            let id = oldItem.id
+            let privateBefore = try Data(contentsOf: originalURL)
+            let shared = SharedShoppingStore(root: root.appendingPathComponent("app-group", isDirectory: true))
+            do {
+                _ = try shared.prepare(legacyURL: originalURL, legacySelectedID: nil) { throw InjectedFailure.unavailable }
+                preconditionFailure("should simulate interrupted move")
+            } catch InjectedFailure.unavailable {}
+            check(!FileManager.default.fileExists(atPath: shared.storeURL.path), "interrupted migration stays unpublished")
+            let privateAfterInterruption = try Data(contentsOf: originalURL)
+            check(privateBefore == privateAfterInterruption, "interrupted copy does not change the private database")
+            do {
+                _ = try shared.openPrepared()
+                preconditionFailure("widget cannot use staging")
+            } catch SharedShoppingStoreError.notPrepared {}
+
+            let app = LocalDataController(diagnostics: memory, defaults: defaults,
+                                          sharedStorage: .success(shared), legacyStoreURL: originalURL)
+            func grocery(in context: ModelContext) throws -> GroceryItem {
+                try context.fetch(FetchDescriptor<GroceryItem>(predicate: #Predicate { $0.id == id })).first!
+            }
+            let appContext = app.container!.mainContext
+            let retained = try grocery(in: appContext)
+            check(retained.name == "Milk" && retained.quantityAmount == 2 && retained.quantityUnit == "l"
+                  && retained.paprikaReminderID == "widget-test-reminder" && retained.status == .pending
+                  && retained.listIDs.count == 2 && retained.sortPosition(in: woolworthsID) == 2,
+                  "retry migrates the exact V4 item and WAL-backed memberships")
+            let privateAfterMigration = try Data(contentsOf: originalURL)
+            check(privateBefore == privateAfterMigration, "successful move keeps the original backup")
+
+            func startWidgetTick(revision: UUID? = nil, listID: UUID = StoreID.coles.listID) throws -> Process {
+                let runner = Process()
+                runner.executableURL = URL(fileURLWithPath: arguments[0])
+                runner.arguments = ["--widget-tick", shared.root.path, listID.uuidString, id.uuidString,
+                                    revision?.uuidString ?? "legacy"]
+                runner.standardOutput = Pipe()
+                try runner.run()
+                return runner
+            }
+            func result(_ runner: Process) -> String {
+                runner.waitUntilExit()
+                precondition(runner.terminationStatus == 0, "independent widget process failed")
+                let output = (runner.standardOutput as! Pipe).fileHandleForReading.readDataToEndOfFile()
+                return String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            let wrongList = try startWidgetTick(listID: StoreID.bunnings.listID)
+            check(result(wrongList) == "ignored", "stale widget membership may not change the item")
+            let wrongRevision = try startWidgetTick(revision: UUID())
+            check(result(wrongRevision) == "ignored", "stale widget status revision may not change the item")
+            retained.name = "Full cream milk"
+            let first = try startWidgetTick()
+            let second = try startWidgetTick(listID: woolworthsID)
+            check(Set([result(first), result(second)]) == ["applied", "ignored"], "concurrent taps on shared memberships commit once")
+            try app.save(appContext)
+            let widgetView = try shared.openPrepared()
+            let committed = try grocery(in: widgetView.mainContext)
+            check(committed.name == "Full cream milk" && committed.status == .added
+                  && committed.widgetReminderWritePending == true, "concurrent app edit preserves name, tick, and durable writeback")
+            retained.status = .pending
+            try app.save(appContext)
+            let delayed = try startWidgetTick()
+            check(result(delayed) == "ignored", "old widget tap does not retick after Mark Pending")
+            let newTick = try startWidgetTick(revision: retained.statusRevision)
+            check(result(newTick) == "applied", "current revision can tick a reactivated row")
+            try app.refreshWidgetChanges()
+            let refreshed = try grocery(in: app.container!.mainContext)
+            check(app.container!.mainContext !== appContext && refreshed.status == .added
+                  && refreshed.name == "Full cream milk", "foreground refresh observes an out-of-process widget change")
+        }
+
+         let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)
         let nextItem = GroceryItem(name: "Next", position: 1, listID: StoreID.coles.listID)
         check(ShoppingLists.selection(afterRemoving: fromItem.id, from: [fromItem, nextItem]) == nextItem.id, "deletion/move selection uses next Pending row")
         nextItem.status = .added

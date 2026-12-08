@@ -8,6 +8,9 @@ final class LocalDataController: ObservableObject {
     @Published private(set) var container: ModelContainer?
     @Published private(set) var opening = false
     private let configuration: ModelConfiguration
+    private let sharedStorage: Result<SharedShoppingStore, Error>?
+    private let legacyStoreURL: URL?
+    private var handledWidgetWrite: Data?
     let defaults: UserDefaults
     private let opener: (ModelConfiguration) throws -> ModelContainer
     let diagnostics: DiagnosticStore
@@ -67,7 +70,7 @@ final class LocalDataController: ObservableObject {
             return controller
         }
         #endif
-        let controller = LocalDataController()
+        let controller = LocalDataController(sharedStorage: Result { try SharedShoppingStore.application() })
         #if DEBUG
         // Explicit, one-launch developer action. Never reset grocery data,
         // retailer sessions, Reminders permissions or Apple reminders.
@@ -85,12 +88,16 @@ final class LocalDataController: ObservableObject {
 
     init(configuration: ModelConfiguration = ModelConfiguration(schema: ShoppingLists.schema),
          diagnostics: DiagnosticStore = DiagnosticStore(), defaults: UserDefaults = .standard,
+         sharedStorage: Result<SharedShoppingStore, Error>? = nil,
+         legacyStoreURL: URL? = nil,
          opener: @escaping (ModelConfiguration) throws -> ModelContainer = {
              try ShoppingLists.open(configuration: $0)
          }) {
         self.configuration = configuration
         self.diagnostics = diagnostics
         self.defaults = defaults
+        self.sharedStorage = sharedStorage
+        self.legacyStoreURL = legacyStoreURL
         self.opener = opener
         open()
     }
@@ -100,10 +107,19 @@ final class LocalDataController: ObservableObject {
         opening = true
         defer { opening = false }
         do {
+            let legacySelectedID = defaults.string(forKey: "lastOverlaySelectedItemID").flatMap(UUID.init(uuidString:))
+            if let shared = try sharedStorage?.get() {
+                let value = try shared.prepare(legacyURL: legacyStoreURL ?? SharedShoppingStore.privateStoreURL,
+                                               legacySelectedID: legacySelectedID)
+                // Do not acknowledge a stamp acquired independently from the
+                // connection. The first active refresh reads both together.
+                container = value
+                return
+            }
             let value = try opener(configuration)
             value.mainContext.autosaveEnabled = false
             do {
-                try ShoppingLists.prepare(value.mainContext, legacySelectedID: defaults.string(forKey: "lastOverlaySelectedItemID").flatMap(UUID.init(uuidString:)))
+                try ShoppingLists.prepare(value.mainContext, legacySelectedID: legacySelectedID)
             } catch {
                 value.mainContext.rollback()
                 throw error
@@ -115,14 +131,69 @@ final class LocalDataController: ObservableObject {
         }
     }
 
+    func save(_ context: ModelContext) throws {
+        guard let shared = try sharedStorage?.get() else {
+            try context.save()
+            return
+        }
+        try shared.withLock {
+            let newest = try shared.widgetWriteStamp()
+            if newest != handledWidgetWrite {
+                try shared.mergeWidgetChanges(into: context)
+            }
+            try context.save()
+            handledWidgetWrite = newest
+        }
+    }
+
+    func refreshWidgetChanges() throws {
+        guard let shared = try sharedStorage?.get(), let current = container,
+              !current.mainContext.hasChanges else { return }
+        try shared.withLock {
+            let newest = try shared.widgetWriteStamp()
+            guard newest != handledWidgetWrite else { return }
+            let refreshed = try shared.openPrepared()
+            refreshed.mainContext.autosaveEnabled = false
+            container = refreshed
+            handledWidgetWrite = newest
+        }
+    }
+
+    func applyWidgetReminderWritebacks(using reminders: PaprikaReminders) throws {
+        guard let shared = try sharedStorage?.get(), let context = container?.mainContext,
+              !context.hasChanges else { return }
+        let remove = defaults.object(forKey: GroceryImportSource.removeRemindersKey) as? Bool ?? true
+        let requests: [ReminderWriteback] = try shared.withLock {
+            // A widget might have written again after the refresh. Read the
+            // latest committed item before acknowledging its writeback flag.
+            let fresh = try shared.openPrepared()
+            let context = fresh.mainContext
+            context.autosaveEnabled = false
+            let pending = try context.fetch(FetchDescriptor<GroceryItem>(predicate: #Predicate { $0.widgetReminderWritePending == true }))
+            let values = remove ? [] : pending.compactMap { reminders.desiredWriteback(for: $0) }
+            guard !pending.isEmpty else { return [] }
+            for item in pending { item.widgetReminderWritePending = nil }
+            try context.save()
+            // The app's older context may still have the flag cached. It never
+            // writes it unless merging a newer widget tick under this lock.
+            return values
+        }
+        for request in requests { reminders.queueWriteback(request) }
+    }
+
     func resetAfterConfirmation() {
         // Offered only when storage cannot open. Never delete an open database,
         // a parent directory, or any WebKit/Reminders storage.
         guard container == nil, !opening else { return }
         do {
-            let url = configuration.url
-            for path in [url, URL(fileURLWithPath: url.path + "-wal"), URL(fileURLWithPath: url.path + "-shm")] {
-                if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+            if let shared = try sharedStorage?.get() {
+                try shared.resetAfterConfirmation()
+                handledWidgetWrite = nil
+            } else {
+                let url = configuration.url
+                for path in [url, URL(fileURLWithPath: url.path + "-wal"), URL(fileURLWithPath: url.path + "-shm")] {
+                    if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+                }
             }
             for key in ["lastOverlaySelectedItemID", "lastActiveLocalDate", "activeStoreID",
                         "visibleStoreIDs.v1", "knownStoreIDs.v1", "storeSortMode.v1", "storeSetupCompleted.v1",

@@ -9,7 +9,7 @@ struct ShoppingRootScreen: View {
     @Query private var allItems: [GroceryItem]
     @StateObject private var sessions: StoreSessions
     @StateObject private var visibility: StoreVisibilityPreferences
-    @StateObject private var paprikaReminders = PaprikaReminders()
+    @ObservedObject var paprikaReminders: PaprikaReminders
     @AppStorage("activeStoreID") private var activeStoreID = StoreID.coles.rawValue
     @State private var drafts: [ListOwner: String] = [:]
     @AppStorage("allItemsScope.v1") private var showingAllItems = false
@@ -35,8 +35,9 @@ struct ShoppingRootScreen: View {
         #endif
     }()
 
-    init(diagnostics: DiagnosticStore) {
+    init(diagnostics: DiagnosticStore, paprikaReminders: PaprikaReminders) {
         let preferences = StoreVisibilityPreferences()
+        self.paprikaReminders = paprikaReminders
         _visibility = StateObject(wrappedValue: preferences)
         _sessions = StateObject(wrappedValue: StoreSessions(diagnostics: diagnostics, preferences: preferences))
     }
@@ -1174,6 +1175,7 @@ private struct AllItemsItemTable<Row: View>: UIViewRepresentable {
 
 private struct AllItemsScreen: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.saveShoppingContext) private var saveShoppingContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
@@ -2174,7 +2176,7 @@ private struct AllItemsScreen: View {
     @discardableResult
     private func saveChanges() -> Bool {
         do {
-            try modelContext.save()
+            try saveShoppingContext(modelContext)
             saveFailed = false
             let writes = Array(pendingReminderWrites.values)
             pendingReminderWrites.removeAll()
@@ -2215,7 +2217,7 @@ private struct AllItemsScreen: View {
         }
         for item in promoted { stageReminderWriteback(for: item) }
         do {
-            try modelContext.save()
+            try saveShoppingContext(modelContext)
             let writes = Array(pendingReminderWrites.values)
             pendingReminderWrites.removeAll()
             for write in writes { paprikaReminders.queueWriteback(write) }
@@ -2275,6 +2277,7 @@ private struct AllItemsScreen: View {
 
 struct GroceryListScreen: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.saveShoppingContext) private var saveShoppingContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
@@ -3151,7 +3154,7 @@ struct GroceryListScreen: View {
     @discardableResult
     private func saveChanges() -> Bool {
         do {
-            try modelContext.save()
+            try saveShoppingContext(modelContext)
             saveFailed = false
             let writes = Array(pendingReminderWrites.values)
             pendingReminderWrites.removeAll()
