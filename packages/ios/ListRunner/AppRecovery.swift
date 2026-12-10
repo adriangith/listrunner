@@ -345,7 +345,7 @@ struct SettingsOverviewScreen: View {
                         onImportSourceSelected()
                     }
                 } label: {
-                    LabeledContent("Import source", value: GroceryImportSource(rawValue: importSourceID) == .paprika ? "Paprika" : "Choose source")
+                    LabeledContent("Import source", value: GroceryImportSource(rawValue: importSourceID) == .paprika ? "Apple Reminders" : "Choose source")
                 }
                 .accessibilityIdentifier("import-source-setting")
                 .disabled(importInProgress)
@@ -396,8 +396,8 @@ struct ImportSourceSelectionScreen: View {
                     HStack {
                         Label {
                             VStack(alignment: .leading) {
-                                Text("Paprika")
-                                Text("Via Apple Reminders").font(.subheadline).foregroundStyle(.secondary)
+                                Text("Apple Reminders")
+                                Text("Import a Reminders list").font(.subheadline).foregroundStyle(.secondary)
                             }
                         } icon: {
                             Image(systemName: "checklist")
@@ -411,10 +411,42 @@ struct ImportSourceSelectionScreen: View {
                 }
                 .accessibilityIdentifier("import-source-paprika")
                 .accessibilityValue(GroceryImportSource(rawValue: selectedSourceID) == .paprika ? "Last used" : "Not used yet")
+                NavigationLink {
+                    ShareImportInstructionsScreen()
+                } label: {
+                    HStack {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text("From Paprika, Notes or other apps")
+                                Text("Share text to ListRunner").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        Spacer()
+                    }
+                    .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("import-source-share")
             }
         }
         .navigationTitle("Import items")
         .navigationBarTitleDisplayMode(.large)
+    }
+}
+
+struct ShareImportInstructionsScreen: View {
+    var body: some View {
+        List {
+            Section {
+                Text("In Paprika or Notes, tap Share, then choose ListRunner.")
+                Text("You will see the items in a review list — untick anything you do not want, choose a list, then tap Add. This stays separate from your Reminders import choice above.")
+            }
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .navigationTitle("From Paprika, Notes or other apps")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -428,7 +460,9 @@ struct PaprikaImportInstructionsScreen: View {
     var body: some View {
         List {
             Section("Export first") {
-                PaprikaImportInstructions()
+                Text("Export your groceries to Apple Reminders, then choose that Reminders list below and import.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 NavigationLink {
@@ -445,12 +479,12 @@ struct PaprikaImportInstructionsScreen: View {
             } footer: {
                 if removeRemindersAfterImport {
                     if remindersListID.isEmpty {
-                        Text("Imported reminders are removed after saving. Paprika is unchanged.")
+                        Text("Imported reminders are removed after saving.")
                     } else {
-                        Text("Imported reminders are removed from ‘\(remindersListName)’ after saving. Paprika is unchanged.")
+                        Text("Imported reminders are removed from ‘\(remindersListName)’ after saving.")
                     }
                 } else {
-                    Text("Reminders are kept and updated as you shop. Paprika is unchanged.")
+                    Text("Reminders are kept and updated as you shop.")
                 }
             }
             Section {
@@ -473,14 +507,14 @@ struct PaprikaImportInstructionsScreen: View {
                     if removeRemindersAfterImport {
                         Text("Reminders are removed only after groceries are saved. If removal fails, import again to retry without duplicating those saved reminders.")
                     } else {
-                        Text("Marking an item Added checks its linked reminder. Pending or Skipped unchecks it. Editing an item updates its linked reminder. These updates are best effort, not ongoing sync with Paprika.")
+                        Text("Marking an item Added checks its linked reminder. Pending or Skipped unchecks it. Editing an item updates its linked reminder. These updates are best effort, not ongoing sync.")
                     }
-                    Text("Paprika’s default list exports to ‘Paprika’; named lists usually use their own name. Re-exporting the same groceries may create duplicates. Existing ListRunner items aren’t refreshed.")
+                    Text("For example, in Paprika, open your grocery list and choose Actions → Export to Reminders. Paprika’s default list exports to ‘Paprika’; named lists usually use their own name. Re-exporting the same groceries may create duplicates. Existing ListRunner items aren’t refreshed.")
                     Link("Paprika’s export guide", destination: URL(string: "https://www.paprikaapp.com/help/ios/#grocerylistactions")!)
                 }
             }
         }
-        .navigationTitle("Import from Paprika")
+        .navigationTitle("Import from Reminders")
         .navigationBarTitleDisplayMode(.large)
     }
 }
@@ -498,7 +532,7 @@ struct PaprikaRemindersListScreen: View {
     var body: some View {
         List {
             Section {
-                Text("Choose the list you exported from Paprika.")
+                Text("Choose your Reminders list.")
                 if removeAfterImport {
                     Text("Imported reminders will be removed only from the list you choose, after your groceries are saved.")
                 }
@@ -513,7 +547,7 @@ struct PaprikaRemindersListScreen: View {
                 }
                 Button("Try again") { Task { await loadLists() } }
             } else if !loading && lists.isEmpty {
-                Text("No Reminders lists are available. Export your groceries from Paprika, then try again.")
+                Text("No Reminders lists are available. Export your groceries to Reminders, then try again.")
                 Button("Refresh lists") { Task { await loadLists() } }
             }
             Section("Reminders lists") {
@@ -555,17 +589,6 @@ struct PaprikaRemindersListScreen: View {
             errorMessage = String(localized: error.message)
         }
         catch { errorMessage = String(localized: PaprikaImportError.access.message) }
-    }
-}
-
-private struct PaprikaImportInstructions: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("In Paprika, open your grocery list and choose Actions → Export to Reminders.")
-            Text("Then choose that Reminders list below and import.")
-        }
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

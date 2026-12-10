@@ -33,6 +33,17 @@
 		AD220000000000000000000B /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* IngredientParser.swift */; };
 		AD220000000000000000000C /* RegionalIngredientSearchResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000031 /* ListRunner/RegionalIngredientSearchResolver.swift */; };
 		AD220000000000000000000D /* ListRunnerWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BD2200000000000000000003 /* ListRunnerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AD220000000000000000000E /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
+		AD2100000000000000000005 /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
+		AD2100000000000000000006 /* ShareImportIngestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000006 /* ShareImportIngestion.swift */; };
+		AE2300000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE2300000000000000000001 /* ShareViewController.swift */; };
+		AE2300000000000000000002 /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
+		AE2300000000000000000003 /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* IngredientParser.swift */; };
+		AE2300000000000000000004 /* IngredientDictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000021 /* IngredientDictionary.swift */; };
+		AE2300000000000000000005 /* IngredientParseResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000020 /* IngredientParseResult.swift */; };
+		AE2300000000000000000006 /* IngredientQuantity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000019 /* IngredientQuantity.swift */; };
+		AE2300000000000000000007 /* ingredients.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000023 /* Resources/ingredients.json */; };
+		AE2300000000000000000008 /* ListRunnerShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BE2300000000000000000003 /* ListRunnerShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000013 /* StoreConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* StoreConfiguration.swift */; };
 		A10000000000000000000014 /* ShoppingLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* ShoppingLists.swift */; };
 		A10000000000000000000015 /* StoreSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000015 /* StoreSessions.swift */; };
@@ -89,6 +100,13 @@
 			remoteGlobalIDString = ED2200000000000000000001;
 			remoteInfo = ListRunnerWidgets;
 		};
+		EE2300000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E10000000000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EE2300000000000000000001;
+			remoteInfo = ListRunnerShare;
+		};
 		E20000000000000000000003 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E10000000000000000000002 /* Project object */;
@@ -106,6 +124,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				AD220000000000000000000D /* ListRunnerWidgets.appex in Embed App Extensions */,
+				AE2300000000000000000008 /* ListRunnerShare.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -133,6 +152,12 @@
 		BD2200000000000000000001 /* ShoppingWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingWidgets.swift; sourceTree = "<group>"; };
 		BD2200000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BD2200000000000000000003 /* ListRunnerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ListRunnerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BD2100000000000000000005 /* ShareImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImport.swift; sourceTree = "<group>"; };
+		BD2100000000000000000006 /* ShareImportIngestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportIngestion.swift; sourceTree = "<group>"; };
+		BE2300000000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		BE2300000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BE2300000000000000000003 /* ListRunnerShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ListRunnerShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BE2300000000000000000004 /* ListRunnerShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ListRunnerShare.entitlements; sourceTree = "<group>"; };
 		B10000000000000000000013 /* StoreConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreConfiguration.swift; sourceTree = "<group>"; };
 		B10000000000000000000014 /* ShoppingLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingLists.swift; sourceTree = "<group>"; };
 		B10000000000000000000015 /* StoreSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSessions.swift; sourceTree = "<group>"; };
@@ -189,6 +214,12 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CD2300000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C10000000000000000000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -212,6 +243,7 @@
 				D10000000000000000000002 /* ListRunner */,
 				D20000000000000000000001 /* ListRunnerUITests */,
 				DD2200000000000000000001 /* ListRunnerWidgets */,
+				DE2300000000000000000001 /* ListRunnerShare */,
 				D10000000000000000000003 /* Products */,
 				B10000000000000000000027 /* ListRunner/Resources/kmart.json */,
 				B10000000000000000000028 /* ListRunner/Resources/costcoUS.json */,
@@ -262,6 +294,8 @@
 				BD2100000000000000000002 /* ListRunner.entitlements */,
 				BD2100000000000000000003 /* WidgetShoppingData.swift */,
 				BD2100000000000000000004 /* WidgetActions.swift */,
+				BD2100000000000000000005 /* ShareImport.swift */,
+				BD2100000000000000000006 /* ShareImportIngestion.swift */,
 				B10000000000000000000013 /* StoreConfiguration.swift */,
 				B10000000000000000000014 /* ShoppingLists.swift */,
 				B10000000000000000000015 /* StoreSessions.swift */,
@@ -290,6 +324,7 @@
 				B10000000000000000000007 /* ListRunner.app */,
 				B20000000000000000000002 /* ListRunnerUITests.xctest */,
 				BD2200000000000000000003 /* ListRunnerWidgets.appex */,
+				BE2300000000000000000003 /* ListRunnerShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -311,6 +346,16 @@
 			path = ListRunnerWidgets;
 			sourceTree = "<group>";
 		};
+		DE2300000000000000000001 /* ListRunnerShare */ = {
+			isa = PBXGroup;
+			children = (
+				BE2300000000000000000001 /* ShareViewController.swift */,
+				BE2300000000000000000002 /* Info.plist */,
+				BE2300000000000000000004 /* ListRunnerShare.entitlements */,
+			);
+			path = ListRunnerShare;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -327,6 +372,7 @@
 			);
 			dependencies = (
 				ED2200000000000000000003 /* PBXTargetDependency */,
+				EE2300000000000000000003 /* PBXTargetDependency */,
 			);
 			name = ListRunner;
 			productName = ListRunner;
@@ -364,6 +410,21 @@
 			productReference = BD2200000000000000000003 /* ListRunnerWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		EE2300000000000000000001 /* ListRunnerShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FD2300000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunnerShare" */;
+			buildPhases = (
+				CD2300000000000000000001 /* Sources */,
+				CD2300000000000000000002 /* Frameworks */,
+				CD2300000000000000000003 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = ListRunnerShare;
+			productName = ListRunnerShare;
+			productReference = BE2300000000000000000003 /* ListRunnerShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -381,6 +442,12 @@
 						};
 					};
 					ED2200000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
+						};
+					};
+					EE2300000000000000000001 = {
 						CreatedOnToolsVersion = 27.2;
 						SystemCapabilities = {
 							com.apple.ApplicationGroups.iOS = { enabled = 1; };
@@ -404,6 +471,7 @@
 				E10000000000000000000001 /* ListRunner */,
 				E20000000000000000000001 /* ListRunnerUITests */,
 				ED2200000000000000000001 /* ListRunnerWidgets */,
+				EE2300000000000000000001 /* ListRunnerShare */,
 			);
 		};
 /* End PBXProject section */
@@ -454,6 +522,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CD2300000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AE2300000000000000000007 /* ingredients.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -472,6 +548,8 @@
 				AD2100000000000000000001 /* SharedShoppingStore.swift in Sources */,
 				AD2100000000000000000002 /* WidgetShoppingData.swift in Sources */,
 				AD2100000000000000000003 /* WidgetActions.swift in Sources */,
+				AD2100000000000000000005 /* ShareImport.swift in Sources */,
+				AD2100000000000000000006 /* ShareImportIngestion.swift in Sources */,
 				A10000000000000000000013 /* StoreConfiguration.swift in Sources */,
 				A10000000000000000000014 /* ShoppingLists.swift in Sources */,
 				A10000000000000000000015 /* StoreSessions.swift in Sources */,
@@ -508,6 +586,20 @@
 				AD220000000000000000000A /* IngredientDictionary.swift in Sources */,
 				AD220000000000000000000B /* IngredientParser.swift in Sources */,
 				AD220000000000000000000C /* RegionalIngredientSearchResolver.swift in Sources */,
+				AD220000000000000000000E /* ShareImport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CD2300000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AE2300000000000000000001 /* ShareViewController.swift in Sources */,
+				AE2300000000000000000002 /* ShareImport.swift in Sources */,
+				AE2300000000000000000003 /* IngredientParser.swift in Sources */,
+				AE2300000000000000000004 /* IngredientDictionary.swift in Sources */,
+				AE2300000000000000000005 /* IngredientParseResult.swift in Sources */,
+				AE2300000000000000000006 /* IngredientQuantity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -519,6 +611,11 @@
 			target = ED2200000000000000000001 /* ListRunnerWidgets */;
 			targetProxy = ED2200000000000000000002 /* PBXContainerItemProxy */;
 		};
+		EE2300000000000000000003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EE2300000000000000000001 /* ListRunnerShare */;
+			targetProxy = EE2300000000000000000002 /* PBXContainerItemProxy */;
+		};
 		E20000000000000000000004 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = E10000000000000000000001 /* ListRunner */;
@@ -527,6 +624,56 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		FD2300000000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ListRunnerShare/ListRunnerShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = KWV4SPU7LX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ListRunnerShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adrianzafir.listrunner.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FD2300000000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ListRunnerShare/ListRunnerShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = KWV4SPU7LX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ListRunnerShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adrianzafir.listrunner.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		FD2200000000000000000002 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -753,6 +900,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		FD2300000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunnerShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FD2300000000000000000002 /* Debug */,
+				FD2300000000000000000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		FD2200000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunnerWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

@@ -189,6 +189,40 @@ struct IngredientParserTests {
             failures += 1
         } else { print("PASS blank and bullet-only entries are ignored") }
 
+        // Share-sheet text: one item per line, markers stripped, commas kept.
+        let shared = ShareTextParser.items(in: "- [ ] 2L milk\n• eggs\n1. bread, sliced\n☐ cheese\n2) weetbix\n\n- \n•\n", parser: parser)
+        check(shared.map(\.name) == ["Milk", "Eggs", "bread, sliced", "Cheese", "weetbix"],
+              "share lines strip bullets, checkboxes and numbering: \(shared.map(\.name))")
+        check(shared.first?.amount == 2 && shared.first?.unit == "l" && shared.first?.rawLines == ["2L milk"],
+              "share lines parse quantities with the import parser")
+        check(ShareTextParser.items(in: "beans, drained and rinsed", parser: parser).count == 1,
+              "share lines never split on commas")
+        let duplicated = ShareTextParser.items(in: "milk\n2L milk\nmilk", parser: parser)
+        check(duplicated.count == 1 && duplicated[0].amount == 2 && duplicated[0].rawLines.count == 3,
+              "duplicate share lines merge like manual-add staging")
+        check(ShareTextParser.entries(fromLines: ["- [x] 500 g penne pasta", " • "], parser: parser).map(\.name) == ["Penne"],
+              "ingestion re-parsing strips markers and drops unreadable lines")
+        check(ShareTextParser.cleanedLine("3.14 milk") == "3.14 milk",
+              "decimal text is not mistaken for list numbering")
+        let queueDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShareImportQueueTests-\(UUID().uuidString)", isDirectory: true)
+        let queue = ShareImportQueue(directory: queueDirectory)
+        let first = ShareImportRequest(id: UUID(), createdAt: Date(timeIntervalSince1970: 20),
+                                       destinationListID: UUID(), lines: ["milk"])
+        let second = ShareImportRequest(id: UUID(), createdAt: Date(timeIntervalSince1970: 10),
+                                        destinationListID: UUID(), lines: ["eggs"])
+        try queue.enqueue(first)
+        try queue.enqueue(second)
+        check(queue.pending() == [second, first], "share queue returns requests oldest first")
+        try queue.retarget(id: second.id, to: first.destinationListID)
+        check(queue.pending().first?.destinationListID == first.destinationListID,
+              "share queue retarget rewrites the destination")
+        queue.remove(id: first.id)
+        check(queue.pending().map(\.id) == [second.id], "share queue removal deletes only its file")
+        queue.clearAll()
+        check(queue.pending().isEmpty, "share queue clear removes every pending request")
+        try? FileManager.default.removeItem(at: queueDirectory)
+
         // Every bundled name/alias must
         // resolve to that ingredient, not merely survive the unknown-name fallback.
         var aliasChecks = 0

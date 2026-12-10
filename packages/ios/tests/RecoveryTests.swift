@@ -103,6 +103,37 @@ struct RecoveryTests {
         let persistedSafeRows = try parserContext.fetch(FetchDescriptor<GroceryItem>())
         check(persistedSafeRows.count == 4 && persistedSafeRows.contains(where: { $0.name == "taco shells" && $0.quantityAmount == 12 }),
               "parser-safe names survive an isolated SwiftData save/fetch")
+        // Share-sheet ingestion: queued raw lines re-parse with the import
+        // parser and stage through manual-add merging, appended in order.
+        let shareDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShareImportRecoveryTests-\(UUID().uuidString)", isDirectory: true)
+        let shareQueue = ShareImportQueue(directory: shareDirectory)
+        let shareRequest = ShareImportRequest(id: UUID(), createdAt: Date(timeIntervalSince1970: 10),
+                                              destinationListID: StoreID.coles.listID,
+                                              lines: ["2L milk", "• milk", "- [ ] 500 g penne pasta", "weetbix, toasted"])
+        try shareQueue.enqueue(shareRequest)
+        check(shareQueue.pending() == [shareRequest], "queued share survives as one JSON request file")
+        let shareData = try ShoppingLists.open(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let shareContext = shareData.mainContext
+        shareContext.autosaveEnabled = false
+        try ShoppingLists.prepare(shareContext, legacySelectedID: nil)
+        let sharePromoted = ShareImportIngestion.ingest(request: shareRequest, to: .store(.coles),
+                                                        allItems: [], context: shareContext, parser: safeParser)
+        check(sharePromoted.map(\.name) == ["Milk", "Penne", "weetbix, toasted"]
+              && sharePromoted.map(\.quantityAmount) == [2, 500, nil]
+              && sharePromoted.allSatisfy { $0.status == .pending },
+              "share ingestion parses quantities, strips markers, keeps commas and merges duplicates")
+        try shareContext.save()
+        let persistedShareRows = try shareContext.fetch(FetchDescriptor<GroceryItem>())
+        check(persistedShareRows.count == 3
+              && ShoppingLists.orderedItems(in: StoreID.coles.listID, from: persistedShareRows).map(\.name) == ["Milk", "Penne", "weetbix, toasted"],
+              "ingested share rows persist appended in share order")
+        try shareQueue.retarget(id: shareRequest.id, to: StoreID.woolworths.listID)
+        check(shareQueue.pending().first?.destinationListID == StoreID.woolworths.listID,
+              "an unavailable share can be retargeted instead of dropped")
+        shareQueue.clearAll()
+        check(shareQueue.pending().isEmpty, "clearing the share queue removes pending files")
+        try? FileManager.default.removeItem(at: shareDirectory)
         let manualNames = ["500 g penne pasta", "Firm tofu thinly sliced", "2 eggs"]
         let manualRows = ShoppingLists.stageAdd(ParsedGrocery.productEntries(in: manualNames.joined(separator: "; ")),
                                                 to: .coles, allItems: [otherStoreItem], context: addContext)

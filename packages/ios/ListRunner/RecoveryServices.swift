@@ -45,6 +45,20 @@ final class LocalDataController: ObservableObject {
             }
             let controller = LocalDataController(configuration: ModelConfiguration(url: directory.appendingPathComponent("test.store")),
                                                  diagnostics: DiagnosticStore(fileURL: directory.appendingPathComponent("diagnostics.json")), defaults: defaults)
+            // Fixture shares for UI tests: the same JSON files the share
+            // extension writes, seeded into this session's queue directory.
+            // "paprika" mimics a Paprika plain-text grocery share; "notes"
+            // keeps common list markers for the app-side re-parse to strip.
+            if let fixture = ProcessInfo.processInfo.environment["LISTRUNNER_SHARE_IMPORT_FIXTURE"],
+               ["paprika", "notes"].contains(fixture) {
+                let base = Date(timeIntervalSince1970: 1_700_000_000)
+                let lines: [String] = fixture == "paprika"
+                    ? ["2L milk", "weetbix", "Hoisin Sauce"]
+                    : ["- [ ] 2L milk", "• eggs", "500 g penne pasta"]
+                try? controller.shareQueue.enqueue(ShareImportRequest(
+                    id: UUID(uuidString: fixture == "paprika" ? "60000000-0000-4000-8000-000000000001" : "60000000-0000-4000-8000-000000000002")!,
+                    createdAt: base, destinationListID: StoreID.coles.listID, lines: lines))
+            }
             if ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_EMPTY_LIST"] != "1",
                let context = controller.container?.mainContext,
                (try? context.fetchCount(FetchDescriptor<GroceryItem>())) == 0 {
@@ -162,6 +176,34 @@ final class LocalDataController: ObservableObject {
         #endif
     }
 
+    /// Share-extension handoff lives next to the store: the App Group queue
+    /// normally, or a sibling directory for isolated test/fallback stores.
+    var shareQueue: ShareImportQueue {
+        if let shared = try? sharedStorage?.get() { return shared.shareQueue }
+        return ShareImportQueue(directory: configuration.url.deletingLastPathComponent()
+            .appendingPathComponent("ShareQueue", isDirectory: true))
+    }
+
+    func publishShareDestinations(_ snapshot: ShareImportSnapshot) {
+        do {
+            guard let shared = try sharedStorage?.get(), try shared.publishShareDestinations(snapshot) else { return }
+        } catch {
+            diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
+        }
+    }
+
+    private static let ingestedShareImportKey = "shareImportIngestedIDs.v1"
+
+    func hasIngestedShareImport(_ id: UUID) -> Bool {
+        (defaults.stringArray(forKey: Self.ingestedShareImportKey) ?? []).contains(id.uuidString)
+    }
+
+    func recordShareImportIngested(_ id: UUID) {
+        var ids = defaults.stringArray(forKey: Self.ingestedShareImportKey) ?? []
+        if !ids.contains(id.uuidString) { ids.append(id.uuidString) }
+        defaults.set(ids, forKey: Self.ingestedShareImportKey)
+    }
+
     func publishWidgetLists(_ lists: [WidgetListDescriptor]) {
         do {
             guard let shared = try sharedStorage?.get(), try shared.publishWidgetLists(lists) else { return }
@@ -228,7 +270,9 @@ final class LocalDataController: ObservableObject {
                 for path in [url, URL(fileURLWithPath: url.path + "-wal"), URL(fileURLWithPath: url.path + "-shm")] {
                     if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
                 }
+                shareQueue.clearAll()
             }
+            UserDefaults(suiteName: SharedShoppingStore.groupID)?.removeObject(forKey: "shareImportLastDestination.v1")
             for key in ["lastOverlaySelectedItemID", "lastActiveLocalDate", "activeStoreID",
                         "visibleStoreIDs.v1", "knownStoreIDs.v1", "storeSortMode.v1", "storeSetupCompleted.v1",
                         StoreVisibilityPreferences.inboxEnabledKey,
@@ -237,7 +281,8 @@ final class LocalDataController: ObservableObject {
                          GroceryImportSource.preferenceKey, GroceryImportSource.removeRemindersKey,
                          GroceryImportSource.remindersListIDKey, GroceryImportSource.remindersListNameKey,
                           "autoScrollToResults.v1", "appearance.v1", "hasCollapsedShoppingCards.v1", "allItemsScope.v1", "allItemsGrouping.v1",
-                          "allItemsRecentStoreOrder.v1", "allItemsRecentItemOrder.v1", "allItemsAddDestination.v1", "allItemsDraft.v1"] {
+                          "allItemsRecentStoreOrder.v1", "allItemsRecentItemOrder.v1", "allItemsAddDestination.v1", "allItemsDraft.v1",
+                          Self.ingestedShareImportKey] {
                 defaults.removeObject(forKey: key)
             }
             try diagnostics.clear()

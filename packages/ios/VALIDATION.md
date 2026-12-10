@@ -1,5 +1,92 @@
 # Reusable store framework validation
 
+## Share-sheet import (10 December 2026)
+
+Branch `docs/share-sheet-import`, PR #19 against `main`, app revision
+`097d8967eb33fd047193e27d4c3159b6bea23dab` (main PR #18 `a39044c` merged in;
+the merge touches only docs/tools/tests, no app sources). OpenPencil page
+**Share-sheet import (proposal)** added to **List Runner — iOS 27** and saved
+(review sheet, empty states, confirmation/waiting state).
+
+**Offline checks (Linux + Mac).** Core package: 90/90 tests and typecheck
+pass. Python suites pass, including new `test-release-metadata.py` checks for
+the share extension's text-only activation rule and matching App Groups
+entitlements (47 Python tests across the suites; bundled-resources 9/9).
+JavaScript offline suites: 551 tests, with the one pre-existing
+`store-product-selection` failure fixed by main's PR #18 (73/73 in that file
+after the merge). Mac `run-parser-tests.sh`: all 162 parser fixtures and 884
+dictionary-alias checks pass, including new share-text checks (marker
+stripping, comma preservation, duplicate merging, queue round-trip). Mac
+`run-recovery-tests.sh`: 2013 native checks pass, including share-queue
+ingestion into an isolated SwiftData store.
+
+**Mac simulator build.** `xcodebuild` (generic iOS Simulator destination,
+derived data outside the checkout) succeeded with zero errors at
+`4d903cd`/`fa4aa02`; the app's sources are unchanged by the later
+main-merge commit. Both `ListRunnerWidgets.appex` and `ListRunnerShare.appex`
+are embedded; the built share extension's Info.plist shows
+`com.apple.share-services` with `NSExtensionActivationSupportsText=true` only.
+`verify-bundled-resources.py` passes against the built .app (35 JSON + 1
+JavaScript resources byte-identical, no legacy `-v2` copies).
+
+**Focused UI tests (iPhone 18 Pro simulator, sharded runner).** Both new
+fixture tests passed in full: `testPaprikaShareImportAddsItemsToColes`
+(Paprika-style lines import to Coles with quantity 2 l, screenshot attached,
+relaunch does not re-add) and
+`testNotesShareImportStripsMarkersAndAddsItemsToColes` (checkbox/bullet
+markers stripped, Penne 500 g). These seed the same App Group queue JSON the
+extension writes through a DEBUG fixture; they do **not** drive the system
+share sheet or the extension UI. Relabel regression tests passed for guided
+import counts/idempotency, named Reminders list selection, removal-default
+instructions, and source-setup cancellation. Three Paprika-pattern tests
+(`testAllItemsPaprikaImportRetainsScopeDraftAndDestination`,
+`testPaprikaSourceSetupFromEmptyList`,
+`testPaprikaImportFailuresKeepTheCurrentList`) failed intermittently in
+shared setUp helpers (store-picker/visibility waits); the same tests fail on
+unmodified main `a39044c` in the same helpers (“Store row must be fully
+visible before tapping: bunnings”), so they are pre-existing simulator
+flakiness, not regressions from this branch. Each new share test also failed
+once in setUp before passing on rerun.
+
+**Share App ID and signing resolved (10 December 2026, later).** With the
+user’s clearance, the agent registered the share App ID through the App
+Store Connect API key already on the Mac: `com.adrianzafir.listrunner.share`
+(“ListRunner Share”, ID `X336C5YRSK`, team `KWV4SPU7LX`) with the `APP_GROUPS`
+capability enabled (`X336C5YRSK_APP_GROUPS`), verified read-only afterwards.
+An ASC-API-created development profile (using the same certificate as the
+widgets profile) initially carried an empty `application-groups` list; the
+public API cannot assign specific groups (PATCH settings accepts only
+iCloud/data-protection/Sign-in-with-Apple keys). A path-guarded GUI Xcode
+build on this exact worktree regenerated the local team profile
+`506cddf2-a686-43a3-b8b5-2618c3ace6df` with
+`group.com.adrianzafir.listrunner`. GUI Xcode scheme action `56015-3`
+(“Any iOS Device”, worktree verified by exact path) then succeeded with zero
+build errors and produced a signed `Debug-iphoneos` app: deep codesign
+verification passes, `verify-bundled-resources.py` passes, and the app,
+widgets and share embedded profiles all list the App Group. SSH
+`xcodebuild` device builds fail at `codesign` with `errSecInternalComponent`
+(keychain partition in the SSH context), so device signing must use the
+desktop Xcode context; no keychain policy was altered. No other identifiers,
+certificates, profiles, tester groups, TestFlight or Xcode Cloud were
+touched, and no certificate was revoked or replaced.
+
+**Physical iPhone install — blocked on phone availability (not installed).**
+Adrian’s iPhone (17e, `00008150-001402660A9BC01C`) is paired with Developer
+Mode enabled, but `devicectl` shows it `unavailable` (last connection
+11 Dec 08:16 local; no USB device visible to the Mac), and it does not appear
+in GUI Xcode run destinations. Nothing was installed and no data was touched.
+To unblock: unlock the phone and make it available to the Mac again (keep it
+awake on the same network, or connect it by USB cable), then install this
+revision in place from desktop Xcode, verify launch, merge PR #19, and sync
+`main` to the Mac. Tonight’s scheduled Nightly TestFlight proof run already
+succeeded (`48578168162`, beta `beta/ios-1.0-22` at `a39044c`).
+
+**Not verified:** real share-sheet runs from the Paprika and Notes apps
+(extension text loading and sheet UI are built and code-reviewed, but only
+fixture queue ingestion ran in the simulator); the extension’s UI on device;
+physical-device accessibility; Xcode Cloud archive provisioning for the
+share target after merge.
+
 ## Nightly TestFlight beta failures — diagnosis and fix (10 December 2026)
 
 Branch `fix/nightly-testflight-failure`, fix revision `52d0be2d6362595ddf2b132333d030a75f2f250e`

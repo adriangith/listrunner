@@ -18,6 +18,8 @@ struct SharedShoppingStore {
     private var abandonedLegacy: URL { root.appendingPathComponent("IgnoreLegacy") }
     private var writeStamp: URL { root.appendingPathComponent("WidgetWrite") }
     var storeURL: URL { liveDirectory.appendingPathComponent("shopping.store") }
+    var shareQueue: ShareImportQueue { ShareImportQueue(directory: root.appendingPathComponent("ShareQueue", isDirectory: true)) }
+    var shareDestinationsURL: URL { root.appendingPathComponent("ShareDestinations.json") }
     private let schemaMarkerName = "ShoppingSchema"
     private var schemaMarkerURL: URL { liveDirectory.appendingPathComponent(schemaMarkerName) }
     private var schemaMarker: Data { Data(String(describing: ShoppingLists.currentSchema.versionIdentifier).utf8) }
@@ -117,7 +119,7 @@ struct SharedShoppingStore {
         try withLock {
             try Data().write(to: abandonedLegacy, options: .atomic)
             let fm = FileManager.default
-            for path in [liveDirectory, stageDirectory, writeStamp, widgetListsURL] where fm.fileExists(atPath: path.path) {
+            for path in [liveDirectory, stageDirectory, writeStamp, widgetListsURL, shareDestinationsURL, shareQueue.directory] where fm.fileExists(atPath: path.path) {
                 try fm.removeItem(at: path)
             }
         }
@@ -254,6 +256,24 @@ extension SharedShoppingStore {
             // Do not reconsider this historical tick on the next write stamp.
             item.widgetPreviousStatusRevision = nil
             item.widgetTickRevision = nil
+        }
+    }
+}
+
+extension SharedShoppingStore {
+    /// The share extension's read-only copy of the destinations the app
+    /// currently offers. Availability is re-checked at ingestion, so a stale
+    /// snapshot can cost one retry but never writes to the wrong list.
+    func shareDestinations() throws -> ShareImportSnapshot {
+        try JSONDecoder().decode(ShareImportSnapshot.self, from: Data(contentsOf: shareDestinationsURL))
+    }
+
+    @discardableResult
+    func publishShareDestinations(_ snapshot: ShareImportSnapshot) throws -> Bool {
+        try withLock {
+            if (try? shareDestinations()) == snapshot { return false }
+            try JSONEncoder().encode(snapshot).write(to: shareDestinationsURL, options: .atomic)
+            return true
         }
     }
 }

@@ -26,7 +26,12 @@ struct ListRunnerApp: App {
             Group {
                 if let container = storage.container {
                     ShoppingRootScreen(diagnostics: storage.diagnostics, paprikaReminders: reminders,
-                                       widgetNavigation: widgetNavigation, publishWidgetLists: storage.publishWidgetLists)
+                                       widgetNavigation: widgetNavigation, publishWidgetLists: storage.publishWidgetLists,
+                                       shareImports: ShareImportAccess(
+                                           queue: { storage.shareQueue },
+                                           publishDestinations: storage.publishShareDestinations,
+                                           hasIngested: storage.hasIngestedShareImport,
+                                           recordIngested: storage.recordShareImportIngested))
                         .modelContainer(container)
                         .environment(\.saveShoppingContext, storage.save)
                         .task { await observeWidgetChanges() }
