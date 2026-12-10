@@ -149,6 +149,30 @@ The user approved the declaration that the app uses no non-exempt encryption aft
 
 Offline verification: `node --test packages/ios/tests/nightly-beta.test.mjs` (also in the cloud offline gate). It uses temporary local Git repositories and mock Apple/GitHub services, never real releases, reminders, stores or credentials. Live workflow acceptance and TestFlight processing remain separate checks.
 
+## Nightly failures of November–December 2026 and the fix (10 December 2026)
+
+Builds 13–21 failed in Xcode Cloud before archiving. Their build-action logs (read via
+the App Store Connect API) all show the Archive action failing at
+`ci_post_clone.sh`, first real error `ValueError: Registration layout changed; expected
+one marker: '    var id: String { rawValue }'` in `test-store-onboarding.py`: the Inbox
+list's `ListOwner` duplicated the `StoreID` Identifiable line the store-registration
+generator anchors on. A second stale source-text regex in
+`store-product-selection.test.mjs` (pre-multi-store `to: storeID` call) was hidden
+behind that first failure. Separately, `nightly/request-2026-11-27` stayed unindexed
+for twelve days while recovery was refused because an earlier request for the same
+source SHA had a completed run; the recovery check now only blocks on an in-progress
+run, or a succeeded run for the same source.
+
+`tools/store_registration.py` now inserts new store cases inside the `StoreID` enum
+only, and `tests/verify-cloud-archive.py` audits every embedded `.appex` generically
+(bundle ID under the app ID, executable present), covering the widgets extension and
+any future share extension. App Store Connect shows both
+`com.adrianzafir.listrunner` and `com.adrianzafir.listrunner.widgets` with the
+App Groups capability, so no portal registration is outstanding for widgets. Full
+evidence: `VALIDATION.md`, “Nightly TestFlight beta failures” (10 December 2026).
+The next scheduled run after the fix merges is the end-to-end proof; it first
+reconciles the failed requests 13–21, then pins that night's `main`.
+
 ## Historical original setup (superseded where noted above)
 
 ## Workflow configuration

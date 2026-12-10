@@ -243,8 +243,19 @@ export class NightlyBeta {
     const runs = await this.runs();
     // A missing ref must never cause a second start for an orphaned run, or
     // bypass a run whose unresolved source metadata could still be this SHA.
-    if (runs.some(run => run.attributes.sourceCommit?.commitSha === request.sourceSha
-        || (!run.attributes.sourceCommit?.commitSha && run.attributes.executionProgress !== 'COMPLETE'))) {
+    // Only an in-progress run can be this request's orphaned run. A
+    // COMPLETE/FAILED run for the same source belongs to an earlier request:
+    // consecutive nightly requests often pin the same main SHA, and that
+    // tag's run proves nothing about this unindexed tag, which was never
+    // started. Blocking recovery on it stalled nightly builds from
+    // 2026-11-27 to 2026-12-07 while Apple had not indexed the later tag.
+    // A COMPLETE/SUCCEEDED run for the same source still blocks recovery:
+    // a publishable build for this source already exists.
+    if (runs.some(run => run.attributes.executionProgress !== 'COMPLETE'
+        && (run.attributes.sourceCommit?.commitSha === request.sourceSha
+            || !run.attributes.sourceCommit?.commitSha))
+      || runs.some(run => run.attributes.completionStatus === 'SUCCEEDED'
+        && run.attributes.sourceCommit?.commitSha === request.sourceSha)) {
       throw new Error('Cloud run may already exist for the unindexed request; inspect manually instead of creating a recovery');
     }
     const { tag: original, ...metadata } = request;
