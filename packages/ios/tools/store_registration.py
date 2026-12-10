@@ -50,7 +50,22 @@ def registration_files(root, config, serial, domain):
     if any(identity in source for identity in ids):
         raise ValueError('Permanent identity serial is already reserved; choose explicitly after fetching latest branches')
     original_source = source
-    source = once(source, '    var id: String { rawValue }', f'    case `{store}`\n')
+    # Insert the case inside the StoreID enum only. The bare Identifiable
+    # marker also appears on ListOwner (added with the Inbox list), so a
+    # whole-file uniqueness check rejects every registration.
+    marker = '    var id: String { rawValue }'
+    enum_match = re.search(r'^enum StoreID:[^\n]*\{\n', source, re.M)
+    if not enum_match:
+        raise ValueError('Registration layout changed; StoreID enum declaration not found')
+    enum_end = source.find('\n}\n', enum_match.end())
+    if enum_end < 0:
+        raise ValueError('Registration layout changed; StoreID enum end not found')
+    block = source[enum_match.start():enum_end]
+    if block.count(marker) != 1:
+        raise ValueError(f'Registration layout changed; expected one StoreID marker: {marker!r}')
+    head, tail = block.split(marker, 1)
+    source = (source[:enum_match.start()] + head + f'    case `{store}`\n' + marker + tail
+              + source[enum_end:])
     # Insert in the owning switch, before conditional test-only cases. Existing
     # identities, capabilities and exceptional host/login policies remain byte intact.
     values = {
