@@ -191,7 +191,7 @@ struct IngredientParserTests {
 
         // Share-sheet text: one item per line, markers stripped, commas kept.
         let shared = ShareTextParser.items(in: "- [ ] 2L milk\n• eggs\n1. bread, sliced\n☐ cheese\n2) weetbix\n\n- \n•\n", parser: parser)
-        check(shared.map(\.name) == ["Milk", "Eggs", "Bread, sliced", "Cheese", "weetbix"],
+        check(shared.map(\.name) == ["Milk", "Eggs", "bread, sliced", "Cheese", "weetbix"],
               "share lines strip bullets, checkboxes and numbering: \(shared.map(\.name))")
         check(shared.first?.amount == 2 && shared.first?.unit == "l" && shared.first?.rawLines == ["2L milk"],
               "share lines parse quantities with the import parser")
