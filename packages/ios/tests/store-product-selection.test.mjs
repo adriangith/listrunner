@@ -471,7 +471,7 @@ test('rail sides capture insertion position through review, manual entry and per
   assert.match(view, /Button \{ beginStoreProductSelection\(at: \.start\) \} label:/);
   const lists = readFileSync(new URL('../ListRunner/GroceryListScreen.swift', import.meta.url), 'utf8');
   assert.match(lists, /to: store, allItems: allItems, context: modelContext, insertion: insertion/);
-  assert.match(lists, /to: storeID, allItems: allItems, context: modelContext, insertion: insertion/);
+  assert.match(lists, /to: owner, allItems: allItems, context: modelContext, insertion: insertion/);
 });
 
 test('successful product saves reveal their persisted UUID without changing the active item', () => {

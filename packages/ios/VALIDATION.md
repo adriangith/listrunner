@@ -1,5 +1,73 @@
 # Reusable store framework validation
 
+## Nightly TestFlight beta failures — diagnosis and fix (10 December 2026)
+
+Branch `fix/nightly-testflight-failure`, fix revision `52d0be2d6362595ddf2b132333d030a75f2f250e`
+on the first commit (documentation commit follows). Last published beta remains
+`beta/ios-1.0-12` (17 November). Xcode Cloud builds 13–21 all failed; reading their
+build-action logs through the App Store Connect API (read-only GETs, dedicated team key
+`RJBFM8NB3M` used on the Mac) showed the identical first error on every one:
+
+- Build action issue (builds 13, 14, 19, 20 and 21 alike):
+  `Running ci_post_clone.sh script failed (exited with code 1)` on the Archive action
+  (the TestFlight external-testing action was skipped), source
+  `/Volumes/workspace/repository/packages/ios/ci_scripts/ci_post_clone.sh`.
+- First real error in each build's `ci_post_clone.log`:
+  `ERROR: test_default_registration_allocates_permanent_independent_ids_in_source_only`
+  → `ValueError: Registration layout changed; expected one marker: '    var id: String { rawValue }'`
+  (`store_registration.py`), `Ran 21 tests … FAILED (failures=1, errors=2)`.
+  The Inbox list commit added `ListOwner` with an identical Identifiable line, so the
+  store-onboarding generator's whole-file uniqueness marker occurred twice. The archive
+  never started; builds failed about 55 seconds into cloud execution. This predates the
+  widgets/App Group work (build 13 is source `86eafeb`, 18 November), so widgets were not
+  the original cause.
+- Hidden behind that stop-at-first-failure gate: `store-product-selection.test.mjs`
+  still expected the pre-multi-store call `to: storeID, allItems: …`; the current call in
+  `GroceryListScreen.swift` is `to: owner, allItems: allItems, context: modelContext,
+  insertion: insertion` (behaviour unchanged). Test regex updated.
+- Separate stall type: `nightly/request-2026-11-27` was not indexed by Apple for twelve
+  days, and each night's recovery was refused (`Cloud run may already exist for the
+  unindexed request`) because the earlier request for the same source SHA
+  (`request-2026-11-26`, build 19) counted as an existing run. The recovery safety check
+  now only blocks on an in-progress run, or a succeeded run for the same source. Apple
+  indexed the 27 November tag on 8 December and build 20 ran (and hit the post-clone
+  failure above).
+- Portal state verified read-only via the App Store Connect API: bundle IDs
+  `com.adrianzafir.listrunner` and `com.adrianzafir.listrunner.widgets` both exist
+  (team `KWV4SPU7LX`) and both carry the `APP_GROUPS` capability. No agreement,
+  certificate, App ID or App Group click is outstanding for the widgets target.
+  `com.adrianzafir.listrunner.share` (pending Share Extension branch) does not exist
+  yet; it should be auto-created as an `XC` App ID by the first automatic-signing Mac
+  build of that target, as happened for widgets.
+
+Fixes: scope the registration insertion to the `StoreID` enum in
+`tools/store_registration.py`; relax `recoverUnindexed` in `tools/nightly-beta.mjs` as
+above; update the stale rail-test regex; and make `tests/verify-cloud-archive.py`
+audit embedded app extensions generically (every `.appex` in `PlugIns` must have the
+app ID plus a suffix and a present executable), so widgets and a future share
+extension are covered by the same check. Unit tests cover a missing extension and a
+foreign extension identity.
+
+- **Linux checks:** `test-store-onboarding.py` 21 OK (was 1 failure + 2 errors, the exact
+  cloud failure); `test-cloud-ci.py` 12 OK; `nightly-beta.test.mjs` 42 pass; the cloud
+  Node suites 509 pass; release-metadata/store-categories/store-expansion/
+  bundled-resources Python suites pass.
+- **Mac checks at `52d0be2`:** `tests/run-cloud-checks.sh` passed end to end
+  (`PASS: all cloud offline checks`; 2,008 native recovery checks; the onboarding test's
+  compiled generated-registration proof passed). A Release archive build succeeded with
+  `CODE_SIGNING_ALLOWED=NO` (the SSH session cannot reach the desktop keychain —
+  a signed attempt resolved the `com.adrianzafir.listrunner.widgets` provisioning
+  profile and then failed only at `CodeSign … errSecInternalComponent`, the known SSH
+  signing-context limitation; the same signing settings were already accepted in the
+  desktop-signed iPhone widgets install of 8 December). `ci_post_xcodebuild.sh` audit on
+  the real `.xcarchive` passed and reported `embeddedExtensions:
+  ["com.adrianzafir.listrunner.widgets"]` with 35 canonical resources.
+- **Not yet proven:** the next scheduled nightly run (about 02:07 Australia/Melbourne)
+  is the end-to-end proof. No build was started by hand for this fix. Xcode Cloud runs
+  Xcode 27.1 while the Mac runs 27.2; builds 1–12 succeeded on the cloud version, but
+  first-ever cloud compilation of the post-17-November sources is still only proven by
+  that scheduled run.
+
 ## Shopping widgets — physical iPhone acceptance (8 December 2026)
 
 Branch `feat/widgets`, app revision `4838479f648e99d653962cdd16c923b3c490fb7c`.

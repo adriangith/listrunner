@@ -476,6 +476,14 @@ test('recovery refuses same-day requests, orphaned runs and unresolved active ru
   beta.runs = async () => [{ id: 'unresolved', attributes: { executionProgress: 'PENDING' } }];
   await assert.rejects(beta.recoverUnindexed(original, '2026-11-06'), /may already exist/);
   assert.equal(beta.requests().length, 1);
+  // A completed/failed run for the same source is an earlier request's run
+  // (consecutive nights often pin the same main SHA); it must not block
+  // recovery of this never-started, unindexed request.
+  beta.runs = async () => [{ ...run('FAILED'), attributes: { ...run('FAILED').attributes, sourceCommit: { commitSha: repo.base } } }];
+  const recovered = await beta.recoverUnindexed(original, '2026-11-06');
+  assert.equal(recovered.recoveryOf, original.tag);
+  assert.equal(recovered.sourceSha, repo.base);
+  assert.equal(beta.requests().length, 2);
 });
 
 test('nightly run recovers an older unindexed request before considering newer main', async t => {
