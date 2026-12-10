@@ -48,32 +48,44 @@ visible before tapping: bunnings”), so they are pre-existing simulator
 flakiness, not regressions from this branch. Each new share test also failed
 once in setUp before passing on rerun.
 
-**Physical iPhone install — blocked at signing (not installed).** Desktop
-Xcode `RunProject`/`BuildProject` against this exact worktree and
-“Adrian’s iPhone” (17e) failed before building: “No Accounts: Add a new
-account in Accounts settings”, and the wildcard team provisioning profile
-does not include the App Groups capability or
-`group.com.adrianzafir.listrunner`. Existing profiles on the Mac cover the
-app, widgets and UI tests — none for `com.adrianzafir.listrunner.share`.
-Read-only App Store Connect API check (Mac key, no writes):
-`com.adrianzafir.listrunner.widgets` exists with APP_GROUPS;
-`com.adrianzafir.listrunner.share` **does not exist yet**. To unblock, either
-sign in with the developer Apple ID in Xcode Settings → Accounts on the Mac
-desktop so automatic signing can register the share App ID and create its
-profile, or register it in the developer portal: Certificates, Identifiers
-& Profiles → Identifiers → + → App IDs → App → description “ListRunner
-Share”, bundle ID `com.adrianzafir.listrunner.share`, enable **App Groups**
-with `group.com.adrianzafir.listrunner`, save; then build once from desktop
-Xcode so it creates/downloads the matching provisioning profile. No
-TestFlight or Xcode Cloud action was taken, and the merge to `main` is held
-until tonight’s scheduled Nightly TestFlight proof run succeeds (per lead
-instruction).
+**Share App ID and signing resolved (10 December 2026, later).** With the
+user’s clearance, the agent registered the share App ID through the App
+Store Connect API key already on the Mac: `com.adrianzafir.listrunner.share`
+(“ListRunner Share”, ID `X336C5YRSK`, team `KWV4SPU7LX`) with the `APP_GROUPS`
+capability enabled (`X336C5YRSK_APP_GROUPS`), verified read-only afterwards.
+An ASC-API-created development profile (using the same certificate as the
+widgets profile) initially carried an empty `application-groups` list; the
+public API cannot assign specific groups (PATCH settings accepts only
+iCloud/data-protection/Sign-in-with-Apple keys). A path-guarded GUI Xcode
+build on this exact worktree regenerated the local team profile
+`506cddf2-a686-43a3-b8b5-2618c3ace6df` with
+`group.com.adrianzafir.listrunner`. GUI Xcode scheme action `56015-3`
+(“Any iOS Device”, worktree verified by exact path) then succeeded with zero
+build errors and produced a signed `Debug-iphoneos` app: deep codesign
+verification passes, `verify-bundled-resources.py` passes, and the app,
+widgets and share embedded profiles all list the App Group. SSH
+`xcodebuild` device builds fail at `codesign` with `errSecInternalComponent`
+(keychain partition in the SSH context), so device signing must use the
+desktop Xcode context; no keychain policy was altered. No other identifiers,
+certificates, profiles, tester groups, TestFlight or Xcode Cloud were
+touched, and no certificate was revoked or replaced.
+
+**Physical iPhone install — blocked on phone availability (not installed).**
+Adrian’s iPhone (17e, `00008150-001402660A9BC01C`) is paired with Developer
+Mode enabled, but `devicectl` shows it `unavailable` (last connection
+11 Dec 08:16 local; no USB device visible to the Mac), and it does not appear
+in GUI Xcode run destinations. Nothing was installed and no data was touched.
+To unblock: unlock the phone and make it available to the Mac again (keep it
+awake on the same network, or connect it by USB cable), then install this
+revision in place from desktop Xcode, verify launch, merge PR #19, and sync
+`main` to the Mac. Tonight’s scheduled Nightly TestFlight proof run already
+succeeded (`48578168162`, beta `beta/ios-1.0-22` at `a39044c`).
 
 **Not verified:** real share-sheet runs from the Paprika and Notes apps
 (extension text loading and sheet UI are built and code-reviewed, but only
 fixture queue ingestion ran in the simulator); the extension’s UI on device;
-physical-device accessibility; any archive/TestFlight provisioning for the
-share target until its App ID exists.
+physical-device accessibility; Xcode Cloud archive provisioning for the
+share target after merge.
 
 ## Nightly TestFlight beta failures — diagnosis and fix (10 December 2026)
 
