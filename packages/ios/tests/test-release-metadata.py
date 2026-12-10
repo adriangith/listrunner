@@ -17,6 +17,26 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertEqual(self.info["CFBundleDisplayName"], "ListRunner")
         self.assertTrue(self.info["NSRemindersFullAccessUsageDescription"])
 
+    def test_share_extension_accepts_text_only(self):
+        ios = Path(__file__).resolve().parents[1]
+        share_info = plistlib.loads((ios / "ListRunnerShare" / "Info.plist").read_bytes())
+        extension = share_info["NSExtension"]
+        self.assertEqual(extension["NSExtensionPointIdentifier"], "com.apple.share-services")
+        self.assertEqual(
+            extension["NSExtensionPrincipalClass"], "$(PRODUCT_MODULE_NAME).ShareViewController")
+        rule = extension["NSExtensionAttributes"]["NSExtensionActivationRule"]
+        self.assertTrue(rule["NSExtensionActivationSupportsText"])
+        self.assertEqual(set(rule), {"NSExtensionActivationSupportsText"})
+
+    def test_app_groups_match_between_app_and_share_extension(self):
+        ios = Path(__file__).resolve().parents[1]
+        expected = ["group.com.adrianzafir.listrunner"]
+        for path in (ios / "ListRunner" / "ListRunner.entitlements",
+                     ios / "ListRunnerShare" / "ListRunnerShare.entitlements"):
+            entitlements = plistlib.loads(path.read_bytes())
+            self.assertEqual(
+                entitlements["com.apple.security.application-groups"], expected)
+
 
 if __name__ == "__main__":
     unittest.main()

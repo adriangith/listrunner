@@ -3,8 +3,17 @@ import SwiftData
 import SwiftUI
 import UIKit
 
+struct ShareImportAccess {
+    let queue: () -> ShareImportQueue
+    let publishDestinations: (ShareImportSnapshot) -> Void
+    let hasIngested: (UUID) -> Bool
+    let recordIngested: (UUID) -> Void
+}
+
 struct ShoppingRootScreen: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.saveShoppingContext) private var saveShoppingContext
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var allItems: [GroceryItem]
     @StateObject private var sessions: StoreSessions
@@ -12,6 +21,10 @@ struct ShoppingRootScreen: View {
     @ObservedObject var paprikaReminders: PaprikaReminders
     @ObservedObject var widgetNavigation: WidgetNavigation
     let publishWidgetLists: ([WidgetListDescriptor]) -> Void
+    let shareImports: ShareImportAccess
+    @State private var shareImportNotice: String?
+    @State private var unavailableShareRequests: [ShareImportRequest] = []
+    @State private var showingUnavailableShareImports = false
     @AppStorage("activeStoreID") private var activeStoreID = StoreID.coles.rawValue
     @State private var drafts: [ListOwner: String] = [:]
     @AppStorage("allItemsScope.v1") private var showingAllItems = false
@@ -41,11 +54,12 @@ struct ShoppingRootScreen: View {
     }()
 
     init(diagnostics: DiagnosticStore, paprikaReminders: PaprikaReminders, widgetNavigation: WidgetNavigation,
-         publishWidgetLists: @escaping ([WidgetListDescriptor]) -> Void) {
+         publishWidgetLists: @escaping ([WidgetListDescriptor]) -> Void, shareImports: ShareImportAccess) {
         let preferences = StoreVisibilityPreferences()
         self.paprikaReminders = paprikaReminders
         self.widgetNavigation = widgetNavigation
         self.publishWidgetLists = publishWidgetLists
+        self.shareImports = shareImports
         _visibility = StateObject(wrappedValue: preferences)
         _sessions = StateObject(wrappedValue: StoreSessions(diagnostics: diagnostics, preferences: preferences))
     }
@@ -139,6 +153,35 @@ struct ShoppingRootScreen: View {
             .onChange(of: nonEmptyListIDs) { _, ids in visibility.updateNonEmptyListIDs(ids) }
             .onChange(of: availableOwners, initial: true) { _, owners in
                 publishWidgetLists(owners.map(widgetDescriptor))
+                publishShareDestinations(owners)
+                ingestPendingShareImports()
+            }
+            .onChange(of: allItemsAddDestination) { _, _ in
+                publishShareDestinations(availableOwners)
+            }
+            .onChange(of: activeStoreID) { _, _ in
+                publishShareDestinations(availableOwners)
+            }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active { ingestPendingShareImports() }
+            }
+            .alert("Shared items", isPresented: Binding(
+                get: { shareImportNotice != nil },
+                set: { if !$0 { shareImportNotice = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(shareImportNotice ?? "")
+            }
+            .sheet(isPresented: $showingUnavailableShareImports, onDismiss: {
+                ingestPendingShareImports(presentUnavailable: false)
+            }) {
+                ShareImportUnavailableSheet(requests: unavailableShareRequests, owners: availableOwners,
+                    onRetarget: { request, owner in
+                        try? shareImports.queue().retarget(id: request.id, to: owner.listID)
+                    },
+                    onDiscard: { request in
+                        shareImports.queue().remove(id: request.id)
+                    })
             }
             .onChange(of: widgetNavigation.request, initial: true) { _, request in
                 if let request { navigateFromWidget(request) }
@@ -165,6 +208,72 @@ struct ShoppingRootScreen: View {
             onPromoteStore: promote, ownsNavigationStack: false,
             offersAllItems: usesOverview, onListVisibilityChange: listVisibilityChanged)
             .id(owner)
+    }
+
+    private func publishShareDestinations(_ owners: [ListOwner]) {
+        let preferred = ListOwner(rawValue: allItemsAddDestination).flatMap { owners.contains($0) ? $0 : nil }
+            ?? (owners.contains(activeOwner) ? activeOwner : owners.first)
+        shareImports.publishDestinations(ShareImportSnapshot(
+            destinations: owners.map { owner in
+                let widget = widgetDescriptor(for: owner)
+                return ShareImportDestination(id: widget.id, name: widget.name, rgb: widget.rgb)
+            },
+            preferredListID: preferred?.listID))
+    }
+
+    // Drain the share queue through the manual-add path. A file is deleted
+    // only after its save succeeds; unavailable destinations stay queued.
+    private func ingestPendingShareImports(presentUnavailable: Bool = true) {
+        guard !modelContext.hasChanges else { return }
+        let queue = shareImports.queue()
+        let pending = queue.pending()
+        guard !pending.isEmpty else { return }
+        var notices: [String] = []
+        var unavailable: [ShareImportRequest] = []
+        for request in pending {
+            if shareImports.hasIngested(request.id) {
+                queue.remove(id: request.id)
+                continue
+            }
+            guard let owner = ListOwner(listID: request.destinationListID),
+                  availableOwners.contains(owner) else {
+                unavailable.append(request)
+                continue
+            }
+            let entries = ShareTextParser.entries(fromLines: request.lines, parser: .application)
+            guard !entries.isEmpty else {
+                queue.remove(id: request.id)
+                continue
+            }
+            let promoted = ShareImportIngestion.ingest(entries: entries, to: owner,
+                                                        allItems: allItems, context: modelContext)
+            do {
+                try saveShoppingContext(modelContext)
+            } catch {
+                modelContext.rollback()
+                unavailable.append(request)
+                continue
+            }
+            shareImports.recordIngested(request.id)
+            queue.remove(id: request.id)
+            promote(owner, promoted.map(\.id))
+            notices.append(promoted.count == 1
+                ? String(localized: "Added 1 item to your \(owner.displayName) list.")
+                : String(localized: "Added \(promoted.count) items to your \(owner.displayName) list."))
+        }
+        unavailableShareRequests = unavailable
+        // Never modal over first-run setup or an automated test run: the
+        // queue stays put and presentation happens on a later activation.
+        let suppressPresentation = ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_SESSION"] != nil
+            || !visibility.hasCompletedStoreSetup
+        if presentUnavailable, !suppressPresentation, !unavailable.isEmpty, !showingUnavailableShareImports {
+            showingUnavailableShareImports = true
+        }
+        if !notices.isEmpty {
+            let message = notices.joined(separator: "\n")
+            if !suppressPresentation { shareImportNotice = message }
+            UIAccessibility.post(notification: .announcement, argument: message)
+        }
     }
 
     private func widgetDescriptor(for owner: ListOwner) -> WidgetListDescriptor {
@@ -272,6 +381,61 @@ struct ShoppingRootScreen: View {
         allItemsRecentStoreOrder = order.map(\.rawValue).joined(separator: ",")
         allItemsRecentItemOrder = ItemPromotionOrder.promoting(itemIDs, in: allItemsRecentItemOrder,
                                                                existing: Set(allItems.map(\.id)).union(itemIDs))
+    }
+}
+
+private struct ShareImportUnavailableSheet: View {
+    let requests: [ShareImportRequest]
+    let owners: [ListOwner]
+    let onRetarget: (ShareImportRequest, ListOwner) -> Void
+    let onDiscard: (ShareImportRequest) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var choices: [UUID: UUID] = [:]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("These shared items could not be added because their list is no longer available, or saving failed. Nothing was added yet.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(requests, id: \.id) { request in
+                    Section("Shared items (\(request.lines.count))") {
+                        if owners.isEmpty {
+                            Text("Open ListRunner and choose a store first.")
+                        } else {
+                            Picker("Add to", selection: Binding(
+                                get: { choices[request.id] ?? owners[0].listID },
+                                set: { choices[request.id] = $0 })) {
+                                ForEach(owners) { owner in
+                                    Text(owner.displayName).tag(owner.listID)
+                                }
+                            }
+                            .accessibilityIdentifier("share-import-retarget-picker-\(request.id.uuidString)")
+                            Button("Add their items") {
+                                if let owner = owners.first(where: { $0.listID == (choices[request.id] ?? owners[0].listID) }) {
+                                    onRetarget(request, owner)
+                                }
+                                dismiss()
+                            }
+                            .accessibilityIdentifier("share-import-retarget-add")
+                        }
+                        Button("Discard shared items", role: .destructive) {
+                            onDiscard(request)
+                            dismiss()
+                        }
+                        .accessibilityIdentifier("share-import-discard")
+                    }
+                }
+            }
+            .navigationTitle("Shared items waiting")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Later") { dismiss() }
+                }
+            }
+        }
     }
 }
 
@@ -698,7 +862,7 @@ private struct ProductEntrySection<AddButton: View>: View {
                 if showsImport {
                 Button(action: onImport) {
                     Label(importing ? "Importing…" : compactImport ? "Import" :
-                            importConfigured ? "Import from Paprika" : "Import items...",
+                            importConfigured ? "Import from Reminders" : "Import items...",
                           systemImage: importing ? "hourglass" : "checklist")
                         .labelStyle(.titleAndIcon)
                         .fixedSize(horizontal: false, vertical: true)
@@ -712,7 +876,7 @@ private struct ProductEntrySection<AddButton: View>: View {
                 .disabled(importing || importDisabled)
                 .accessibilityIdentifier(importConfigured ? "import-from-paprika" : "set-import-source")
                 .accessibilityHint(importConfigured ?
-                    (removeReminders ? "Imports unchecked Paprika reminders and removes them after saving groceries" : "Imports unchecked Paprika reminders and keeps them linked") : "Choose your grocery import source")
+                    (removeReminders ? "Imports unchecked reminders and removes them after saving groceries" : "Imports unchecked reminders and keeps them linked") : "Choose your grocery import source")
                 }
                 addButton()
             }

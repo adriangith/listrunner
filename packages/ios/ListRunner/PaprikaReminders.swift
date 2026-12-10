@@ -29,11 +29,11 @@ enum PaprikaImportError: Error, Equatable {
         case .permissionDenied:
             "Allow full Reminders access in Settings so ListRunner can read and manage your imported reminders. Your list is unchanged."
         case .listNotFound:
-            "Your selected Reminders list is no longer available. Choose the list you exported from Paprika. Your list is unchanged."
+            "Your selected Reminders list is no longer available. Choose another Reminders list. Your list is unchanged."
         case .noNewItems:
-            "These items are already in your list. Export new groceries from Paprika to Apple Reminders, then import again. Existing items aren’t refreshed."
+            "These items are already in your list. Export new groceries to your Reminders list, then import again. Existing items aren’t refreshed."
         case .noUncheckedItems:
-            "No unchecked groceries found in your selected Reminders list. Export your groceries from Paprika first. Checked items aren’t imported."
+            "No unchecked groceries found in your selected Reminders list. Export your groceries to this list first. Checked items aren’t imported."
         case .noReadableItems:
             "No readable new groceries found. Check that your exported Apple reminders have grocery names, then try again. Your list is unchanged."
         case .transaction:
