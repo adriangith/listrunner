@@ -53,12 +53,20 @@ final class GroceryItem {
     // Website products stay with the store whose site they were picked on.
     // Older items have no recorded origin and are treated as typed items.
     var originStoreID: String? = nil
+    var statusRevision: UUID? = nil
+    var widgetTickRevision: UUID? = nil
+    var widgetPreviousStatusRevision: UUID? = nil
+    var widgetReminderWritePending: Bool? = nil
     @Relationship(deleteRule: .cascade, inverse: \GroceryMembership.item)
     var memberships: [GroceryMembership] = []
 
     var status: GroceryStatus {
         get { GroceryStatus(rawValue: statusRawValue) ?? .pending }
-        set { statusRawValue = newValue.rawValue }
+        set {
+            guard statusRawValue != newValue.rawValue else { return }
+            statusRawValue = newValue.rawValue
+            statusRevision = UUID()
+        }
     }
 
     init(name: String, amount: Double? = nil, unit: String? = nil, position: Int = 0, listID: UUID? = nil) {

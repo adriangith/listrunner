@@ -7,7 +7,11 @@ import WebKit
 final class LocalDataController: ObservableObject {
     @Published private(set) var container: ModelContainer?
     @Published private(set) var opening = false
+    @Published private(set) var waitingForLock = false
     private let configuration: ModelConfiguration
+    private let sharedStorage: Result<SharedShoppingStore, Error>?
+    private let legacyStoreURL: URL?
+    private var handledWidgetWrite: Data?
     let defaults: UserDefaults
     private let opener: (ModelConfiguration) throws -> ModelContainer
     let diagnostics: DiagnosticStore
@@ -67,7 +71,7 @@ final class LocalDataController: ObservableObject {
             return controller
         }
         #endif
-        let controller = LocalDataController()
+        let controller = LocalDataController(sharedStorage: Result { try SharedShoppingStore.application() })
         #if DEBUG
         // Explicit, one-launch developer action. Never reset grocery data,
         // retailer sessions, Reminders permissions or Apple reminders.
@@ -85,12 +89,16 @@ final class LocalDataController: ObservableObject {
 
     init(configuration: ModelConfiguration = ModelConfiguration(schema: ShoppingLists.schema),
          diagnostics: DiagnosticStore = DiagnosticStore(), defaults: UserDefaults = .standard,
+         sharedStorage: Result<SharedShoppingStore, Error>? = nil,
+         legacyStoreURL: URL? = nil,
          opener: @escaping (ModelConfiguration) throws -> ModelContainer = {
              try ShoppingLists.open(configuration: $0)
          }) {
         self.configuration = configuration
         self.diagnostics = diagnostics
         self.defaults = defaults
+        self.sharedStorage = sharedStorage
+        self.legacyStoreURL = legacyStoreURL
         self.opener = opener
         open()
     }
@@ -98,31 +106,128 @@ final class LocalDataController: ObservableObject {
     func open() {
         guard !opening, container == nil else { return }
         opening = true
+        waitingForLock = false
         defer { opening = false }
         do {
+            let legacySelectedID = defaults.string(forKey: "lastOverlaySelectedItemID").flatMap(UUID.init(uuidString:))
+            if let shared = try sharedStorage?.get() {
+                let value = try shared.prepare(legacyURL: legacyStoreURL ?? SharedShoppingStore.privateStoreURL,
+                                               legacySelectedID: legacySelectedID)
+                // Do not acknowledge a stamp acquired independently from the
+                // connection. The first active refresh reads both together.
+                container = value.container
+                #if os(iOS)
+                // An installed widget may have cached an unavailable snapshot
+                // before the app published the schema, even if its lists stayed the same.
+                if value.publishedSchema { WidgetRefresh.listsChanged() }
+                #endif
+                return
+            }
             let value = try opener(configuration)
             value.mainContext.autosaveEnabled = false
             do {
-                try ShoppingLists.prepare(value.mainContext, legacySelectedID: defaults.string(forKey: "lastOverlaySelectedItemID").flatMap(UUID.init(uuidString:)))
+                try ShoppingLists.prepare(value.mainContext, legacySelectedID: legacySelectedID)
             } catch {
                 value.mainContext.rollback()
                 throw error
             }
             container = value
+        } catch SharedShoppingStoreError.busy {
+            container = nil
+            waitingForLock = true
         } catch {
             container = nil
             diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
         }
     }
 
+    func save(_ context: ModelContext) throws {
+        guard let shared = try sharedStorage?.get() else {
+            try context.save()
+            return
+        }
+        let affectsWidgets = context.insertedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+            || context.changedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+            || context.deletedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+        try shared.withLock(wait: .milliseconds(750)) {
+            let newest = try shared.widgetWriteStamp()
+            if newest != handledWidgetWrite {
+                try shared.mergeWidgetChanges(into: context)
+            }
+            try context.save()
+            handledWidgetWrite = newest
+        }
+        #if os(iOS)
+        if affectsWidgets { WidgetRefresh.listsChanged() }
+        #endif
+    }
+
+    func publishWidgetLists(_ lists: [WidgetListDescriptor]) {
+        do {
+            guard let shared = try sharedStorage?.get(), try shared.publishWidgetLists(lists) else { return }
+            #if os(iOS)
+            WidgetRefresh.listsChanged()
+            #endif
+        } catch {
+            diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
+        }
+    }
+
+    func refreshWidgetChanges() throws {
+        guard let shared = try sharedStorage?.get(), let context = container?.mainContext,
+              !context.hasChanges else { return }
+        try shared.withLock {
+            let newest = try shared.widgetWriteStamp()
+            guard newest != handledWidgetWrite else { return }
+            // Sheets and selection providers already hold models from this
+            // context; replace only their changed fields, not their context.
+            do {
+                try shared.mergeWidgetChanges(into: context)
+                if context.hasChanges { try context.save() }
+                handledWidgetWrite = newest
+            } catch {
+                context.rollback()
+                throw error
+            }
+        }
+    }
+
+    func takeWidgetReminderWritebacks(using reminders: PaprikaReminders) throws -> [ReminderWriteback] {
+        guard let shared = try sharedStorage?.get(), let context = container?.mainContext,
+              !context.hasChanges else { return [] }
+        let remove = defaults.object(forKey: GroceryImportSource.removeRemindersKey) as? Bool ?? true
+        return try shared.withLock {
+            do {
+                // A tick can land after the preceding refresh. Merge it into
+                // the retained context before handing off the latest revision.
+                let newest = try shared.widgetWriteStamp()
+                if newest != handledWidgetWrite { try shared.mergeWidgetChanges(into: context) }
+                let pending = try context.fetch(FetchDescriptor<GroceryItem>()).filter { $0.widgetReminderWritePending == true }
+                let values = remove ? [] : pending.compactMap { reminders.desiredWriteback(for: $0) }
+                for item in pending { item.widgetReminderWritePending = nil }
+                if context.hasChanges { try context.save() }
+                handledWidgetWrite = newest
+                return values
+            } catch {
+                context.rollback()
+                throw error
+            }
+        }
+    }
+
     func resetAfterConfirmation() {
         // Offered only when storage cannot open. Never delete an open database,
         // a parent directory, or any WebKit/Reminders storage.
-        guard container == nil, !opening else { return }
+        guard container == nil, !opening, !waitingForLock else { return }
         do {
-            let url = configuration.url
-            for path in [url, URL(fileURLWithPath: url.path + "-wal"), URL(fileURLWithPath: url.path + "-shm")] {
-                if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+            if let shared = try sharedStorage?.get() {
+                try shared.resetAfterConfirmation()
+                handledWidgetWrite = nil
+            } else {
+                let url = configuration.url
+                for path in [url, URL(fileURLWithPath: url.path + "-wal"), URL(fileURLWithPath: url.path + "-shm")] {
+                    if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+                }
             }
             for key in ["lastOverlaySelectedItemID", "lastActiveLocalDate", "activeStoreID",
                         "visibleStoreIDs.v1", "knownStoreIDs.v1", "storeSortMode.v1", "storeSetupCompleted.v1",

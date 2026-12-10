@@ -8,11 +8,15 @@ struct LocalDataRecoveryScreen: View {
     var body: some View {
         VStack(spacing: 20) {
             Image(systemName: "externaldrive.badge.exclamationmark").font(.largeTitle)
-            Text("Could not load ListRunner data").font(.title2.weight(.semibold))
-            Text("Your saved data could not be opened. Retry before choosing to reset.")
+            Text(storage.waitingForLock ? "ListRunner is updating your lists" : "Could not load ListRunner data")
+                .font(.title2.weight(.semibold))
+            Text(storage.waitingForLock ? "Try again when the current widget action finishes."
+                 : "Your saved data could not be opened. Retry before choosing to reset.")
                 .foregroundStyle(.secondary)
             Button("Retry") { storage.open() }.buttonStyle(.borderedProminent)
-            Button("Reset Local Data", role: .destructive) { confirmingReset = true }.buttonStyle(.bordered)
+            if !storage.waitingForLock {
+                Button("Reset Local Data", role: .destructive) { confirmingReset = true }.buttonStyle(.bordered)
+            }
         }
         .multilineTextAlignment(.center)
         .padding(24)

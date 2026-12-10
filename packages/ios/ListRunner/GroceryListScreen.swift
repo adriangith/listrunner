@@ -9,7 +9,9 @@ struct ShoppingRootScreen: View {
     @Query private var allItems: [GroceryItem]
     @StateObject private var sessions: StoreSessions
     @StateObject private var visibility: StoreVisibilityPreferences
-    @StateObject private var paprikaReminders = PaprikaReminders()
+    @ObservedObject var paprikaReminders: PaprikaReminders
+    @ObservedObject var widgetNavigation: WidgetNavigation
+    let publishWidgetLists: ([WidgetListDescriptor]) -> Void
     @AppStorage("activeStoreID") private var activeStoreID = StoreID.coles.rawValue
     @State private var drafts: [ListOwner: String] = [:]
     @AppStorage("allItemsScope.v1") private var showingAllItems = false
@@ -27,6 +29,9 @@ struct ShoppingRootScreen: View {
     @State private var listPath: [ListOwner]?
     @State private var overviewEnabled: Bool?
     @State private var listContentVisible = false
+    @State private var widgetNavigationID: UUID?
+    @State private var widgetFocusOwner: ListOwner?
+    @State private var widgetUnavailable = false
     @State private var previewingStoreWelcome: Bool = {
         #if DEBUG
         return ProcessInfo.processInfo.arguments.contains("--preview-store-welcome")
@@ -35,8 +40,12 @@ struct ShoppingRootScreen: View {
         #endif
     }()
 
-    init(diagnostics: DiagnosticStore) {
+    init(diagnostics: DiagnosticStore, paprikaReminders: PaprikaReminders, widgetNavigation: WidgetNavigation,
+         publishWidgetLists: @escaping ([WidgetListDescriptor]) -> Void) {
         let preferences = StoreVisibilityPreferences()
+        self.paprikaReminders = paprikaReminders
+        self.widgetNavigation = widgetNavigation
+        self.publishWidgetLists = publishWidgetLists
         _visibility = StateObject(wrappedValue: preferences)
         _sessions = StateObject(wrappedValue: StoreSessions(diagnostics: diagnostics, preferences: preferences))
     }
@@ -98,6 +107,7 @@ struct ShoppingRootScreen: View {
                 }
             }
             .id(welcomeCompletion)
+            .id(widgetNavigationID)
             .background(WelcomeTransitionAnchor(transition: welcomeTransition))
             .sensoryFeedback(.success, trigger: welcomeCompletion)
             .onChange(of: shoppingVisibleIDs) { previous, current in
@@ -127,6 +137,17 @@ struct ShoppingRootScreen: View {
                 }
             }
             .onChange(of: nonEmptyListIDs) { _, ids in visibility.updateNonEmptyListIDs(ids) }
+            .onChange(of: availableOwners, initial: true) { _, owners in
+                publishWidgetLists(owners.map(widgetDescriptor))
+            }
+            .onChange(of: widgetNavigation.request, initial: true) { _, request in
+                if let request { navigateFromWidget(request) }
+            }
+            .alert("List unavailable", isPresented: $widgetUnavailable) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Choose an enabled list in ListRunner or edit the widget to choose another list.")
+            }
     }
 
     // Shared route construction for a direct single-list root and a list detail.
@@ -137,9 +158,49 @@ struct ShoppingRootScreen: View {
             onWelcomeStoreEnabled: completeWelcome,
             onSelectStore: { selectStore($0) }, onSelectAllItems: selectAllItems,
             storeLaunchRequested: $storeLaunchRequested, importLaunchRequested: $importLaunchRequested,
+            widgetFocusRequest: widgetFocusOwner == owner ? widgetNavigationID : nil,
+            onWidgetFocus: { id in
+                if widgetNavigationID == id { widgetFocusOwner = nil }
+            },
             onPromoteStore: promote, ownsNavigationStack: false,
             offersAllItems: usesOverview, onListVisibilityChange: listVisibilityChanged)
             .id(owner)
+    }
+
+    private func widgetDescriptor(for owner: ListOwner) -> WidgetListDescriptor {
+        let definition = sessions.definitions.first { $0.id == owner.store }
+        let accent = definition.map { $0.brandColors?.primary ?? $0.addedColor }
+        let rgb = accent.map { UInt32($0.red) << 16 | UInt32($0.green) << 8 | UInt32($0.blue) }
+        return WidgetListDescriptor(id: owner.listID, name: owner.displayName, rgb: rgb)
+    }
+
+    private func navigateFromWidget(_ request: WidgetNavigation.Request) {
+        widgetNavigation.consume(request)
+        let destination: ListOwner?
+        switch request.route {
+        case .lists:
+            if usesOverview {
+                selectAllItems()
+                widgetFocusOwner = nil
+                widgetNavigationID = request.sequence
+            }
+            return
+        case .list(let id), .add(.some(let id)):
+            destination = availableOwners.first { $0.listID == id }
+            guard destination != nil else { widgetUnavailable = true; return }
+        case .add(nil):
+            destination = availableOwners.contains(activeOwner) ? activeOwner : availableOwners.first
+        }
+        if let destination {
+            selectStore(destination)
+            if case .add = request.route { widgetFocusOwner = destination }
+            else { widgetFocusOwner = nil }
+        } else {
+            widgetFocusOwner = nil
+        }
+        // Restart the navigation presentation to dismiss an open sheet or a
+        // nested settings screen; per-list input drafts live above this stack.
+        widgetNavigationID = request.sequence
     }
 
     private func selectStore(_ store: ListOwner) {
@@ -1174,6 +1235,7 @@ private struct AllItemsItemTable<Row: View>: UIViewRepresentable {
 
 private struct AllItemsScreen: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.saveShoppingContext) private var saveShoppingContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
@@ -2174,7 +2236,7 @@ private struct AllItemsScreen: View {
     @discardableResult
     private func saveChanges() -> Bool {
         do {
-            try modelContext.save()
+            try saveShoppingContext(modelContext)
             saveFailed = false
             let writes = Array(pendingReminderWrites.values)
             pendingReminderWrites.removeAll()
@@ -2215,7 +2277,7 @@ private struct AllItemsScreen: View {
         }
         for item in promoted { stageReminderWriteback(for: item) }
         do {
-            try modelContext.save()
+            try saveShoppingContext(modelContext)
             let writes = Array(pendingReminderWrites.values)
             pendingReminderWrites.removeAll()
             for write in writes { paprikaReminders.queueWriteback(write) }
@@ -2275,6 +2337,7 @@ private struct AllItemsScreen: View {
 
 struct GroceryListScreen: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.saveShoppingContext) private var saveShoppingContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
@@ -2289,6 +2352,8 @@ struct GroceryListScreen: View {
     let onSelectAllItems: () -> Void
     @Binding var storeLaunchRequested: Bool
     @Binding var importLaunchRequested: Bool
+    let widgetFocusRequest: UUID?
+    let onWidgetFocus: (UUID) -> Void
     let onPromoteStore: (ListOwner, [UUID]) -> Void
     let onImportCompleted: ((String) -> Void)?
     let onWelcomeStoreEnabled: (ListOwner) -> Void
@@ -2343,8 +2408,10 @@ struct GroceryListScreen: View {
           onWelcomeStoreEnabled: @escaping (ListOwner) -> Void,
           onSelectStore: @escaping (ListOwner) -> Void,
           onSelectAllItems: @escaping () -> Void,
-          storeLaunchRequested: Binding<Bool>,
-          importLaunchRequested: Binding<Bool>,
+           storeLaunchRequested: Binding<Bool>,
+           importLaunchRequested: Binding<Bool>,
+           widgetFocusRequest: UUID? = nil,
+           onWidgetFocus: @escaping (UUID) -> Void = { _ in },
           onPromoteStore: @escaping (ListOwner, [UUID]) -> Void,
           onImportCompleted: ((String) -> Void)? = nil,
           ownsNavigationStack: Bool = true, offersAllItems: Bool = true,
@@ -2358,6 +2425,8 @@ struct GroceryListScreen: View {
         self.onSelectAllItems = onSelectAllItems
         self._storeLaunchRequested = storeLaunchRequested
         self._importLaunchRequested = importLaunchRequested
+        self.widgetFocusRequest = widgetFocusRequest
+        self.onWidgetFocus = onWidgetFocus
         self.onPromoteStore = onPromoteStore
         self.onImportCompleted = onImportCompleted
         self.ownsNavigationStack = ownsNavigationStack
@@ -2594,6 +2663,24 @@ struct GroceryListScreen: View {
                     onSelectStore(selected)
                 }
                 onListVisibilityChange(true)
+            }
+            .task(id: widgetFocusRequest) {
+                guard let widgetFocusRequest, !hasNoLists else { return }
+                for _ in 0..<20 {
+                    guard !Task.isCancelled else { return }
+                    if let editor = productEntryFocus.view, editor.window != nil {
+                        groceryInputFocused = true
+                        if !editor.isFirstResponder { editor.becomeFirstResponder() }
+                        if editor.isFirstResponder {
+                            revealFocusedProductEntry()
+                            onWidgetFocus(widgetFocusRequest)
+                            return
+                        }
+                    }
+                    do { try await Task.sleep(for: .milliseconds(50)) }
+                    catch { return }
+                }
+                if !Task.isCancelled { onWidgetFocus(widgetFocusRequest) }
             }
             .onDisappear {
                 groceryInputFocused = false
@@ -3151,7 +3238,7 @@ struct GroceryListScreen: View {
     @discardableResult
     private func saveChanges() -> Bool {
         do {
-            try modelContext.save()
+            try saveShoppingContext(modelContext)
             saveFailed = false
             let writes = Array(pendingReminderWrites.values)
             pendingReminderWrites.removeAll()
@@ -3274,27 +3361,27 @@ struct GroceryListScreen: View {
                 let alreadyImportedCount = Set(snapshot.map(\.id)).intersection(linkedIDs).count
                 var importedItemIDs: [UUID] = []
                 let previousItems = items
+                guard !modelContext.hasChanges else { throw PaprikaImportError.transaction }
                 do {
-                    try modelContext.transaction {
-                        let positionBase = (items.map { $0.sortPosition(in: owner.listID) }.max() ?? -1) + 1
-                        var importedItems: [GroceryItem] = []
-                        for (offset, entry) in staged.enumerated() {
-                            let item = GroceryItem(name: entry.grocery.name,
-                                                   amount: entry.grocery.amount,
-                                                   unit: entry.grocery.unit,
-                                                   position: positionBase + offset,
-                                                   listID: owner.listID)
-                            item.paprikaReminderID = entry.reminderID
-                            modelContext.insert(item)
-                            modelContext.insert(GroceryMembership(item: item, listID: owner.listID, position: positionBase + offset))
-                            importedItemIDs.append(item.id)
-                            importedItems.append(item)
-                        }
-                        for (index, item) in (importedItems + previousItems).enumerated() {
-                            if let membership = item.membership(in: owner.listID) { membership.position = index }
-                            if item.listID == owner.listID { item.position = index }
-                        }
+                    let positionBase = (items.map { $0.sortPosition(in: owner.listID) }.max() ?? -1) + 1
+                    var importedItems: [GroceryItem] = []
+                    for (offset, entry) in staged.enumerated() {
+                        let item = GroceryItem(name: entry.grocery.name,
+                                               amount: entry.grocery.amount,
+                                               unit: entry.grocery.unit,
+                                               position: positionBase + offset,
+                                               listID: owner.listID)
+                        item.paprikaReminderID = entry.reminderID
+                        modelContext.insert(item)
+                        modelContext.insert(GroceryMembership(item: item, listID: owner.listID, position: positionBase + offset))
+                        importedItemIDs.append(item.id)
+                        importedItems.append(item)
                     }
+                    for (index, item) in (importedItems + previousItems).enumerated() {
+                        if let membership = item.membership(in: owner.listID) { membership.position = index }
+                        if item.listID == owner.listID { item.position = index }
+                    }
+                    try saveShoppingContext(modelContext)
                     saveFailed = false
                 } catch {
                     modelContext.rollback()
