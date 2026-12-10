@@ -31,7 +31,9 @@ final class ShareViewController: UIViewController {
                 self?.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
             },
             cancel: { [weak self] in
-                self?.extensionContext?.cancelRequest(withError: nil)
+                self?.extensionContext?.cancelRequest(withError: NSError(
+                    domain: "com.adrianzafir.listrunner.share", code: 0,
+                    userInfo: [NSLocalizedDescriptionKey: "Cancelled"]))
             })
         let hosting = UIHostingController(rootView: root)
         hostingController = hosting
