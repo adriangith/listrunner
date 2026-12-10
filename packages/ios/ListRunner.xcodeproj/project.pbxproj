@@ -33,6 +33,7 @@
 		AD220000000000000000000B /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* IngredientParser.swift */; };
 		AD220000000000000000000C /* RegionalIngredientSearchResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000031 /* ListRunner/RegionalIngredientSearchResolver.swift */; };
 		AD220000000000000000000D /* ListRunnerWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BD2200000000000000000003 /* ListRunnerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AD220000000000000000000E /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
 		AD2100000000000000000005 /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
 		AD2100000000000000000006 /* ShareImportIngestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000006 /* ShareImportIngestion.swift */; };
 		AE2300000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE2300000000000000000001 /* ShareViewController.swift */; };
@@ -585,6 +586,7 @@
 				AD220000000000000000000A /* IngredientDictionary.swift in Sources */,
 				AD220000000000000000000B /* IngredientParser.swift in Sources */,
 				AD220000000000000000000C /* RegionalIngredientSearchResolver.swift in Sources */,
+				AD220000000000000000000E /* ShareImport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
