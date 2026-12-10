@@ -5569,8 +5569,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(row("weetbix", status: "Pending").exists)
         XCTAssertTrue(row("Hoisin Sauce", status: "Pending").exists)
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "milk, quantity 2 l")).count, 1)
-        let screenshot = XCUIScreenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "Paprika share import"
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -5586,8 +5585,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(row("eggs", status: "Pending").exists)
         XCTAssertTrue(row("penne", status: "Pending").exists)
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "penne, quantity 500 g")).count, 1)
-        let screenshot = XCUIScreenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "Notes share import"
         attachment.lifetime = .keepAlways
         add(attachment)
