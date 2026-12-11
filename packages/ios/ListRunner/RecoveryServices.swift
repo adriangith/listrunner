@@ -7,12 +7,27 @@ import WebKit
 final class LocalDataController: ObservableObject {
     @Published private(set) var container: ModelContainer?
     @Published private(set) var opening = false
+    @Published private(set) var waitingForLock = false
     private let configuration: ModelConfiguration
+    private let sharedStorage: Result<SharedShoppingStore, Error>?
+    private let legacyStoreURL: URL?
+    private var handledWidgetWrite: Data?
     let defaults: UserDefaults
     private let opener: (ModelConfiguration) throws -> ModelContainer
     let diagnostics: DiagnosticStore
 
+    private static var appController: LocalDataController?
+
+    // One controller per process: the app scene and Siri intents share the
+    // same container, so a voice add appears in the open list at once.
     static func forApp() -> LocalDataController {
+        if let appController { return appController }
+        let controller = makeForApp()
+        appController = controller
+        return controller
+    }
+
+    private static func makeForApp() -> LocalDataController {
         #if DEBUG
         if let raw = ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_SESSION"], let token = UUID(uuidString: raw) {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ListRunnerUITests/" + token.uuidString)
@@ -41,6 +56,20 @@ final class LocalDataController: ObservableObject {
             }
             let controller = LocalDataController(configuration: ModelConfiguration(url: directory.appendingPathComponent("test.store")),
                                                  diagnostics: DiagnosticStore(fileURL: directory.appendingPathComponent("diagnostics.json")), defaults: defaults)
+            // Fixture shares for UI tests: the same JSON files the share
+            // extension writes, seeded into this session's queue directory.
+            // "paprika" mimics a Paprika plain-text grocery share; "notes"
+            // keeps common list markers for the app-side re-parse to strip.
+            if let fixture = ProcessInfo.processInfo.environment["LISTRUNNER_SHARE_IMPORT_FIXTURE"],
+               ["paprika", "notes"].contains(fixture) {
+                let base = Date(timeIntervalSince1970: 1_700_000_000)
+                let lines: [String] = fixture == "paprika"
+                    ? ["2L milk", "weetbix", "Hoisin Sauce"]
+                    : ["- [ ] 2L milk", "• eggs", "500 g penne pasta"]
+                try? controller.shareQueue.enqueue(ShareImportRequest(
+                    id: UUID(uuidString: fixture == "paprika" ? "60000000-0000-4000-8000-000000000001" : "60000000-0000-4000-8000-000000000002")!,
+                    createdAt: base, destinationListID: StoreID.coles.listID, lines: lines))
+            }
             if ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_EMPTY_LIST"] != "1",
                let context = controller.container?.mainContext,
                (try? context.fetchCount(FetchDescriptor<GroceryItem>())) == 0 {
@@ -67,7 +96,7 @@ final class LocalDataController: ObservableObject {
             return controller
         }
         #endif
-        let controller = LocalDataController()
+        let controller = LocalDataController(sharedStorage: Result { try SharedShoppingStore.application() })
         #if DEBUG
         // Explicit, one-launch developer action. Never reset grocery data,
         // retailer sessions, Reminders permissions or Apple reminders.
@@ -85,12 +114,16 @@ final class LocalDataController: ObservableObject {
 
     init(configuration: ModelConfiguration = ModelConfiguration(schema: ShoppingLists.schema),
          diagnostics: DiagnosticStore = DiagnosticStore(), defaults: UserDefaults = .standard,
+         sharedStorage: Result<SharedShoppingStore, Error>? = nil,
+         legacyStoreURL: URL? = nil,
          opener: @escaping (ModelConfiguration) throws -> ModelContainer = {
              try ShoppingLists.open(configuration: $0)
          }) {
         self.configuration = configuration
         self.diagnostics = diagnostics
         self.defaults = defaults
+        self.sharedStorage = sharedStorage
+        self.legacyStoreURL = legacyStoreURL
         self.opener = opener
         open()
     }
@@ -98,32 +131,159 @@ final class LocalDataController: ObservableObject {
     func open() {
         guard !opening, container == nil else { return }
         opening = true
+        waitingForLock = false
         defer { opening = false }
         do {
+            let legacySelectedID = defaults.string(forKey: "lastOverlaySelectedItemID").flatMap(UUID.init(uuidString:))
+            if let shared = try sharedStorage?.get() {
+                let value = try shared.prepare(legacyURL: legacyStoreURL ?? SharedShoppingStore.privateStoreURL,
+                                               legacySelectedID: legacySelectedID)
+                // Do not acknowledge a stamp acquired independently from the
+                // connection. The first active refresh reads both together.
+                container = value.container
+                #if os(iOS)
+                // An installed widget may have cached an unavailable snapshot
+                // before the app published the schema, even if its lists stayed the same.
+                if value.publishedSchema { WidgetRefresh.listsChanged() }
+                #endif
+                return
+            }
             let value = try opener(configuration)
             value.mainContext.autosaveEnabled = false
             do {
-                try ShoppingLists.prepare(value.mainContext, legacySelectedID: defaults.string(forKey: "lastOverlaySelectedItemID").flatMap(UUID.init(uuidString:)))
+                try ShoppingLists.prepare(value.mainContext, legacySelectedID: legacySelectedID)
             } catch {
                 value.mainContext.rollback()
                 throw error
             }
             container = value
+        } catch SharedShoppingStoreError.busy {
+            container = nil
+            waitingForLock = true
         } catch {
             container = nil
             diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
         }
     }
 
+    func save(_ context: ModelContext) throws {
+        guard let shared = try sharedStorage?.get() else {
+            try context.save()
+            return
+        }
+        let affectsWidgets = context.insertedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+            || context.changedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+            || context.deletedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
+        try shared.withLock(wait: .milliseconds(750)) {
+            let newest = try shared.widgetWriteStamp()
+            if newest != handledWidgetWrite {
+                try shared.mergeWidgetChanges(into: context)
+            }
+            try context.save()
+            handledWidgetWrite = newest
+        }
+        #if os(iOS)
+        if affectsWidgets { WidgetRefresh.listsChanged() }
+        #endif
+    }
+
+    /// Share-extension handoff lives next to the store: the App Group queue
+    /// normally, or a sibling directory for isolated test/fallback stores.
+    var shareQueue: ShareImportQueue {
+        if let shared = try? sharedStorage?.get() { return shared.shareQueue }
+        return ShareImportQueue(directory: configuration.url.deletingLastPathComponent()
+            .appendingPathComponent("ShareQueue", isDirectory: true))
+    }
+
+    func publishShareDestinations(_ snapshot: ShareImportSnapshot) {
+        do {
+            guard let shared = try sharedStorage?.get(), try shared.publishShareDestinations(snapshot) else { return }
+        } catch {
+            diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
+        }
+    }
+
+    private static let ingestedShareImportKey = "shareImportIngestedIDs.v1"
+
+    func hasIngestedShareImport(_ id: UUID) -> Bool {
+        (defaults.stringArray(forKey: Self.ingestedShareImportKey) ?? []).contains(id.uuidString)
+    }
+
+    func recordShareImportIngested(_ id: UUID) {
+        var ids = defaults.stringArray(forKey: Self.ingestedShareImportKey) ?? []
+        if !ids.contains(id.uuidString) { ids.append(id.uuidString) }
+        defaults.set(ids, forKey: Self.ingestedShareImportKey)
+    }
+
+    func publishWidgetLists(_ lists: [WidgetListDescriptor]) {
+        do {
+            guard let shared = try sharedStorage?.get(), try shared.publishWidgetLists(lists) else { return }
+            #if os(iOS)
+            WidgetRefresh.listsChanged()
+            #endif
+        } catch {
+            diagnostics.record(.storage, .localOpen, reason: .storageFailure, outcome: .failed)
+        }
+    }
+
+    func refreshWidgetChanges() throws {
+        guard let shared = try sharedStorage?.get(), let context = container?.mainContext,
+              !context.hasChanges else { return }
+        try shared.withLock {
+            let newest = try shared.widgetWriteStamp()
+            guard newest != handledWidgetWrite else { return }
+            // Sheets and selection providers already hold models from this
+            // context; replace only their changed fields, not their context.
+            do {
+                try shared.mergeWidgetChanges(into: context)
+                if context.hasChanges { try context.save() }
+                handledWidgetWrite = newest
+            } catch {
+                context.rollback()
+                throw error
+            }
+        }
+    }
+
+    func takeWidgetReminderWritebacks(using reminders: PaprikaReminders) throws -> [ReminderWriteback] {
+        guard let shared = try sharedStorage?.get(), let context = container?.mainContext,
+              !context.hasChanges else { return [] }
+        let remove = defaults.object(forKey: GroceryImportSource.removeRemindersKey) as? Bool ?? true
+        return try shared.withLock {
+            do {
+                // A tick can land after the preceding refresh. Merge it into
+                // the retained context before handing off the latest revision.
+                let newest = try shared.widgetWriteStamp()
+                if newest != handledWidgetWrite { try shared.mergeWidgetChanges(into: context) }
+                let pending = try context.fetch(FetchDescriptor<GroceryItem>()).filter { $0.widgetReminderWritePending == true }
+                let values = remove ? [] : pending.compactMap { reminders.desiredWriteback(for: $0) }
+                for item in pending { item.widgetReminderWritePending = nil }
+                if context.hasChanges { try context.save() }
+                handledWidgetWrite = newest
+                return values
+            } catch {
+                context.rollback()
+                throw error
+            }
+        }
+    }
+
     func resetAfterConfirmation() {
         // Offered only when storage cannot open. Never delete an open database,
         // a parent directory, or any WebKit/Reminders storage.
-        guard container == nil, !opening else { return }
+        guard container == nil, !opening, !waitingForLock else { return }
         do {
-            let url = configuration.url
-            for path in [url, URL(fileURLWithPath: url.path + "-wal"), URL(fileURLWithPath: url.path + "-shm")] {
-                if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+            if let shared = try sharedStorage?.get() {
+                try shared.resetAfterConfirmation()
+                handledWidgetWrite = nil
+            } else {
+                let url = configuration.url
+                for path in [url, URL(fileURLWithPath: url.path + "-wal"), URL(fileURLWithPath: url.path + "-shm")] {
+                    if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+                }
+                shareQueue.clearAll()
             }
+            UserDefaults(suiteName: SharedShoppingStore.groupID)?.removeObject(forKey: "shareImportLastDestination.v1")
             for key in ["lastOverlaySelectedItemID", "lastActiveLocalDate", "activeStoreID",
                         "visibleStoreIDs.v1", "knownStoreIDs.v1", "storeSortMode.v1", "storeSetupCompleted.v1",
                         StoreVisibilityPreferences.inboxEnabledKey,
@@ -132,7 +292,8 @@ final class LocalDataController: ObservableObject {
                          GroceryImportSource.preferenceKey, GroceryImportSource.removeRemindersKey,
                          GroceryImportSource.remindersListIDKey, GroceryImportSource.remindersListNameKey,
                           "autoScrollToResults.v1", "appearance.v1", "hasCollapsedShoppingCards.v1", "allItemsScope.v1", "allItemsGrouping.v1",
-                          "allItemsRecentStoreOrder.v1", "allItemsRecentItemOrder.v1", "allItemsAddDestination.v1", "allItemsDraft.v1"] {
+                          "allItemsRecentStoreOrder.v1", "allItemsRecentItemOrder.v1", "allItemsAddDestination.v1", "allItemsDraft.v1",
+                          "siriDefaultList.v1", "shareLastAddDestination.v1", Self.ingestedShareImportKey] {
                 defaults.removeObject(forKey: key)
             }
             try diagnostics.clear()

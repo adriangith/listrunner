@@ -1,3 +1,4 @@
+import AppIntentsTesting
 import XCTest
 import UIKit
 import WebKit
@@ -465,6 +466,9 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("Paprika") {
             app.launchEnvironment["LISTRUNNER_PAPRIKA_TEST_FIXTURE"] = "enabled"
         }
+        if name.contains("ShareImport") {
+            app.launchEnvironment["LISTRUNNER_SHARE_IMPORT_FIXTURE"] = name.contains("Notes") ? "notes" : "paprika"
+        }
         if name.contains("AllItemsUnavailable") {
             app.launchEnvironment["LISTRUNNER_ALL_ITEMS_RECOVERY_TEST_FIXTURE"] = "1"
         }
@@ -544,7 +548,7 @@ final class StoreSelectionTests: XCTestCase {
         // These list-layout cases assert the Coles fixture specifically. First
         // store setup enables Woolworths last, which intentionally selects it;
         // make the test's starting list explicit rather than depending on order.
-        if ["AlreadyVisibleNewItem", "FocusedProductEntry", "GroceryInputEmptyReturn", "RepeatedNewItemsAreFullyRevealed", "ResultsScroll", "Paprika", "StorePickerKeepsListsAndStatusesSeparate", "HidingAndReenablingStorePreservesItsList"]
+        if ["AlreadyVisibleNewItem", "FocusedProductEntry", "GroceryInputEmptyReturn", "RepeatedNewItemsAreFullyRevealed", "ResultsScroll", "Paprika", "ShareImport", "StorePickerKeepsListsAndStatusesSeparate", "HidingAndReenablingStorePreservesItsList"]
             .contains(where: { name.contains($0) }) {
             choose("Coles")
         }
@@ -5356,12 +5360,12 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertFalse(app.buttons["paprika-reminders-list-setting"].exists)
         app.buttons["import-source-setting"].tap()
         app.buttons["import-source-paprika"].tap()
-        XCTAssertTrue(app.navigationBars["Import from Paprika"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5))
     }
 
     private func confirmPaprikaImport() {
         let button = app.buttons["import-paprika-groceries"]
-        XCTAssertTrue(app.navigationBars["Import from Paprika"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5))
         for _ in 0..<5 {
             if button.exists && button.isHittable { break }
             app.collectionViews.firstMatch.swipeUp()
@@ -5412,7 +5416,7 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["import-source-setting"].tap()
         app.buttons["import-source-paprika"].tap()
         app.switches["remove-reminders-after-import"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertTrue(app.staticTexts["In Paprika, open your grocery list and choose Actions → Export to Reminders."].exists)
+        XCTAssertTrue(app.staticTexts["Export your groceries to Apple Reminders, then choose that Reminders list below and import."].exists)
         confirmPaprikaImport()
         app.buttons["paprika-reminders-list-fixture-paprika"].tap()
         XCTAssertTrue(app.buttons["import-from-paprika"].waitForExistence(timeout: 5), "Settings setup returns all the way to the list")
@@ -5423,7 +5427,7 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Settings"].tap()
         app.buttons["import-source-setting"].tap()
         app.buttons["import-source-paprika"].tap()
-        XCTAssertTrue(app.navigationBars["Import from Paprika"].waitForExistence(timeout: 5), "Instructions remain available after importing")
+        XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5), "Instructions remain available after importing")
         app.swipeUp()
         app.buttons["More about importing"].tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "best effort, not ongoing sync")).firstMatch.exists)
@@ -5445,8 +5449,8 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 5))
         XCTAssertTrue(row("bread", status: "Pending").exists)
 
-        app.buttons["Import from Paprika"].tap()
-        XCTAssertTrue(importNotice("These items are already in your list. Export new groceries from Paprika to Apple Reminders, then import again. Existing items aren’t refreshed.").waitForExistence(timeout: 5))
+        app.buttons["Import from Reminders"].tap()
+        XCTAssertTrue(importNotice("These items are already in your list. Export new groceries to your Reminders list, then import again. Existing items aren’t refreshed.").waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "milk, quantity 2 l")).count, 1)
 
         app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "Actions for milk")).firstMatch.tap()
@@ -5462,7 +5466,7 @@ final class StoreSelectionTests: XCTestCase {
     func testPaprikaImportFailuresKeepTheCurrentList() {
         for (fixture, expectedNotice) in [("accessDenied", "Allow full Reminders access in Settings so ListRunner can read and manage your imported reminders. Your list is unchanged."),
                                           ("accessError", "Could not access Apple Reminders. Try again. Your list is unchanged. You can still type or paste groceries."),
-                                          ("empty", "No unchecked groceries found in your selected Reminders list. Export your groceries from Paprika first. Checked items aren’t imported."),
+                                          ("empty", "No unchecked groceries found in your selected Reminders list. Export your groceries to this list first. Checked items aren’t imported."),
                                           ("blank", "No readable new groceries found. Check that your exported Apple reminders have grocery names, then try again. Your list is unchanged.")] {
             app.terminate()
             app.launchEnvironment["LISTRUNNER_UI_TEST_SESSION"] = UUID().uuidString
@@ -5481,7 +5485,7 @@ final class StoreSelectionTests: XCTestCase {
             XCTAssertTrue(app.buttons["paprika-retry"].exists)
             XCTAssertEqual(app.buttons["paprika-open-settings"].exists, fixture == "accessDenied")
             app.buttons["paprika-view-instructions"].tap()
-            XCTAssertTrue(app.navigationBars["Import from Paprika"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5))
             tapNavigationBack()
             app.buttons["paprika-retry"].tap()
             XCTAssertTrue(importNotice(expectedNotice).waitForExistence(timeout: 5))
@@ -5504,7 +5508,7 @@ final class StoreSelectionTests: XCTestCase {
         app.launch()
         app.buttons["import-from-paprika"].tap()
         XCTAssertTrue(app.navigationBars["Choose Reminders list"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["No Reminders lists are available. Export your groceries from Paprika, then try again."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No Reminders lists are available. Export your groceries to Reminders, then try again."].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["import-from-paprika"].exists, "A failed retry keeps the last successful source")
         XCTAssertTrue(row("apples", status: "Pending").exists)
@@ -5516,7 +5520,7 @@ final class StoreSelectionTests: XCTestCase {
         let removal = app.switches["remove-reminders-after-import"]
         XCTAssertTrue(removal.waitForExistence(timeout: 5))
         XCTAssertEqual(removal.value as? String, "1")
-        XCTAssertTrue(importNotice("Imported reminders are removed after saving. Paprika is unchanged.").waitForExistence(timeout: 5))
+        XCTAssertTrue(importNotice("Imported reminders are removed after saving.").waitForExistence(timeout: 5))
         confirmPaprikaImport()
         app.buttons["paprika-reminders-list-fixture-paprika"].tap()
         XCTAssertTrue(importNotice("Groceries added to your Coles list: 2. Removed their reminders from ‘Paprika’. Paprika is unchanged.").waitForExistence(timeout: 5))
@@ -5524,8 +5528,8 @@ final class StoreSelectionTests: XCTestCase {
         removal.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: removal)
         XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 5), .completed)
-        XCTAssertTrue(app.navigationBars["Import from Paprika"].waitForExistence(timeout: 5))
-        XCTAssertTrue(importNotice("Reminders are kept and updated as you shop. Paprika is unchanged.").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5))
+        XCTAssertTrue(importNotice("Reminders are kept and updated as you shop.").waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
         openPaprikaOptionsFromSettings()
@@ -5556,6 +5560,36 @@ final class StoreSelectionTests: XCTestCase {
         confirmPaprikaImport()
         XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 5))
         XCTAssertTrue(row("eggs", status: "Pending").exists)
+    }
+
+    // Fixture shares: DEBUG seeding writes the same queue JSON the share
+    // extension writes, then the real ingestion path must import the items.
+    // This does not drive the system share sheet or the extension UI.
+    func testPaprikaShareImportAddsItemsToColes() {
+        XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 10))
+        XCTAssertTrue(row("weetbix", status: "Pending").exists)
+        XCTAssertTrue(row("Hoisin Sauce", status: "Pending").exists)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "milk, quantity 2 l")).count, 1)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Paprika share import"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        // The queue file was consumed: a relaunch must not add them again.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "milk, quantity 2 l")).count, 1)
+    }
+
+    func testNotesShareImportStripsMarkersAndAddsItemsToColes() {
+        XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 10))
+        XCTAssertTrue(row("eggs", status: "Pending").exists)
+        XCTAssertTrue(row("penne", status: "Pending").exists)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "penne, quantity 500 g")).count, 1)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Notes share import"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }
 
@@ -5598,5 +5632,61 @@ extension XCUIElement {
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         }
         return true
+    }
+}
+
+// Siri/App Intents behaviour proof (iOS 27): AppIntentsTesting runs the
+// intents out-of-process against the installed app exactly as Siri and
+// Shortcuts invoke them. The app is first launched with the existing
+// isolated "stores" fixture (Coles/Bunnings/Woolworths visible, seeded
+// items, Inbox off), so intent execution shares that test store.
+@available(iOS 27.0, *)
+final class SiriIntentTests: XCTestCase {
+    private var app: XCUIApplication!
+    private let definitions = IntentDefinitions(bundleIdentifier: "com.adrianzafir.listrunner")
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchEnvironment["LISTRUNNER_UI_TEST_SESSION"] = UUID().uuidString
+        app.launchEnvironment["LISTRUNNER_NAVIGATION_TEST_FIXTURE"] = "stores"
+        app.launchEnvironment["LISTRUNNER_COUNTRY_TEST_REGION"] = "AU"
+        app.launch()
+    }
+
+    func testAddItemsReadListAndOpenListThroughAppIntents() async throws {
+        let listEntity = definitions.entities["ShoppingListEntity"]
+        let suggested = try await listEntity.suggestedEntities()
+        let names: [String] = try suggested.map { try $0.name }
+        XCTAssertTrue(names.contains("Coles"), "Suggested lists were \(names)")
+        XCTAssertFalse(names.contains("Inbox"), "Inbox starts off in this fixture")
+
+        let coles = try XCTUnwrap(suggested.first(where: { (try? $0.name) == "Coles" }))
+
+        // Add to a named list: spoken splitting ("and") applies.
+        let added = try await definitions.intents["AddItemsIntent"]
+            .makeIntent(items: "eggs and milk", list: coles)
+            .run()
+        let addedNames: [String] = try added.value.as([String].self)
+        XCTAssertEqual(Set(addedNames), ["eggs", "milk"])
+
+        // Read back: the seeded fixture item plus the two just added, in
+        // list order (voice adds insert at the start).
+        let read = try await definitions.intents["ReadListIntent"]
+            .makeIntent(list: coles)
+            .run()
+        let pending: [String] = try read.value.as([String].self)
+        XCTAssertEqual(pending, ["eggs", "milk", "2 Coles fixture item"])
+
+        // Open the list: brings the app forward on that list.
+        _ = try await definitions.intents["OpenListIntent"]
+            .makeIntent(target: coles)
+            .run()
+        XCTAssertTrue(app.staticTexts["Coles fixture item"].waitForExistence(timeout: 10))
+        let eggs = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'eggs'")).firstMatch
+        if !eggs.waitForExistence(timeout: 10) {
+            print(app.debugDescription)
+            XCTFail("Added eggs item is not visible on the opened Coles list")
+        }
     }
 }

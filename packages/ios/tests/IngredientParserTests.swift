@@ -164,6 +164,18 @@ struct IngredientParserTests {
         check(importedProduct.count == 1 && importedProduct.first?.name == "Penne"
               && importedProduct.first?.amount == 500 && importedProduct.first?.unit == "g",
               "imports still canonicalise ingredient names and extract quantities")
+        for (spoken, expected) in [
+            ("eggs and milk", ["eggs", "milk"]),
+            ("Eggs, milk, and bread.", ["Eggs", "milk", "bread"]),
+            ("2 litres of milk & 6 eggs", ["2 litres of milk", "6 eggs"]),
+            ("brandy snaps", ["brandy snaps"]),
+            ("milk?", ["milk"]),
+        ] {
+            let entries = ParsedGrocery.spokenEntries(in: spoken)
+            check(entries.map(\.name) == expected && entries.allSatisfy { $0.amount == nil && $0.unit == nil },
+                  "Siri dictation separates products on and/&: \(spoken) → \(entries.map(\.name))")
+        }
+        check(ParsedGrocery.spokenEntries(in: " and . , ").isEmpty, "Siri dictation ignores empty products")
         if !ParsedGrocery.productEntries(in: " , ;\t\n, ").isEmpty {
             print("FAIL empty product segments must be ignored")
             failures += 1
@@ -188,6 +200,78 @@ struct IngredientParserTests {
             print("FAIL blank or bullet-only entries must not create empty groceries")
             failures += 1
         } else { print("PASS blank and bullet-only entries are ignored") }
+
+        // Share-sheet text: one item per line, markers stripped, commas kept.
+        let shared = ShareTextParser.items(in: "- [ ] 2L milk\n• eggs\n1. bread, sliced\n☐ cheese\n2) weetbix\n\n- \n•\n", parser: parser)
+        check(shared.map(\.name) == ["Milk", "Eggs", "bread, sliced", "Cheese", "weetbix"],
+              "share lines strip bullets, checkboxes and numbering: \(shared.map(\.name))")
+        check(shared.first?.amount == 2 && shared.first?.unit == "l" && shared.first?.rawLines == ["2L milk"],
+              "share lines parse quantities with the import parser")
+        check(ShareTextParser.items(in: "beans, drained and rinsed", parser: parser).count == 1,
+              "share lines never split on commas")
+        let duplicated = ShareTextParser.items(in: "milk\n2L milk\nmilk", parser: parser)
+        check(duplicated.count == 1 && duplicated[0].amount == 2 && duplicated[0].rawLines.count == 3,
+              "duplicate share lines merge like manual-add staging")
+        check(ShareTextParser.entries(fromLines: ["- [x] 500 g penne pasta", " • "], parser: parser).map(\.name) == ["Penne"],
+              "ingestion re-parsing strips markers and drops unreadable lines")
+        check(ShareTextParser.cleanedLine("3.14 milk") == "3.14 milk",
+              "decimal text is not mistaken for list numbering")
+        // Real device regression: Paprika vends an NSKeyedArchiver binary
+        // plist, which must unarchive to its text instead of splitting the
+        // plist bytes themselves into fake items.
+        func archivedText(_ object: Any) -> String? {
+            guard let data = try? NSKeyedArchiver.archivedData(withRootObject: object, requiringSecureCoding: false) else { return nil }
+            return ShareTextDecoding.text(from: data)
+        }
+        check(archivedText("challah" as NSString) == "challah",
+              "archived NSString payload unarchives to its text")
+        check(archivedText(NSAttributedString(string: "challah\n2L milk", attributes: [:])) == "challah\n2L milk",
+              "archived NSAttributedString payload unarchives to its text")
+        check(archivedText(["challah", "eggs"] as NSArray) == "challah\neggs",
+              "archived string array payload unarchives one item per line")
+        check(ShareTextParser.items(in: archivedText("challah" as NSString) ?? "", parser: parser).map(\.name) == ["challah"],
+              "one archived challah share becomes exactly one item")
+        check(ShareTextDecoding.text(from: Data("milk\neggs".utf8)) == "milk\neggs",
+              "plain UTF-8 data still decodes as text")
+        let binaryGarbage = Data([0x62, 0x70, 0x6C, 0x69, 0x73, 0x74, 0x30, 0x30, 0x00, 0x01, 0x02, 0xFF])
+        check(ShareTextDecoding.text(from: binaryGarbage) == nil,
+              "undecodable binary data yields no text")
+        check(ShareTextDecoding.readableText("bplist00'\u{01}garbage") == nil
+              && ShareTextParser.items(in: "bplist00'\u{01}garbage\nmore", parser: parser).isEmpty,
+              "binary plist bytes shown as text are never parsed as items")
+        // Destination preference: last share, else last-used Add, else first.
+        let destA = ShareImportDestination(id: UUID(), name: "A", rgb: nil)
+        let destB = ShareImportDestination(id: UUID(), name: "B", rgb: nil)
+        let destC = ShareImportDestination(id: UUID(), name: "C", rgb: nil)
+        let allDests = [destA, destB, destC]
+        check(ShareImportDestinationChoice.selectedID(destinations: allDests, lastShareListID: destC.id, snapshotPreferredListID: destB.id) == destC.id,
+              "last share destination wins over snapshot preference")
+        check(ShareImportDestinationChoice.selectedID(destinations: allDests, lastShareListID: UUID(), snapshotPreferredListID: destB.id) == destB.id,
+              "snapshot preference wins over first entry when last share is unavailable")
+        check(ShareImportDestinationChoice.selectedID(destinations: allDests, lastShareListID: nil, snapshotPreferredListID: nil) == destA.id,
+              "first entry is the fallback destination")
+        check(ShareImportDestinationChoice.preferredID(lastAddListID: destC.id, availableListIDs: allDests.map(\.id)) == destC.id
+              && ShareImportDestinationChoice.preferredID(lastAddListID: nil, availableListIDs: allDests.map(\.id)) == destA.id
+              && ShareImportDestinationChoice.preferredID(lastAddListID: UUID(), availableListIDs: allDests.map(\.id)) == destA.id,
+              "snapshot preference is last-used Add destination, else first")
+        let queueDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShareImportQueueTests-\(UUID().uuidString)", isDirectory: true)
+        let queue = ShareImportQueue(directory: queueDirectory)
+        let first = ShareImportRequest(id: UUID(), createdAt: Date(timeIntervalSince1970: 20),
+                                       destinationListID: UUID(), lines: ["milk"])
+        let second = ShareImportRequest(id: UUID(), createdAt: Date(timeIntervalSince1970: 10),
+                                        destinationListID: UUID(), lines: ["eggs"])
+        try queue.enqueue(first)
+        try queue.enqueue(second)
+        check(queue.pending() == [second, first], "share queue returns requests oldest first")
+        try queue.retarget(id: second.id, to: first.destinationListID)
+        check(queue.pending().first?.destinationListID == first.destinationListID,
+              "share queue retarget rewrites the destination")
+        queue.remove(id: first.id)
+        check(queue.pending().map(\.id) == [second.id], "share queue removal deletes only its file")
+        queue.clearAll()
+        check(queue.pending().isEmpty, "share queue clear removes every pending request")
+        try? FileManager.default.removeItem(at: queueDirectory)
 
         // Every bundled name/alias must
         // resolve to that ingredient, not merely survive the unknown-name fallback.

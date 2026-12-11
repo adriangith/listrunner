@@ -7,6 +7,7 @@ swiftc \
   "$ROOT/ListRunner/IngredientParseResult.swift" \
   "$ROOT/ListRunner/IngredientDictionary.swift" \
   "$ROOT/ListRunner/IngredientParser.swift" \
+  "$ROOT/ListRunner/ShareImport.swift" \
   "$(dirname -- "$0")/IngredientParserTests.swift" \
   -o "$OUT"
 "$OUT" "$ROOT/ListRunner/Resources/ingredients.json" \

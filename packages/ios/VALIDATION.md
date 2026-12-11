@@ -1,4 +1,218 @@
-# Reusable store framework validation
+## Share-sheet import (10 December 2026)
+
+Branch `docs/share-sheet-import`, PR #19 against `main`, app revision
+`097d8967eb33fd047193e27d4c3159b6bea23dab` (main PR #18 `a39044c` merged in;
+the merge touches only docs/tools/tests, no app sources). OpenPencil page
+**Share-sheet import (proposal)** added to **List Runner — iOS 27** and saved
+(review sheet, empty states, confirmation/waiting state).
+
+**Offline checks (Linux + Mac).** Core package: 90/90 tests and typecheck
+pass. Python suites pass, including new `test-release-metadata.py` checks for
+the share extension's text-only activation rule and matching App Groups
+entitlements (47 Python tests across the suites; bundled-resources 9/9).
+JavaScript offline suites: 551 tests, with the one pre-existing
+`store-product-selection` failure fixed by main's PR #18 (73/73 in that file
+after the merge). Mac `run-parser-tests.sh`: all 162 parser fixtures and 884
+dictionary-alias checks pass, including new share-text checks (marker
+stripping, comma preservation, duplicate merging, queue round-trip). Mac
+`run-recovery-tests.sh`: 2013 native checks pass, including share-queue
+ingestion into an isolated SwiftData store.
+
+**Mac simulator build.** `xcodebuild` (generic iOS Simulator destination,
+derived data outside the checkout) succeeded with zero errors at
+`4d903cd`/`fa4aa02`; the app's sources are unchanged by the later
+main-merge commit. Both `ListRunnerWidgets.appex` and `ListRunnerShare.appex`
+are embedded; the built share extension's Info.plist shows
+`com.apple.share-services` with `NSExtensionActivationSupportsText=true` only.
+`verify-bundled-resources.py` passes against the built .app (35 JSON + 1
+JavaScript resources byte-identical, no legacy `-v2` copies).
+
+**Focused UI tests (iPhone 18 Pro simulator, sharded runner).** Both new
+fixture tests passed in full: `testPaprikaShareImportAddsItemsToColes`
+(Paprika-style lines import to Coles with quantity 2 l, screenshot attached,
+relaunch does not re-add) and
+`testNotesShareImportStripsMarkersAndAddsItemsToColes` (checkbox/bullet
+markers stripped, Penne 500 g). These seed the same App Group queue JSON the
+extension writes through a DEBUG fixture; they do **not** drive the system
+share sheet or the extension UI. Relabel regression tests passed for guided
+import counts/idempotency, named Reminders list selection, removal-default
+instructions, and source-setup cancellation. Three Paprika-pattern tests
+(`testAllItemsPaprikaImportRetainsScopeDraftAndDestination`,
+`testPaprikaSourceSetupFromEmptyList`,
+`testPaprikaImportFailuresKeepTheCurrentList`) failed intermittently in
+shared setUp helpers (store-picker/visibility waits); the same tests fail on
+unmodified main `a39044c` in the same helpers (“Store row must be fully
+visible before tapping: bunnings”), so they are pre-existing simulator
+flakiness, not regressions from this branch. Each new share test also failed
+once in setUp before passing on rerun.
+
+**Share App ID and signing resolved (10 December 2026, later).** With the
+user’s clearance, the agent registered the share App ID through the App
+Store Connect API key already on the Mac: `com.adrianzafir.listrunner.share`
+(“ListRunner Share”, ID `X336C5YRSK`, team `KWV4SPU7LX`) with the `APP_GROUPS`
+capability enabled (`X336C5YRSK_APP_GROUPS`), verified read-only afterwards.
+An ASC-API-created development profile (using the same certificate as the
+widgets profile) initially carried an empty `application-groups` list; the
+public API cannot assign specific groups (PATCH settings accepts only
+iCloud/data-protection/Sign-in-with-Apple keys). A path-guarded GUI Xcode
+build on this exact worktree regenerated the local team profile
+`506cddf2-a686-43a3-b8b5-2618c3ace6df` with
+`group.com.adrianzafir.listrunner`. GUI Xcode scheme action `56015-3`
+(“Any iOS Device”, worktree verified by exact path) then succeeded with zero
+build errors and produced a signed `Debug-iphoneos` app: deep codesign
+verification passes, `verify-bundled-resources.py` passes, and the app,
+widgets and share embedded profiles all list the App Group. SSH
+`xcodebuild` device builds fail at `codesign` with `errSecInternalComponent`
+(keychain partition in the SSH context), so device signing must use the
+desktop Xcode context; no keychain policy was altered. No other identifiers,
+certificates, profiles, tester groups, TestFlight or Xcode Cloud were
+touched, and no certificate was revoked or replaced.
+
+**Physical iPhone install — blocked on phone availability (not installed).**
+Adrian’s iPhone (17e, `00008150-001402660A9BC01C`) is paired with Developer
+Mode enabled, but `devicectl` shows it `unavailable` (last connection
+11 Dec 08:16 local; no USB device visible to the Mac), and it does not appear
+in GUI Xcode run destinations. Nothing was installed and no data was touched.
+To unblock: unlock the phone and make it available to the Mac again (keep it
+awake on the same network, or connect it by USB cable), then install this
+revision in place from desktop Xcode, verify launch, merge PR #19, and sync
+`main` to the Mac. Tonight’s scheduled Nightly TestFlight proof run already
+succeeded (`48578168162`, beta `beta/ios-1.0-22` at `a39044c`).
+
+**Real-device bugfix (11 December 2026).** The user’s first Paprika share on
+the iPhone 17e (single item “challah”) showed the review sheet splitting an
+NSKeyedArchiver binary plist into four fake items (`bplist00`, archiver keys,
+`challah` inside garbled text, `e`) — the extension had coerced the archived
+payload to `NSString`. Fix (`9e43e23`): shared payloads are decoded by
+`ShareTextDecoding` (keyed-unarchive NSString/NSAttributedString/string-array
+roots, strict UTF-8/UTF-16 otherwise) and binary/control-character text is
+rejected outright; the extension asks providers for string/attributed objects
+only when credible, then exact data representations, and never shows
+unreadable payloads. Destination preference was also corrected to the plan
+rule: last share destination, else last list to actually receive an addition
+(recorded in the shared promote hook), else first entry — not the currently
+viewed list (which had opened the sheet on Bunnings). Mac parser suite passes
+new real archived-payload checks (archived NSString `challah` → exactly one
+item, archived NSAttributedString, archived array, plain-text and garbage
+cases, destination ordering); recovery suite (2013) and simulator build pass.
+The fixed build was installed in place on the iPhone 17e via GUI Xcode from
+the exact `9e43e23` worktree (build log compiles from that path, fresh signed
+app deep-verifies, bundled resources pass, main app process running); user
+re-test of real Paprika/Notes shares is pending.
+
+**Not verified:** real share-sheet runs from the Paprika and Notes apps
+(extension text loading and sheet UI are built and code-reviewed, but only
+fixture queue ingestion ran in the simulator); the extension’s UI on device;
+physical-device accessibility; Xcode Cloud archive provisioning for the
+share target after merge.
+
+## Nightly TestFlight beta failures — diagnosis and fix (10 December 2026)
+
+Branch `fix/nightly-testflight-failure`, fix revision `52d0be2d6362595ddf2b132333d030a75f2f250e`
+on the first commit (documentation commit follows). Last published beta remains
+`beta/ios-1.0-12` (17 November). Xcode Cloud builds 13–21 all failed; reading their
+build-action logs through the App Store Connect API (read-only GETs, dedicated team key
+`RJBFM8NB3M` used on the Mac) showed the identical first error on every one:
+
+- Build action issue (builds 13, 14, 19, 20 and 21 alike):
+  `Running ci_post_clone.sh script failed (exited with code 1)` on the Archive action
+  (the TestFlight external-testing action was skipped), source
+  `/Volumes/workspace/repository/packages/ios/ci_scripts/ci_post_clone.sh`.
+- First real error in each build's `ci_post_clone.log`:
+  `ERROR: test_default_registration_allocates_permanent_independent_ids_in_source_only`
+  → `ValueError: Registration layout changed; expected one marker: '    var id: String { rawValue }'`
+  (`store_registration.py`), `Ran 21 tests … FAILED (failures=1, errors=2)`.
+  The Inbox list commit added `ListOwner` with an identical Identifiable line, so the
+  store-onboarding generator's whole-file uniqueness marker occurred twice. The archive
+  never started; builds failed about 55 seconds into cloud execution. This predates the
+  widgets/App Group work (build 13 is source `86eafeb`, 18 November), so widgets were not
+  the original cause.
+- Hidden behind that stop-at-first-failure gate: `store-product-selection.test.mjs`
+  still expected the pre-multi-store call `to: storeID, allItems: …`; the current call in
+  `GroceryListScreen.swift` is `to: owner, allItems: allItems, context: modelContext,
+  insertion: insertion` (behaviour unchanged). Test regex updated.
+- Separate stall type: `nightly/request-2026-11-27` was not indexed by Apple for twelve
+  days, and each night's recovery was refused (`Cloud run may already exist for the
+  unindexed request`) because the earlier request for the same source SHA
+  (`request-2026-11-26`, build 19) counted as an existing run. The recovery safety check
+  now only blocks on an in-progress run, or a succeeded run for the same source. Apple
+  indexed the 27 November tag on 8 December and build 20 ran (and hit the post-clone
+  failure above).
+- Portal state verified read-only via the App Store Connect API: bundle IDs
+  `com.adrianzafir.listrunner` and `com.adrianzafir.listrunner.widgets` both exist
+  (team `KWV4SPU7LX`) and both carry the `APP_GROUPS` capability. No agreement,
+  certificate, App ID or App Group click is outstanding for the widgets target.
+  `com.adrianzafir.listrunner.share` (pending Share Extension branch) does not exist
+  yet; it should be auto-created as an `XC` App ID by the first automatic-signing Mac
+  build of that target, as happened for widgets.
+
+Fixes: scope the registration insertion to the `StoreID` enum in
+`tools/store_registration.py`; relax `recoverUnindexed` in `tools/nightly-beta.mjs` as
+above; update the stale rail-test regex; and make `tests/verify-cloud-archive.py`
+audit embedded app extensions generically (every `.appex` in `PlugIns` must have the
+app ID plus a suffix and a present executable), so widgets and a future share
+extension are covered by the same check. Unit tests cover a missing extension and a
+foreign extension identity.
+
+- **Linux checks:** `test-store-onboarding.py` 21 OK (was 1 failure + 2 errors, the exact
+  cloud failure); `test-cloud-ci.py` 12 OK; `nightly-beta.test.mjs` 42 pass; the cloud
+  Node suites 509 pass; release-metadata/store-categories/store-expansion/
+  bundled-resources Python suites pass.
+- **Mac checks at `52d0be2`:** `tests/run-cloud-checks.sh` passed end to end
+  (`PASS: all cloud offline checks`; 2,008 native recovery checks; the onboarding test's
+  compiled generated-registration proof passed). A Release archive build succeeded with
+  `CODE_SIGNING_ALLOWED=NO` (the SSH session cannot reach the desktop keychain —
+  a signed attempt resolved the `com.adrianzafir.listrunner.widgets` provisioning
+  profile and then failed only at `CodeSign … errSecInternalComponent`, the known SSH
+  signing-context limitation; the same signing settings were already accepted in the
+  desktop-signed iPhone widgets install of 8 December). `ci_post_xcodebuild.sh` audit on
+  the real `.xcarchive` passed and reported `embeddedExtensions:
+  ["com.adrianzafir.listrunner.widgets"]` with 35 canonical resources.
+- **Not yet proven:** the next scheduled nightly run (about 02:07 Australia/Melbourne)
+  is the end-to-end proof. No build was started by hand for this fix. Xcode Cloud runs
+  Xcode 27.1 while the Mac runs 27.2; builds 1–12 succeeded on the cloud version, but
+  first-ever cloud compilation of the post-17-November sources is still only proven by
+  that scheduled run.
+
+## Shopping widgets — physical iPhone acceptance (8 December 2026)
+
+Branch `feat/widgets`, app revision `4838479f648e99d653962cdd16c923b3c490fb7c`.
+Desktop Xcode build `56015-2` signed the app and widget extension from the
+isolated widgets worktree. The app was installed in place and launched on
+**Adrian’s iPhone** (iPhone 17e, iOS 27.2.1).
+
+**User hands-on acceptance.** The user confirmed the app installed and ticking
+an item from the widget worked on their iPhone. On 2026-12-09, the user checked
+Lock Screen privacy on the same installed revision
+`4838479f648e99d653962cdd16c923b3c490fb7c` and reported, “I think it is ok.”
+
+**Data preservation.** The verified pre-install backup is
+`/Users/adrianzafir/listrunner-backups/iphone-widgets-20261208T220559-kU6Wo8/private-shopping.sqlite`.
+It contains 31 items. The private database and its SQLite write log matched the
+pre-install copy byte for byte after the update. Bunnings showed 7 pending items
+before and after; iOS blocked direct export of the App Group database, so the
+full post-migration count was not independently checked. The screenshot and
+install and launch logs are in the same backup directory.
+
+## Siri and App Shortcuts (22 November 2026)
+
+Branch `feat/siri-support`, tested in Mac worktree `~/Projects/listrunner-worktrees/siri-support`.
+
+- `579a4f0`: simulator app build (Xcode 27.2, iPhone 18 Pro `BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F` destination) succeeded with no errors and no warnings in `SiriIntents.swift`. `appintentsmetadataprocessor` and `appintentsnltrainingprocessor` accepted all nine phrases in three App Shortcuts. The spoken app names were `ListRunner` and `List Runner`. `run-parser-tests.sh` passed, including the new spoken-splitting checks. `run-recovery-tests.sh` passed 1983 checks.
+- `031f039`, simulator **ListRunner Tests 2** `2995E27D-E8E1-4FA3-AE50-7B936BE39C8D`, run through Xcode device interaction from the Shortcuts app. The app used the `stores` test fixture with an isolated store: Coles, Bunnings and Woolworths on, Inbox off. Settings → Siri showed `Add to: Inbox` and its footer, which changes with the choice, with no layout problems. Add Items with no list, given `eggs and milk`, said “Added eggs and milk to your Inbox.”, turned Inbox on and saved two items. Read List said “Your Inbox has 2 items left: eggs and milk.” With Ask Every Time, adding `bread` asked “Which list should I add to?”, and choosing Coles put it on Coles. The per-list Open tile opened Woolworths. The app process was never relaunched and nothing crashed. Two problems were found: there was no generic Open List tile, and Read spoke “1 Woolworths fixture item”.
+- `3ed2443` fixes both. Rechecked on the same simulator: the generic Open List tile asks “Which list?” and opened Bunnings, and Read List on Woolworths said “Your Woolworths list has 1 item left: Woolworths fixture item.”
+- Known log line: `com.apple.appintents:Scenes didFailHandling … UISceneConnectionOptionDefinitionError.nonConformingDelegate`, then “applying blur to non-adopting AppIntent”. It appears only when an Open List intent brings the app forward, never at a plain launch, and before `OpenListIntent.perform()` runs. The list still opens correctly. It is the system falling back for a SwiftUI scene that does not adopt its newer AppIntents scene integration, so it was not changed here.
+- Not yet done: spoken Siri on a device (each phrase, with and without a list name, under each setting) and Open List from a cold launch. No UI tests cover Siri. The OpenPencil design was not consulted for the one new Settings picker.
+
+### Merge update (11 December 2026)
+
+Branch `feat/siri-support` merged current `main` (`009f4e5`: App Group storage `b7f98b6`, widgets/Quick Add `22496cc`, Share Extension PR #19, nightly TestFlight fix PR #18) with merge commit `7c44b53`, then two review fixes: Siri adds save through `LocalDataController.save` (App Group lock, pending widget-tick merge, widget timeline reload) instead of a bare `context.save()` (`0a2254a`), and the App scene owns `PaprikaReminders.shared` so Siri's import guard/write-back queue are the UI's own. List identity (`ListOwner` raw value) is unaffected by multi-store memberships; reads use membership-ordered items and adds merge only within the destination list. `main` then advanced with PR #20 (`9040c2f`, share-text decoding and honouring the last-Add destination); merged again as `4020a58` (the UI promotor keeps both the shared helper and `shareLastAddDestination` recording, and Reset Local Data clears both new keys), and voice adds record `shareLastAddDestination.v1` alongside the other promotion state (`2cbf1ce`). The Mac build, resource verification and intent test were re-run at `2cbf1ce`.
+
+- **Offline (Linux):** core 90/90 tests + typecheck; Python suites pass except `test-store-onboarding.py` (19/21, 2 pre-existing “Ambiguous resource phases” errors reproduced identically on a clean `origin/main` checkout — not caused by this merge); JS suites 551 pass (505+4+42) plus `tesco-login-replay` 25; prototype `npm run check` passes.
+- **Offline (Mac, `run-cloud-checks.sh` parts):** bundled-resources 9 OK, cloud-ci 12 OK, parser 162 fixtures + 884 dictionary aliases (including spoken splitting), regional 195 checks, store-proof PASS, recovery 2013 native checks. The onboarding errors above stop the stock script at that step; the remaining suites were run individually with the same results.
+- **Simulator build:** `xcodebuild build` (ListRunner scheme, iPhone 18 Pro `BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F`, derived data outside the checkout) succeeded with zero errors at `b9059a5` (app sources unchanged by later test-only commits); `verify-bundled-resources.py` PASS (35 JSON + 1 JavaScript byte-identical, no legacy `-v2` copies). One pre-existing `GroceryListScreen` warning and the metadata-processor “no AppIntents.framework dependency” note for the widget/share targets also appear on `main`.
+- **Behaviour (`SiriIntentTests`, AppIntentsTesting, iOS 27):** the new test in `ListRunnerUITests` passed at `6b07dc3` against the installed simulator app with the isolated `stores` fixture. `suggestedEntities()` returned Coles/Bunnings/Woolworths with Inbox absent; Add Items (`eggs and milk`, Coles) returned `[eggs, milk]`; Read List returned `[eggs, milk, 2 Coles fixture item]`; Open List brought the app forward on Coles with the added row visible.
+- **Not re-exercised:** real voice Siri on a device (each phrase, with/without a list name, under each `Add to` setting) and Open List from a cold launch — the November Shortcuts-app checks above remain the evidence for spoken-dialogue behaviour. No physical-iPhone install, TestFlight/Xcode Cloud action, or App Store Connect change was made; App Intents need no Siri capability (entitlements unchanged: App Groups only).
 
 ## iCloud sync and list sharing: sync model (25 November 2026)
 
