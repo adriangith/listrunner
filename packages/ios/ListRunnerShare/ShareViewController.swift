@@ -35,6 +35,10 @@ final class ShareViewController: UIViewController {
                 } catch { return false }
             },
             parser: .application,
+            openDestination: { [weak self] destination in
+                guard let self else { return false }
+                return ShareAppOpening.openListRunner(destinationListID: destination.id, from: self)
+            },
             finish: { [weak self] in
                 self?.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
             },
@@ -207,6 +211,7 @@ private struct ShareReviewRoot: View {
     let groupDefaults: UserDefaults?
     let enqueue: (ShareImportRequest) -> Bool
     let parser: IngredientParser
+    let openDestination: (ShareImportDestination) -> Bool
     let finish: () -> Void
     let cancel: () -> Void
 
@@ -215,6 +220,8 @@ private struct ShareReviewRoot: View {
     @State private var destinationID: UUID?
     @State private var loaded = false
     @State private var confirmedName: String?
+    @State private var confirmedDestination: ShareImportDestination?
+    @State private var openFailed = false
 
     private var destinations: [ShareImportDestination] { snapshot?.destinations ?? [] }
     private var selectedDestination: ShareImportDestination? {
@@ -229,8 +236,30 @@ private struct ShareReviewRoot: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.largeTitle)
                             .foregroundStyle(.green)
-                        Text("Added to \(confirmedName). Open ListRunner to see them.")
+                        Text(openFailed
+                             ? "Added to \(confirmedName). Open ListRunner to see them."
+                             : "Added to \(confirmedName).")
                             .multilineTextAlignment(.center)
+                        if let confirmedDestination, !openFailed {
+                            Button {
+                                // The share file was atomically queued in
+                                // add() before this button appeared, so
+                                // the app can ingest before showing the
+                                // list. If opening fails, keep the plain
+                                // "Open ListRunner to see them." message.
+                                if !openDestination(confirmedDestination) {
+                                    openFailed = true
+                                    UIAccessibility.post(notification: .announcement, argument:
+                                        "Added to \(confirmedDestination.name). Open ListRunner to see them.")
+                                }
+                            } label: {
+                                Label("Open ListRunner", systemImage: "arrow.up.forward.app")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("share-open-listrunner")
+                        }
+                        Button("Done", action: finish)
+                            .accessibilityIdentifier("share-done")
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding()
@@ -340,11 +369,10 @@ private struct ShareReviewRoot: View {
         guard enqueue(request) else { return }
         groupDefaults?.set(destination.id.uuidString, forKey: "shareImportLastDestination.v1")
         confirmedName = destination.name
+        confirmedDestination = destination
         UIAccessibility.post(notification: .announcement,
-                             argument: "Added to \(destination.name). Open ListRunner to see them.")
-        Task {
-            try? await Task.sleep(for: .milliseconds(1400))
-            finish()
-        }
+                             argument: "Added to \(destination.name). Tap Open ListRunner to see them.")
+        // Stay open until the person taps Open ListRunner (the intent
+        // foregrounds the app on that list) or Done.
     }
 }

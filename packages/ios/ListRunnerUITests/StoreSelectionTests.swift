@@ -5855,3 +5855,145 @@ final class SiriIntentTests: XCTestCase {
         }
     }
 }
+
+// Real share-sheet proof for the confirmation screen's Open button: this
+// class deliberately launches ListRunner WITHOUT a UI-test session, so
+// destinations are published to the real App Group snapshot the share
+// extension reads. A DEBUG-only launch argument makes the app itself
+// present the system share sheet for two token lines (Notes is absent
+// from the simulator runtime); the test then taps Add in the real
+// extension, taps Open ListRunner, and asserts the app is on the
+// destination list showing the shared items.
+final class ShareOpenButtonTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    override func tearDownWithError() throws { app.terminate() }
+
+    func testShareSheetOpenButtonOpensDestinationList() {
+        // Enable Coles through the real first-store flow so the share
+        // snapshot has a destination (or choose it if already set up).
+        app.launch()
+        if app.buttons["welcome-choose-store"].waitForExistence(timeout: 5) {
+            app.buttons["welcome-choose-store"].tap()
+            let table = app.tables["manage-stores-table"]
+            XCTAssertTrue(table.waitForExistence(timeout: 5), app.debugDescription)
+            let row = app.descendants(matching: .any)["manage-store-coles"].firstMatch
+            for _ in 0..<6 where !row.isHittable { table.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+            row.tap()
+            let enable = app.buttons["welcome-enable-store"]
+            XCTAssertTrue(enable.waitForExistence(timeout: 5), app.debugDescription)
+            enable.tap()
+        }
+        // Either the welcome flow just enabled a store, or a previous
+        // setup already has one enabled: in both cases the published
+        // snapshot has a destination, and Open must land on it.
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+
+        // Present the system share sheet from inside ListRunner itself
+        // via the DEBUG-only --share-open-proof presenter. The sheet,
+        // extension UI and Open tap that follow are all real system UI
+        // in the real extension process; only the presenting host is
+        // synthetic (Notes/Paprika already proved eligible on device).
+        let host: XCUIApplication = app
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func sheetElement(label: String) -> XCUIElement {
+            let apps = [host, springboard]
+            let candidates = apps.map {
+                $0.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+            }
+            return candidates.first(where: { $0.exists }) ?? candidates[0]
+        }
+        func listrunnerButton() -> XCUIElement { sheetElement(label: "ListRunner") }
+        app.launchArguments = ["--share-open-proof"]
+        app.launch()
+        var listrunner = listrunnerButton()
+        if !listrunner.waitForExistence(timeout: 8) {
+            // Compact sheet shows only a few apps; expand via More.
+            let moreApps = sheetElement(label: "More")
+            XCTAssertTrue(moreApps.waitForExistence(timeout: 10), "Share sheet More missing\n\(host.debugDescription)\n\(springboard.debugDescription)")
+            moreApps.tap()
+            for _ in 0..<6 where !listrunner.exists {
+                for sheetApp in [host, springboard] {
+                    let rows = sheetApp.collectionViews.allElementsBoundByIndex
+                        .filter { $0.isHittable && $0.frame.minY > 200 }
+                    if let row = rows.last { row.swipeUp() }
+                }
+                listrunner = listrunnerButton()
+            }
+        }
+        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)\n\(springboard.debugDescription)")
+        let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        sheetShot.name = "Share sheet with ListRunner"
+        sheetShot.lifetime = .keepAlways
+        add(sheetShot)
+        listrunner.tap()
+
+        func element(_ identifier: String) -> XCUIElement {
+            // The extension UI lives in the appex's own process tree;
+            // query it first so taps never land on host-app elements
+            // that happen to share a label (e.g. the app's own Coles).
+            let shareExt = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+            let inExt = shareExt.descendants(matching: .any)[identifier].firstMatch
+            if inExt.waitForExistence(timeout: 15) { return inExt }
+            let inHost = host.descendants(matching: .any)[identifier].firstMatch
+            if inHost.waitForExistence(timeout: 3) { return inHost }
+            return springboard.descendants(matching: .any)[identifier].firstMatch
+        }
+
+        // Choose Coles explicitly so the destination is deterministic
+        // regardless of leftover last-share/last-add preferences.
+        let picker = element("share-destination-picker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 15), "Destination picker missing\n\(host.debugDescription)")
+        picker.tap()
+        let colesOption = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+            .descendants(matching: .any).matching(NSPredicate(format: "label == 'Coles'")).firstMatch
+        XCTAssertTrue(colesOption.waitForExistence(timeout: 5), "Coles destination option missing\n\(host.debugDescription)")
+        colesOption.tap()
+
+        let addButton = element("share-add-items")
+        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "Share review Add button missing\n\(host.debugDescription)")
+        XCTAssertTrue(addButton.isEnabled, "Add button disabled (no ticked items?)")
+        addButton.tap()
+
+        // Query the Open button by label across the extension/host/
+        // SpringBoard trees (its accessibility identifier did not
+        // resolve through the appex query in the simulator).
+        let shareExtApp = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+        let openCandidates = [shareExtApp, host, springboard].map {
+            $0.descendants(matching: .any).matching(NSPredicate(format: "label == 'Open ListRunner'")).firstMatch
+        }
+        let open = openCandidates.first(where: { $0.waitForExistence(timeout: 15) }) ?? openCandidates[0]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Open ListRunner button missing\n\(host.debugDescription)\n\(shareExtApp.debugDescription)")
+        let confirmation = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        confirmation.name = "Share confirmation with Open button"
+        confirmation.lifetime = .keepAlways
+        add(confirmation)
+        open.tap()
+
+        // After Open, the extension sheet must be gone, the app active
+        // on the chosen destination (Coles), and the queue already
+        // ingested: both shared lines are on the list. (If opening had
+        // failed, the sheet would still be up with the fallback text
+        // and the picker/items would not be reachable.)
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 20),
+                      "App did not come to the foreground after Open\n\(app.debugDescription)")
+        XCTAssertEqual(app.buttons["store-picker"].label, "Coles")
+        for token in ["shareopenmilk", "shareopeneggs"] {
+            let item = app.staticTexts.containing(
+                NSPredicate(format: "label CONTAINS[cd] %@", token)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 20),
+                          "Opened Coles list does not show shared item \(token)\n\(app.debugDescription)")
+        }
+        let opened = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opened.name = "ListRunner opened on destination list"
+        opened.lifetime = .keepAlways
+        add(opened)
+    }
+}

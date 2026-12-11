@@ -52,6 +52,9 @@ struct ShoppingRootScreen: View {
     @State private var widgetNavigationID: UUID?
     @State private var widgetFocusOwner: ListOwner?
     @State private var widgetUnavailable = false
+    #if DEBUG
+    @State private var showingShareProof = false
+    #endif
     @State private var previewingStoreWelcome: Bool = {
         #if DEBUG
         return ProcessInfo.processInfo.arguments.contains("--preview-store-welcome")
@@ -215,6 +218,22 @@ struct ShoppingRootScreen: View {
             } message: {
                 Text("Choose an enabled list in ListRunner or edit the widget to choose another list.")
             }
+            #if DEBUG
+            // Test-only share-sheet presenter for ShareOpenButtonTests:
+            // presents the system share sheet for two token lines so the
+            // real ListRunnerShare extension can be driven end to end in
+            // the simulator (Notes is not installed there). Gated by an
+            // explicit launch argument that is never saved in the scheme;
+            // Release builds contain none of this.
+            .onAppear {
+                if ProcessInfo.processInfo.arguments.contains("--share-open-proof") {
+                    showingShareProof = true
+                }
+            }
+            .sheet(isPresented: $showingShareProof) {
+                ShareProofActivityView()
+            }
+            #endif
     }
 
     private func openSiriRequestedList(_ owner: ListOwner?) {
@@ -223,6 +242,7 @@ struct ShoppingRootScreen: View {
         guard !previewingStoreWelcome else { return }
         selectStore(owner)
     }
+
 
     // Shared route construction for a direct single-list root and a list detail.
     private func storeList(_ owner: ListOwner) -> some View {
@@ -330,8 +350,16 @@ struct ShoppingRootScreen: View {
             }
             return
         case .list(let id), .add(.some(let id)):
+            // A share-sheet open lands here via the listrunner:// URL:
+            // the share was queued before the app opened, so drain the
+            // queue synchronously before showing the destination list.
+            // (Widget opens drain it too, which is harmless/idempotent.)
+            ingestPendingShareImports(presentUnavailable: false)
             destination = availableOwners.first { $0.listID == id }
             guard destination != nil else { widgetUnavailable = true; return }
+            // The list itself, with the new items, is the confirmation;
+            // don't modal over it with the ingestion notice.
+            shareImportNotice = nil
         case .add(nil):
             destination = availableOwners.contains(activeOwner) ? activeOwner : availableOwners.first
         }
@@ -416,6 +444,19 @@ struct ShoppingRootScreen: View {
                                                                existing: Set(allItems.map(\.id)).union(itemIDs))
     }
 }
+
+#if DEBUG
+// See showingShareProof above. Presents the system share sheet the same
+// way Paprika/Notes do, with plain-text token lines.
+private struct ShareProofActivityView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: ["shareopenmilk\nshareopeneggs"],
+                                 applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+#endif
 
 private struct ShareImportUnavailableSheet: View {
     let requests: [ShareImportRequest]
