@@ -1,6 +1,6 @@
 ## December UI proposal batch — docs only (11 December 2026)
 
-Branch `design-dec-ui-batch` (PR opened from this branch; not merged). App
+Branch `design-dec-ui-batch`, PR #34 (not merged). App
 baseline `c0abbcbe78b7d3ee20015b0ba4ae44ed1bb57223` (`origin/main`). This PR
 adds `docs/proposals/2026-12-ui-batch.md` and its SVG mockup only — no app
 code, preferences, bundled assets or store capabilities change, so old and
