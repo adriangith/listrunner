@@ -5765,10 +5765,10 @@ final class ShareOpenButtonTests: XCTestCase {
             return XCUIApplication().descendants(matching: .any)[identifier].firstMatch
         }
 
-        let add = element("share-add-items")
-        XCTAssertTrue(add.waitForExistence(timeout: 15), "Share review Add button missing\n\(notes.debugDescription)")
-        XCTAssertTrue(add.isEnabled, "Add button disabled (no ticked items?)")
-        add.tap()
+        let addButton = element("share-add-items")
+        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "Share review Add button missing\n\(notes.debugDescription)")
+        XCTAssertTrue(addButton.isEnabled, "Add button disabled (no ticked items?)")
+        addButton.tap()
 
         let open = element("share-open-listrunner")
         XCTAssertTrue(open.waitForExistence(timeout: 15), "Open ListRunner button missing\n\(notes.debugDescription)")
