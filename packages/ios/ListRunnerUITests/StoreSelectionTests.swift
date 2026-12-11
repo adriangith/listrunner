@@ -5751,24 +5751,24 @@ final class ShareOpenButtonTests: XCTestCase {
             addressField.typeText("example.com\n")
         }
         XCTAssertTrue(exampleText.waitForExistence(timeout: 20), host.debugDescription)
-        let pageMenu = host.buttons.matching(NSPredicate(format: "label == 'Page Menu'")).firstMatch
-        XCTAssertTrue(pageMenu.waitForExistence(timeout: 10), "No Safari Page Menu\n\(host.debugDescription)")
-        pageMenu.tap()
-        let share = host.buttons.matching(NSPredicate(format: "label CONTAINS[cd] 'share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Safari Share action\n\(host.debugDescription)")
-        share.tap()
-        let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        sheetShot.name = "After share tap"
-        sheetShot.lifetime = .keepAlways
-        add(sheetShot)
-
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func sheetElement(label: String) -> XCUIElement {
-            let apps = [host, XCUIApplication(bundleIdentifier: "com.apple.springboard")]
+            let apps = [host, springboard]
             let candidates = apps.map {
                 $0.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
             }
             return candidates.first(where: { $0.exists }) ?? candidates[0]
         }
+        // Page sharing offers only URL destinations, not this text-only
+        // extension. Sharing a text selection vends plain text instead.
+        exampleText.press(forDuration: 1.2)
+        let shareSelection = sheetElement(label: "Share")
+        XCTAssertTrue(shareSelection.waitForExistence(timeout: 10), "No Share in selection menu\n\(host.debugDescription)\n\(springboard.debugDescription)")
+        shareSelection.tap()
+        let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        sheetShot.name = "After share tap"
+        sheetShot.lifetime = .keepAlways
+        add(sheetShot)
         func listrunnerButton() -> XCUIElement { sheetElement(label: "ListRunner") }
         // The compact sheet shows a few apps plus More; ListRunner is in
         // the expanded list. (Swiping the host dismisses the sheet.)
@@ -5811,7 +5811,7 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 20),
                       "App did not come to the foreground after Open\n\(app.debugDescription)")
         let item = app.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS[cd] 'example.com'")).firstMatch
+            NSPredicate(format: "label CONTAINS[cd] 'example'")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 20),
                       "Opened list does not show the shared item\n\(app.debugDescription)")
         let opened = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
