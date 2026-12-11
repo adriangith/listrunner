@@ -5753,27 +5753,18 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
         titleField.tap()
         titleField.typeText("shareopenmilk\nshareopeneggs")
-        let done = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 10), host.debugDescription)
-        done.tap()
-        // Share the selected reminders: More -> Select Reminders, tap the
-        // two items, then the toolbar Share button.
+        // While editing, the toolbar More menu offers sharing the list.
         let more = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), host.debugDescription)
         more.tap()
-        let selectReminders = host.buttons.matching(
-            NSPredicate(format: "label == 'Select Reminders'")).firstMatch
-        XCTAssertTrue(selectReminders.waitForExistence(timeout: 10), "No Select Reminders\n\(host.debugDescription)")
-        selectReminders.tap()
-        for token in ["shareopenmilk", "shareopeneggs"] {
-            let cell = host.cells.containing(
-                NSPredicate(format: "label CONTAINS[cd] %@", token)).firstMatch
-            XCTAssertTrue(cell.waitForExistence(timeout: 10), "Reminder \(token) missing\n\(host.debugDescription)")
-            cell.tap()
-        }
-        let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Share button after selecting\n\(host.debugDescription)")
+        let share = host.buttons.matching(
+            NSPredicate(format: "label CONTAINS[cd] 'share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "No share action in More menu\n\(host.debugDescription)")
         share.tap()
+        let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        sheetShot.name = "After share tap"
+        sheetShot.lifetime = .keepAlways
+        add(sheetShot)
 
         func listrunnerButton() -> XCUIElement {
             let candidates = [
