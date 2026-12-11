@@ -5744,7 +5744,7 @@ final class ShareOpenButtonTests: XCTestCase {
             NSPredicate(format: "identifier == 'URL'")).firstMatch
         XCTAssertTrue(addressField.waitForExistence(timeout: 5), host.debugDescription)
         addressField.typeText("example.com\n")
-        let exampleText = host.staticTexts.containing(
+        let exampleText = host.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[cd] 'Example Domain'")).firstMatch
         XCTAssertTrue(exampleText.waitForExistence(timeout: 20), host.debugDescription)
         let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
