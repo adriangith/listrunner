@@ -469,6 +469,9 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("ShareImport") {
             app.launchEnvironment["LISTRUNNER_SHARE_IMPORT_FIXTURE"] = name.contains("Notes") ? "notes" : "paprika"
         }
+        if name.contains("FakeSharedListAcceptance") {
+            app.launchEnvironment["LISTRUNNER_FAKE_SHARE_ACCEPTANCE"] = "1"
+        }
         if name.contains("AllItemsUnavailable") {
             app.launchEnvironment["LISTRUNNER_ALL_ITEMS_RECOVERY_TEST_FIXTURE"] = "1"
         }
@@ -514,6 +517,7 @@ final class StoreSelectionTests: XCTestCase {
             return
         }
         if name.contains("SeparateStoreHeader") { return }
+        if name.contains("FakeSharedListAcceptance") { return }
         if name.contains("SingleStoreNavigation") { return }
         if name.contains("FirstStoreWelcome") { return }
         if name.contains("LiveStoreCartIKEA") {
@@ -651,6 +655,32 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(relaunched.value as? String, "0", "The off choice persists across relaunch")
         relaunched.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertEqual(relaunched.value as? String, "1", "The toggle turns back on")
+    }
+
+    func testFakeSharedListAcceptanceSeparateJoinsList() {
+        // Step 4 (sharing): the fixture publishes one pending acceptance
+        // ("Sam shared their Woolworths list"). Both join modes are
+        // offered; choosing Separate adds the list to the scope picker.
+        let title = app.staticTexts["share-acceptance-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(title.label.contains("Sam shared their Woolworths list"), title.label)
+        XCTAssertTrue(app.buttons["share-accept-merge"].waitForExistence(timeout: 5), app.debugDescription)
+        let separate = app.buttons["share-accept-separate"]
+        XCTAssertTrue(separate.waitForExistence(timeout: 5), app.debugDescription)
+        separate.tap()
+        XCTAssertFalse(title.waitForExistence(timeout: 3), "The acceptance sheet dismisses after joining")
+        // Complete the welcome (the sheet covered it) so the picker exists.
+        let welcome = app.buttons["welcome-choose-store"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10), app.debugDescription)
+        welcome.tap()
+        enableWelcomeStore("coles")
+        let picker = app.buttons["store-picker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.tap()
+        let shared = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
+        XCTAssertTrue(shared.waitForExistence(timeout: 5), app.debugDescription)
+        shared.tap()
+        XCTAssertEqual(app.buttons["store-picker"].label, "Woolworths · Sam")
     }
 
     func testFirstStoreWelcomeCompactLayoutFitsWithoutSteps() {

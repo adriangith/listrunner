@@ -501,7 +501,7 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
     // shared it) and fetch its records; joining happens from the sheet.
     func acceptShare(metadata: CKShare.Metadata) {
         guard let zone = SyncZone(zoneID: metadata.share.recordID.zoneID) else { return }
-        let sharedBy = metadata.share.owner.nameComponents.map {
+        let sharedBy = metadata.share.owner.userIdentity.nameComponents.map {
             PersonNameComponentsFormatter().string(from: $0)
         }
         let entry = "\(zone.name)|\(sharedBy ?? "")"
