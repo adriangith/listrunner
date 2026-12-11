@@ -54,6 +54,22 @@ struct RecoveryTests {
         check(!StoreID.allCases.contains { $0.listID == ListOwner.inboxListID || $0.websiteDataID == ListOwner.inboxListID }
               && StoreID(rawValue: ListOwner.inboxRawValue) == nil,
               "Inbox identity never collides with a retailer's list, website data or raw value")
+        // Step 4: separate shared lists ("Coles · Sam") round-trip through
+        // raw values, keep their base store for shopping, and never enter
+        // the registry enumeration.
+        let sharedAlias = UUID()
+        let sharedOwner = ListOwner.sharedList(id: sharedAlias, base: .coles, ownerName: "Sam: 50%",
+                                               displayName: "Coles · Sam: 50%")
+        check(ListOwner(rawValue: sharedOwner.rawValue) == sharedOwner
+              && sharedOwner.listID == sharedAlias && sharedOwner.store == .coles
+              && sharedOwner.isSharedList && !ListOwner.all.contains(sharedOwner),
+              "a separate shared list round-trips its raw value, keeps its base store and stays out of the registry")
+        check(ListOwner(listID: sharedAlias) == nil,
+              "a shared alias does not resolve from its ID alone (rows carry the owner)")
+        check(ShoppingListNavigationPolicy.offersAllItems(enabledStoreIDs: [.coles], extraListIDs: [sharedAlias], itemListIDs: []),
+              "one store plus a separate shared list counts as two lists for the overview")
+        check(!ShoppingListNavigationPolicy.offersAllItems(enabledStoreIDs: [], extraListIDs: [sharedAlias], itemListIDs: [sharedAlias]),
+              "a lone separate shared list opens directly like a single store")
         let reorderA = UUID(), reorderB = UUID(), reorderC = UUID(), foreignID = UUID()
         let reorderInput = [reorderA, reorderB, reorderC]
         check(ShoppingLists.reorderedIDs(reorderInput, moving: [reorderC], before: reorderA)
@@ -716,6 +732,10 @@ struct RecoveryTests {
               "a newly enabled store is selected on return, as before")
         check(reloadedInbox.selectionForList(current: .inbox, definitions: allProductionDefinitions) == .inbox,
               "an enabled Inbox stays selected once the enable action is consumed")
+        let sharedCurrent = ListOwner.sharedList(id: UUID(), base: .coles, ownerName: "Sam", displayName: "Coles · Sam")
+        check(reloadedInbox.selectionForList(current: sharedCurrent, definitions: allProductionDefinitions) == sharedCurrent
+              && reloadedInbox.isListAvailable(sharedCurrent, definitions: allProductionDefinitions),
+              "a separate shared list stays selected on return and is always available")
         check(!reloadedInbox.setVisible(false, for: .coles), "store rows still block disabling that store")
         reloadedInbox.listItemCountsProvider = { [:] }
         check(reloadedInbox.setInboxEnabled(false) && !reloadedInbox.inboxEnabled

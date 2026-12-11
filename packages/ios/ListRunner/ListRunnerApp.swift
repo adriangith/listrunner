@@ -1,3 +1,4 @@
+import CloudKit
 import SwiftData
 import SwiftUI
 import notify
@@ -43,6 +44,18 @@ struct ListRunnerApp: App {
             }
             .modifier(AppAppearance(defaults: storage.defaults))
             .defaultAppStorage(storage.defaults)
+            .onContinueUserActivity("CKShareMetadata") { activity in // NSUserActivityTypeCloudKitShareMetadata
+                guard SyncFeature.available else { return }
+                // The metadata travels in the activity userInfo; find it by
+                // type rather than by key name (no exported key constant).
+                let metadata = activity.userInfo?.values.compactMap { $0 as? CKShare.Metadata }.first
+                if let metadata { storage.syncCoordinator?.acceptShare(metadata: metadata) }
+            }
+            .background {
+                if let coordinator = storage.syncCoordinator {
+                    ShareAcceptanceHost(coordinator: coordinator)
+                }
+            }
             .onOpenURL { url in
                 if let route = ShoppingWidgetRoute(url: url) { widgetNavigation.open(route) }
             }

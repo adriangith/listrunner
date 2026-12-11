@@ -51,7 +51,8 @@
 		A50000000000000000000091 /* SyncModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000091 /* SyncModel.swift */; };
 		A50000000000000000000092 /* SyncFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000092 /* SyncFeature.swift */; };
 		A50000000000000000000093 /* SyncSidecar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000093 /* SyncSidecar.swift */; };
-		A50000000000000000000094 /* PrivateCloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000094 /* PrivateCloudSync.swift */; };
+		A50000000000000000000094 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000094 /* CloudSync.swift */; };
+		A50000000000000000000095 /* ListSharingUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000095 /* ListSharingUI.swift */; };
 		A10000000000000000000016 /* Resources/coles.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000016 /* Resources/coles.json */; };
 		A10000000000000000000017 /* Resources/woolworths.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000017 /* Resources/woolworths.json */; };
 		A10000000000000000000018 /* PaprikaReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000018 /* PaprikaReminders.swift */; };
@@ -171,7 +172,8 @@
 		B50000000000000000000091 /* SyncModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncModel.swift; sourceTree = "<group>"; };
 		B50000000000000000000092 /* SyncFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncFeature.swift; sourceTree = "<group>"; };
 		B50000000000000000000093 /* SyncSidecar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSidecar.swift; sourceTree = "<group>"; };
-		B50000000000000000000094 /* PrivateCloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCloudSync.swift; sourceTree = "<group>"; };
+		B50000000000000000000094 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
+		B50000000000000000000095 /* ListSharingUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListSharingUI.swift; sourceTree = "<group>"; };
 		B10000000000000000000016 /* Resources/coles.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/coles.json; sourceTree = "<group>"; };
 		B10000000000000000000017 /* Resources/woolworths.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/woolworths.json; sourceTree = "<group>"; };
 		B10000000000000000000018 /* PaprikaReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaprikaReminders.swift; sourceTree = "<group>"; };
@@ -315,7 +317,8 @@
 				B50000000000000000000091 /* SyncModel.swift */,
 				B50000000000000000000092 /* SyncFeature.swift */,
 				B50000000000000000000093 /* SyncSidecar.swift */,
-				B50000000000000000000094 /* PrivateCloudSync.swift */,
+				B50000000000000000000094 /* CloudSync.swift */,
+				B50000000000000000000095 /* ListSharingUI.swift */,
 				B10000000000000000000016 /* Resources/coles.json */,
 				B10000000000000000000017 /* Resources/woolworths.json */,
 				B10000000000000000000018 /* PaprikaReminders.swift */,
@@ -574,7 +577,8 @@
 				A50000000000000000000091 /* SyncModel.swift in Sources */,
 				A50000000000000000000092 /* SyncFeature.swift in Sources */,
 				A50000000000000000000093 /* SyncSidecar.swift in Sources */,
-				A50000000000000000000094 /* PrivateCloudSync.swift in Sources */,
+				A50000000000000000000094 /* CloudSync.swift in Sources */,
+				A50000000000000000000095 /* ListSharingUI.swift in Sources */,
 				A10000000000000000000018 /* PaprikaReminders.swift in Sources */,
 				A10000000000000000000019 /* IngredientQuantity.swift in Sources */,
 				A10000000000000000000020 /* IngredientParseResult.swift in Sources */,

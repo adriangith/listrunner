@@ -16,6 +16,8 @@ struct ShoppingRootScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var allItems: [GroceryItem]
+    @Query private var lists: [GroceryList]
+    @Query private var sharedMetadata: [SharedListMetadata]
     @StateObject private var sessions: StoreSessions
     @StateObject private var visibility: StoreVisibilityPreferences
     @ObservedObject var paprikaReminders: PaprikaReminders
@@ -70,20 +72,24 @@ struct ShoppingRootScreen: View {
     }
 
     private var shoppingVisibleIDs: Set<StoreID> { sessions.shoppingAvailability.visibleIDs(in: visibility.visibleIDs) }
+    private var sharedListOwners: [ListOwner] { ListOwner.shared(in: lists, metadata: sharedMetadata) }
+
     private var nonEmptyListIDs: Set<UUID> {
-        Set(allItems.flatMap { item in
-            item.listIDs.filter { ListOwner(listID: $0) != nil }
+        let known = Set(ListOwner.all.map(\.listID)).union(sharedListOwners.map(\.listID))
+        return Set(allItems.flatMap { item in
+            item.listIDs.filter { known.contains($0) }
         })
     }
     private var activeOwner: ListOwner { ListOwner(rawValue: activeStoreID) ?? .store(.coles) }
     private var availableOwners: [ListOwner] {
         (visibility.inboxEnabled ? [.inbox] : []) + StoreCatalogue.ordered(sessions.definitions,
-            countryCode: nil, enabledIDs: shoppingVisibleIDs).map { .store($0.id) }
+            countryCode: nil, enabledIDs: shoppingVisibleIDs).map { .store($0.id) } + sharedListOwners
     }
 
     private var overviewAvailable: Bool {
         ShoppingListNavigationPolicy.offersAllItems(enabledStoreIDs: shoppingVisibleIDs,
                                                     inboxEnabled: visibility.inboxEnabled,
+                                                    extraListIDs: sharedListOwners.map(\.listID),
                                                     itemListIDs: allItems.flatMap { item in item.listIDs.map(Optional.init) })
     }
 
@@ -679,6 +685,7 @@ private struct StoreListBackTint: UIViewControllerRepresentable {
 private struct ListScopePicker: View {
     let stores: [StoreDefinition]
     var includesInbox = false
+    var sharedOwners: [ListOwner] = []
     let selectedOwner: ListOwner?
     let tint: Color
     let onChooseAllItems: () -> Void
@@ -704,6 +711,10 @@ private struct ListScopePicker: View {
             ForEach(stores, id: \.id) { store in
                 Button(store.displayName) { onChooseStore(.store(store.id)) }
             }
+            ForEach(sharedOwners, id: \.rawValue) { shared in
+                Button(shared.displayName) { onChooseStore(shared) }
+                    .accessibilityIdentifier("store-picker-shared-\(shared.listID.uuidString)")
+            }
             Divider()
             Button("Manage Stores", action: onManageStores)
                 .accessibilityIdentifier("store-picker-manage-stores")
@@ -726,6 +737,7 @@ private struct ListPageToolbar: ToolbarContent {
     var showSettings = true
     var grouping: Binding<AllItemsGrouping>?
     var groupingDisabled = false
+    var onShare: (() -> Void)? = nil
     let onSettings: () -> Void
 
     var body: some ToolbarContent {
@@ -736,6 +748,11 @@ private struct ListPageToolbar: ToolbarContent {
                 if let grouping {
                     AllItemsGroupingMenu(selection: grouping)
                         .disabled(groupingDisabled)
+                }
+                if let onShare {
+                    Button(action: onShare) { Image(systemName: "person.badge.plus") }
+                        .accessibilityLabel("Share List")
+                        .accessibilityIdentifier("share-list-button")
                 }
                 Button(action: onSettings) { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
@@ -1426,6 +1443,7 @@ private struct AllItemsScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
+    @Query private var sharedMetadata: [SharedListMetadata]
     @ObservedObject var sessions: StoreSessions
     @ObservedObject var visibility: StoreVisibilityPreferences
     @ObservedObject var paprikaReminders: PaprikaReminders
@@ -1483,6 +1501,7 @@ private struct AllItemsScreen: View {
         switch owner {
         case .inbox: visibility.inboxEnabled
         case .store(let store): shoppingVisibleIDs.contains(store)
+        case .sharedList: true
         }
     }
     private var destinationOwners: [ListOwner] {
@@ -1493,9 +1512,11 @@ private struct AllItemsScreen: View {
         StoreCatalogue.ordered(sessions.definitions, countryCode: nil,
                                enabledIDs: shoppingVisibleIDs)
     }
-    // Add and move destinations: Inbox first when on, then enabled stores.
+    // Add and move destinations: Inbox first when on, then enabled stores,
+    // then separate shared lists.
     private var availableOwners: [ListOwner] {
         (visibility.inboxEnabled ? [.inbox] : []) + visibleStores.map { .store($0.id) }
+            + ListOwner.shared(in: lists, metadata: sharedMetadata)
     }
     private var shoppingStores: [StoreDefinition] {
         let populatedListIDs = Set(allItems.flatMap(\.listIDs))
@@ -1516,11 +1537,13 @@ private struct AllItemsScreen: View {
         // One pair per (item, list): a shared item appears in each of its
         // store groups; an unknown or missing owner appears once as
         // Uncategorised, never silently dropped.
+        let ownersByListID: [UUID: ListOwner] = Dictionary(
+            uniqueKeysWithValues: (ListOwner.all + ListOwner.shared(in: lists, metadata: sharedMetadata)).map { ($0.listID, $0) })
         let owned: [(ListOwner?, GroceryItem)] = allItems.flatMap { item in
             var pairs: [(ListOwner?, GroceryItem)] = []
             var orphaned = false
             for listID in item.listIDs {
-                if let owner = ListOwner(listID: listID) {
+                if let owner = ownersByListID[listID] ?? ListOwner(listID: listID) {
                     pairs.append((owner, item))
                 } else if !orphaned {
                     orphaned = true
@@ -1548,7 +1571,7 @@ private struct AllItemsScreen: View {
         }
         if grouping == .store {
             var known: [AllItemsGroup] = []
-            for id in ListOwner.all {
+            for id in ListOwner.all + ListOwner.shared(in: lists, metadata: sharedMetadata) {
                 let values = byListPosition(owned.filter { $0.0 == id }.map(\.1), in: id.listID)
                 if !values.isEmpty || (!editMode.isEditing && workingStoreID == id && isAvailable(id)) {
                     known.append(AllItemsGroup(id: "store-\(id.rawValue)", title: id.displayName, owners: [id], items: values))
@@ -1621,6 +1644,7 @@ private struct AllItemsScreen: View {
                 if let id = scrollTargetItemID { scrollToAddedItem(id, using: proxy) }
             }, scope: {
                 ListScopePicker(stores: visibleStores, includesInbox: visibility.inboxEnabled,
+                    sharedOwners: ListOwner.shared(in: lists, metadata: sharedMetadata),
                     selectedOwner: nil, tint: .accentColor,
                     onChooseAllItems: {}, onChooseStore: onChooseStoreList,
                     onManageStores: { showingStoreManagement = true })
@@ -2529,6 +2553,7 @@ struct GroceryListScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
+    @Query private var sharedMetadata: [SharedListMetadata]
     // The Inbox has no retailer, so it never creates a browser or website session.
     @StateObject private var browserHolder: OptionalStoreBrowser
     @ObservedObject var visibility: StoreVisibilityPreferences
@@ -2563,6 +2588,11 @@ struct GroceryListScreen: View {
     @AppStorage(GroceryImportSource.remindersListIDKey) private var remindersListID = ""
     @AppStorage(GroceryImportSource.remindersListNameKey) private var remindersListName = ""
     @State private var showingRemindersListPicker = false
+    // List sharing (step 4): confirmation dialog, copy warning, controller.
+    @State private var shareOptionsPresented = false
+    @State private var shareControllerData: ShareControllerData?
+    @State private var pendingShareZone: SyncZone?
+    @State private var shareCopyWarningCount: Int?
     @State private var showingClearConfirmation = false
     @State private var notice: String?
     @State private var importFailure: PaprikaImportError?
@@ -2636,8 +2666,68 @@ struct GroceryListScreen: View {
         switch owner {
         case .inbox: !visibility.inboxEnabled && shoppingVisibleIDs.isEmpty
         case .store: shoppingVisibleIDs.isEmpty
+        case .sharedList: false
         }
     }
+
+    // MARK: List sharing (step 4)
+
+    private var syncCoordinator: CloudSyncCoordinator? {
+        LocalDataController.forApp().syncCoordinator
+    }
+
+    private var canShareList: Bool {
+        guard SyncFeature.available, syncCoordinator != nil else { return false }
+        if case .store = owner { return true }
+        return false
+    }
+
+    private var sharedCaption: String? {
+        guard SyncFeature.available,
+              let assignment = syncCoordinator?.assignment(forLocalList: owner.listID),
+              assignment.zone?.isShareGroup == true else { return nil }
+        if assignment.zone?.isOwnedByCurrentUser == true { return "Shared" }
+        if let name = assignment.sharedByName { return "Shared by \(name)" }
+        return "Shared list"
+    }
+
+    private func proposeShare(into zone: SyncZone) {
+        guard let coordinator = syncCoordinator else { return }
+        let count = coordinator.itemsNeedingCopies(beforeSharing: owner.listID, into: zone).count
+        pendingShareZone = zone
+        if count > 0 {
+            shareCopyWarningCount = count
+        } else {
+            beginSharing(into: zone)
+        }
+    }
+
+    private func proposeNewShareGroup() {
+        guard let coordinator = syncCoordinator else { return }
+        Task { @MainActor in
+            guard let zone = try? await coordinator.createGroupZone() else { return }
+            proposeShare(into: zone)
+        }
+    }
+
+    private func beginSharing(into zone: SyncZone) {
+        guard let coordinator = syncCoordinator else { return }
+        if coordinator.assignment(forLocalList: owner.listID) == nil {
+            coordinator.addList(owner.listID, toGroup: zone)
+        }
+        coordinator.copyCrossGroupItems(forList: owner.listID, into: zone)
+        presentShareController(for: zone)
+    }
+
+    private func presentShareController(for zone: SyncZone) {
+        guard let coordinator = syncCoordinator else { return }
+        Task { @MainActor in
+            if let data = try? await coordinator.sharingControllerData(for: zone, title: "\(owner.displayName) List") {
+                shareControllerData = ShareControllerData(share: data.0, container: data.1)
+            }
+        }
+    }
+
     private var canShopHere: Bool {
         guard let storeID, let browser else { return false }
         return browser.canPresentStore && shoppingVisibleIDs.contains(storeID)
@@ -2689,10 +2779,18 @@ struct GroceryListScreen: View {
                     if let itemID = scrollTargetItemID { scrollToAddedItem(itemID, using: scrollProxy) }
                 }, scope: {
                     if !showingStoreWelcome && !hasNoLists {
-                        ListScopePicker(stores: orderedStores, includesInbox: visibility.inboxEnabled,
-                            selectedOwner: owner, tint: storePrimaryColor,
-                            onChooseAllItems: onSelectAllItems, onChooseStore: onSelectStore,
-                            onManageStores: { showingStoreManagement = true }, offersAllItems: offersAllItems)
+                        VStack(alignment: .leading, spacing: 2) {
+                            ListScopePicker(stores: orderedStores, includesInbox: visibility.inboxEnabled,
+                                sharedOwners: ListOwner.shared(in: lists, metadata: sharedMetadata),
+                                selectedOwner: owner, tint: storePrimaryColor,
+                                onChooseAllItems: onSelectAllItems, onChooseStore: onSelectStore,
+                                onManageStores: { showingStoreManagement = true }, offersAllItems: offersAllItems)
+                            if let sharedCaption {
+                                Label(sharedCaption, systemImage: "person.2.fill")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("shared-list-caption")
+                            }
+                        }
                     }
                 }, footer: {
                     if !showingStoreWelcome && !hasNoLists && storeID != nil && !items.isEmpty {
@@ -2917,11 +3015,30 @@ struct GroceryListScreen: View {
                 }
             }
             .toolbar {
-                ListPageToolbar(showSettings: !showingStoreWelcome) {
+                ListPageToolbar(showSettings: !showingStoreWelcome,
+                                onShare: canShareList ? { shareOptionsPresented = true } : nil) {
                     groceryInputFocused = false
                     showingSettings = true
                 }
             }
+            .listSharingDialogs(
+                isOptionsPresented: $shareOptionsPresented,
+                listTitle: owner.displayName,
+                alreadyShared: syncCoordinator?.assignment(forLocalList: owner.listID) != nil,
+                groups: syncCoordinator?.myShareGroups ?? [],
+                onManage: {
+                    if let zone = syncCoordinator?.assignment(forLocalList: owner.listID)?.zone {
+                        presentShareController(for: zone)
+                    }
+                },
+                onNewGroup: { proposeNewShareGroup() },
+                onExistingGroup: { proposeShare(into: $0) },
+                copyWarningCount: $shareCopyWarningCount,
+                onCopyConfirm: {
+                    if let zone = pendingShareZone { beginSharing(into: zone) }
+                    shareCopyWarningCount = nil
+                },
+                shareData: $shareControllerData)
             .sheet(isPresented: $showingRemindersListPicker) {
                 NavigationStack {
                     PaprikaRemindersListScreen { list in

@@ -73,6 +73,11 @@ class ReleaseMetadataTests(unittest.TestCase):
             self.assertEqual(
                 carries_icloud, may_carry,
                 f"{bundle_id.group(1)} ({config}) via {entitlements.group(1)}")
+            # Push (step 4) follows the same scope: aps-environment only
+            # where sync/sharing may run. Release stays without it.
+            self.assertEqual(
+                "aps-environment" in values, may_carry,
+                f"aps-environment for {bundle_id.group(1)} ({config})")
             if carries_icloud:
                 self.assertEqual(
                     values["com.apple.developer.icloud-container-identifiers"],

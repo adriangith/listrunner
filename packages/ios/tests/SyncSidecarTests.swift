@@ -138,6 +138,23 @@ struct SyncSidecarTests {
         check(pendingState.drainPending(forItem: itemID) == [woolworthsMembership], "pending membership drains for its item")
         check(pendingState.drainPending(forItem: itemID).isEmpty, "drained memberships do not repeat")
 
+        // Zone assignments (step 4): a separate shared list maps its local
+        // alias to the owner's permanent ID in the group zone, and the
+        // planner-facing plan is keyed by the remote ID.
+        let alias = SyncListAlias.localID(forRemoteList: coles, in: group)
+        var assigned = SyncSidecarState()
+        assigned.zoneAssignments[alias.uuidString] = SyncZoneAssignment(
+            localListID: alias, remoteListID: coles, zoneName: group.name, ownerName: group.ownerName)
+        check(assigned.assignment(forLocalList: alias)?.remoteListID == coles
+              && assigned.assignment(forRemoteList: coles)?.localListID == alias
+              && assigned.zonePlan().zone(forList: coles) == group,
+              "assignments map alias to remote ID and zone for the planner")
+        assigned.pendingLists[coles.uuidString] = PendingSharedList(
+            remoteListID: coles, ownerRawValue: "coles", zoneName: group.name,
+            ownerName: group.ownerName, sharedByName: "Sam")
+        check(assigned.pendingLists[coles.uuidString]?.sharedByName == "Sam",
+              "pending shared lists keep who shared them for the acceptance sheet")
+
         // Sidecar file round-trips through disk.
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("SyncSidecarTests-\(UUID().uuidString).json")

@@ -111,12 +111,19 @@ enum SiriLists {
     private static var defaults: UserDefaults { LocalDataController.forApp().defaults }
     private static let readLimit = 10
 
-    // Inbox (when on) first, then enabled stores in the app's own order.
+    // Inbox (when on) first, then enabled stores in the app's own order,
+    // then separate shared lists.
     static func availableLists() -> [ListOwner] {
         let preferences = StoreVisibilityPreferences(defaults: defaults)
         let stores = StoreCatalogue.ordered(definitions, countryCode: nil,
                                             enabledIDs: preferences.shoppingVisibleIDs(in: definitions))
-        return (preferences.inboxEnabled ? [.inbox] : []) + stores.map { .store($0.id) }
+        let shared: [ListOwner] = {
+            guard let context = LocalDataController.forApp().container?.mainContext,
+                  let rows = try? context.fetch(FetchDescriptor<GroceryList>()),
+                  let metadata = try? context.fetch(FetchDescriptor<SharedListMetadata>()) else { return [] }
+            return ListOwner.shared(in: rows, metadata: metadata)
+        }()
+        return (preferences.inboxEnabled ? [.inbox] : []) + stores.map { .store($0.id) } + shared
     }
 
     // Validates a named list, or applies the Siri setting when none was named.

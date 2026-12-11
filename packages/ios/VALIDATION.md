@@ -4412,3 +4412,61 @@ Debug/UI-test builds may turn it on.
   Account, and the production schema deploy). The planner, sidecar
   persistence, record format, merge rules, entitlement/profile wiring
   and Release-off behaviour are proven offline/simulator as above.
+
+## iCloud list sharing — step 4 (11 December 2026)
+
+Branch `feat/list-sharing-step4` from `main` (`8c644a8`). Share creation,
+acceptance sheet and both join modes, plus the V6 schema they need.
+Release switch still OFF; `aps-environment` added to the Debug
+entitlements only (same per-configuration split as the iCloud
+entitlement, now also asserted by the metadata guard test).
+
+- **Schema V6:** additive `SharedListMetadata` entity (display/owner
+  names keyed by alias list ID). `GroceryList` is deliberately untouched
+  and V5 stays exactly as shipped (live classes), so existing stores
+  keep their version hash — an earlier design that added fields to
+  `GroceryList` produced "Duplicate version checksums detected" in the
+  recovery harness and was replaced before merging. `ListOwner` gains
+  `sharedList(id:base:ownerName:displayName:)`; separate lists resolve
+  from stored rows (`init?(list:metadata:)`), stay out of the registry
+  enumeration, keep their base store for shopping, and stay visible
+  until the person leaves (step 6). Migration: legacy/v2 fixtures migrate
+  to V6 in the recovery suite.
+- **Sync:** one coordinator with private + shared `CKSyncEngine`s over a
+  single sidecar/planner; batches sliced by zone owner; local↔remote ID
+  mapping for separate lists (records always carry the owner's permanent
+  list ID); foreign lists buffer as pending until joined; outstanding
+  plan shared between engines. Zone assignments move records between
+  zones on share/join (delete + re-create, same IDs).
+- **Sharing UI:** store-list Share button (Debug/feature builds only)
+  → system `UICloudSharingController` for the group zone; existing-group
+  reuse ("Share with Same People") or a new group; copy warning +
+  `copyCrossGroupItems` when items span another group. Acceptance via
+  `NSUserActivityTypeCloudKitShareMetadata` (metadata found by value
+  scan; no exported key constant in this SDK) → sheet with **Use as My
+  … List** (merge; only when the base store is available here) or **Add
+  as Separate List** (`<Store> · <Sharer>`), plus Later. Shared lists
+  appear in the scope picker and Siri list sets; a "Shared/Shared by …"
+  caption shows under the scope picker. Lists…/All-items integration
+  polish is step 5; leave/stop folds are step 6.
+- **Checks (Mac):** offline — sync model 163, sidecar 28 (incl. zone
+  assignments), native recovery 2018 (incl. shared-owner round-trips,
+  navigation policy for shared lists, selection staying on a shared
+  list), metadata guards 6/6 (mirroring off everywhere; iCloud + aps
+  entitlements Debug-app only). Simulator UI: `testFakeSharedListAcceptanceSeparateJoinsList`
+  passes (fixture acceptance → Separate → "Woolworths · Sam" in the
+  picker); `testICloudSyncSettingDefaultsOnAndPersists` passes.
+  `ci_post_clone` and the Release archive/audit are reported in the PR.
+- **Registration:** Push Notifications enabled for
+  `com.adrianzafir.listrunner` by the same desktop-Xcode Debug device
+  build route (provisioning update on 11 December; the signed app's
+  entitlements now include `aps-environment` alongside the iCloud
+  container, widgets/share appexes carry neither). No production
+  schema deploy, no TestFlight/Xcode Cloud action, nothing installed on
+  a phone.
+- **Not verified:** live sharing against a real second account (zone
+  migration over the wire, participant fetch/acceptance by URL, push
+  delivery, change-tag behaviour). Acceptance parsing on a cold launch
+  from a share link could not be exercised without a second account;
+  the warm path is unit-shaped by the fake-acceptance fixture only.
+  Step 7 remains the live proof.

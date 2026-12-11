@@ -12,7 +12,7 @@ final class LocalDataController: ObservableObject {
     private let sharedStorage: Result<SharedShoppingStore, Error>?
     private let legacyStoreURL: URL?
     private var handledWidgetWrite: Data?
-    private(set) var syncCoordinator: PrivateSyncCoordinator?
+    @Published private(set) var syncCoordinator: CloudSyncCoordinator?
     let defaults: UserDefaults
     private let opener: (ModelConfiguration) throws -> ModelContainer
     let diagnostics: DiagnosticStore
@@ -70,6 +70,11 @@ final class LocalDataController: ObservableObject {
                 try? controller.shareQueue.enqueue(ShareImportRequest(
                     id: UUID(uuidString: fixture == "paprika" ? "60000000-0000-4000-8000-000000000001" : "60000000-0000-4000-8000-000000000002")!,
                     createdAt: base, destinationListID: StoreID.coles.listID, lines: lines))
+            }
+            // Fake shared-list acceptance for UI tests (step 4): publishes
+            // one pending "Sam shared Woolworths" choice without iCloud.
+            if ProcessInfo.processInfo.environment["LISTRUNNER_FAKE_SHARE_ACCEPTANCE"] == "1" {
+                controller.syncCoordinator?.injectFakeAcceptanceForTesting()
             }
             if ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_EMPTY_LIST"] != "1",
                let context = controller.container?.mainContext,
@@ -180,7 +185,7 @@ final class LocalDataController: ObservableObject {
     private func startSyncCoordinator() {
         guard SyncFeature.available, let container else { return }
         if syncCoordinator == nil {
-            syncCoordinator = PrivateSyncCoordinator(
+            syncCoordinator = CloudSyncCoordinator(
                 modelContainer: container, defaults: defaults,
                 sidecarStore: SyncSidecarStore(fileURL: syncSidecarURL))
         }

@@ -73,6 +73,32 @@ struct SyncedList: Codable, Equatable, Sendable {
     var zone: SyncZone? { SyncZone.kind(named: zoneName).map { SyncZone($0, ownerName: ownerName) } }
 }
 
+// Which zone a local list's records live in, and under which list ID
+// (separate shared lists use the owner's permanent ID in the zone, an
+// alias locally). Absent means the list's own private list zone.
+struct SyncZoneAssignment: Codable, Equatable, Sendable {
+    var localListID: UUID
+    var remoteListID: UUID
+    var zoneName: String
+    var ownerName: String
+    var sharedByName: String?
+
+    var zone: SyncZone? { SyncZone.kind(named: zoneName).map { SyncZone($0, ownerName: ownerName) } }
+}
+
+// A list record fetched from someone else's share group before the person
+// has chosen how to join it (acceptance sheet, step 4).
+struct PendingSharedList: Codable, Equatable, Sendable {
+    var remoteListID: UUID
+    var ownerRawValue: String
+    var zoneName: String
+    var ownerName: String
+    // Display name for the person who shared it, when known.
+    var sharedByName: String?
+
+    var zone: SyncZone? { SyncZone.kind(named: zoneName).map { SyncZone($0, ownerName: ownerName) } }
+}
+
 struct SyncSidecarState: Codable, Equatable, Sendable {
     var deviceID: String = ""
     var items: [String: SyncedItem] = [:]
@@ -81,6 +107,33 @@ struct SyncSidecarState: Codable, Equatable, Sendable {
     // Remote memberships whose item has not arrived yet; applied when it does.
     var pendingMemberships: [SyncedMembership] = []
     var engineState: Data?
+    // Shared-database engine state (separate from the private engine's).
+    var sharedEngineState: Data?
+    // Local list ID (uuidString) → zone assignment for shared lists.
+    var zoneAssignments: [String: SyncZoneAssignment] = [:]
+    // Foreign share-group lists awaiting the acceptance choice, keyed by
+    // remote list ID (uuidString).
+    var pendingLists: [String: PendingSharedList] = [:]
+    // Share-group zones accepted for fetching before any list is joined.
+    var pendingGroupZones: [String] = []
+
+    func assignment(forLocalList id: UUID) -> SyncZoneAssignment? {
+        zoneAssignments[id.uuidString]
+    }
+
+    func assignment(forRemoteList id: UUID) -> SyncZoneAssignment? {
+        zoneAssignments.values.first { $0.remoteListID == id }
+    }
+
+    // The planner-facing zone plan: keyed by remote list ID, because
+    // records in a zone always carry the owner's permanent list ID.
+    func zonePlan() -> SyncZonePlan {
+        var plan = SyncZonePlan()
+        for assignment in zoneAssignments.values {
+            if let zone = assignment.zone { plan.sharedLists[assignment.remoteListID] = zone }
+        }
+        return plan
+    }
 
     mutating func buffer(_ membership: SyncMembership, in zone: SyncZone) {
         let entry = SyncedMembership(membership: membership, zone: zone)
@@ -124,7 +177,9 @@ enum SyncPlanner {
                          zones: SyncZonePlan, last: SyncSidecarState, now: SyncStamp) -> SyncSendPlan {
         var plan = SyncSendPlan()
         var state = SyncSidecarState(deviceID: last.deviceID, pendingMemberships: last.pendingMemberships,
-                                     engineState: last.engineState)
+                                     engineState: last.engineState, sharedEngineState: last.sharedEngineState,
+                                     zoneAssignments: last.zoneAssignments, pendingLists: last.pendingLists,
+                                     pendingGroupZones: last.pendingGroupZones)
         var listsByItem: [UUID: [UUID]] = [:]
         for membership in memberships { listsByItem[membership.itemID, default: []].append(membership.listID) }
 

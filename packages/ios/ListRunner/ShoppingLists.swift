@@ -2,11 +2,13 @@ import Foundation
 import SwiftData
 
 enum ShoppingListNavigationPolicy {
-    static func offersAllItems(enabledStoreIDs: Set<StoreID>, inboxEnabled: Bool = false, itemListIDs: [UUID?]) -> Bool {
+    static func offersAllItems(enabledStoreIDs: Set<StoreID>, inboxEnabled: Bool = false, extraListIDs: [UUID] = [], itemListIDs: [UUID?]) -> Bool {
         // The Inbox is a list: Inbox plus one store needs the overview.
-        if enabledStoreIDs.count + (inboxEnabled ? 1 : 0) > 1 { return true }
+        // Separate shared lists count as lists too.
+        if enabledStoreIDs.count + (inboxEnabled ? 1 : 0) + extraListIDs.count > 1 { return true }
         var accessibleLists = Set(enabledStoreIDs.map(\.listID))
         if inboxEnabled { accessibleLists.insert(ListOwner.inboxListID) }
+        accessibleLists.formUnion(extraListIDs)
         // nil and unrecognised owners are recovery items too. Never hide them
         // just because only one (or no) retailer can currently be shopped.
         return itemListIDs.contains { id in
@@ -63,11 +65,60 @@ final class GroceryList {
     }
 
     // `storeID` keeps its stored name for schema compatibility; the Inbox
-    // record uses the reserved owner value "inbox".
+    // record uses the reserved owner value "inbox". A separate shared
+    // list stores its base store's raw value; its display/owner names
+    // live in SharedListMetadata (schema V6) so shipped V5 hashes and
+    // migrations are untouched.
     init(owner: ListOwner) {
         id = owner.listID
-        storeID = owner.rawValue
+        if case .sharedList(_, let base, _, _) = owner {
+            storeID = base.rawValue
+        } else {
+            storeID = owner.rawValue
+        }
     }
+}
+
+// Schema V6: naming for separate shared lists ("Coles · Sam"), keyed by
+// the local (alias) list ID. Standalone rows (no relationship on
+// GroceryList) so V5's shipped schema hash is preserved exactly.
+@Model
+final class SharedListMetadata {
+    @Attribute(.unique) var id: UUID
+    var displayName: String?
+    var ownerName: String?
+
+    init(listID: UUID, displayName: String? = nil, ownerName: String? = nil) {
+        self.id = listID
+        self.displayName = displayName
+        self.ownerName = ownerName
+    }
+}
+
+// Shared-list owner resolution from stored rows. Kept here (not in
+// StoreConfiguration) because the store extensibility proof compiles
+// StoreConfiguration without the SwiftData models.
+extension ListOwner {
+    // Resolve an owner from a stored list row (shared lists carry their
+    // base store and names on the row).
+    init?(list: GroceryList, metadata: SharedListMetadata?) {
+        if let displayName = metadata?.displayName, let ownerName = metadata?.ownerName,
+           let base = StoreID(rawValue: list.storeID) {
+            self = .sharedList(id: list.id, base: base, ownerName: ownerName, displayName: displayName)
+            return
+        }
+        self.init(listID: list.id)
+    }
+
+    // Separate shared lists present in stored rows, in display order.
+    // These are the only shared owners; `all` stays registry-only.
+    static func shared(in lists: [GroceryList], metadata: [SharedListMetadata]) -> [ListOwner] {
+        let byID = Dictionary(uniqueKeysWithValues: metadata.map { ($0.id, $0) })
+        return lists.compactMap { ListOwner(list: $0, metadata: byID[$0.id]) }
+            .filter { $0.isSharedList }
+            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+    }
+
 }
 
 // Matches the previously shipped, unversioned GroceryItem entity exactly.
@@ -210,22 +261,31 @@ enum ShoppingSchemaV5: VersionedSchema {
     static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
 }
 
+// Version 6 adds SharedListMetadata for separate shared lists. V5 above
+// stays exactly as shipped (live classes) so existing stores keep their
+// version hash; V6 differs only by the new entity.
+enum ShoppingSchemaV6: VersionedSchema {
+    static var versionIdentifier = Schema.Version(6, 0, 0)
+    static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self, SharedListMetadata.self] }
+}
+
 enum ShoppingMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self, ShoppingSchemaV5.self]
+        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self, ShoppingSchemaV5.self, ShoppingSchemaV6.self]
     }
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: ShoppingSchemaV1.self, toVersion: ShoppingSchemaV2.self),
             .lightweight(fromVersion: ShoppingSchemaV2.self, toVersion: ShoppingSchemaV3.self),
             .lightweight(fromVersion: ShoppingSchemaV3.self, toVersion: ShoppingSchemaV4.self),
-            .lightweight(fromVersion: ShoppingSchemaV4.self, toVersion: ShoppingSchemaV5.self)
+            .lightweight(fromVersion: ShoppingSchemaV4.self, toVersion: ShoppingSchemaV5.self),
+            .lightweight(fromVersion: ShoppingSchemaV5.self, toVersion: ShoppingSchemaV6.self)
         ]
     }
 }
 
 enum ShoppingLists {
-    static let currentSchema = ShoppingSchemaV5.self
+    static let currentSchema = ShoppingSchemaV6.self
     static var schema: Schema { Schema(versionedSchema: currentSchema) }
 
     // Items on one list, ordered by that list's own positions. Rows written
