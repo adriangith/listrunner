@@ -287,8 +287,9 @@ final class PrivateSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDele
     }
 
     private func ensureList(_ remote: SyncList, context: ModelContext) -> Bool {
+        let listID = remote.id
         let existing = (try? context.fetch(FetchDescriptor<GroceryList>(
-            predicate: #Predicate { $0.id == remote.id })))?.first
+            predicate: #Predicate { $0.id == listID })))?.first
         if existing == nil {
             context.insert(GroceryList(id: remote.id, storeID: remote.ownerRawValue))
             return true
