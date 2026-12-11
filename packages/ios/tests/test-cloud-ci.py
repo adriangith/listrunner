@@ -31,6 +31,12 @@ class CloudCITests(unittest.TestCase):
         info = {"CFBundleIdentifier": "com.adrianzafir.listrunner",
                 "CFBundleShortVersionString": "1.0", "CFBundleVersion": "3"}
         (app / "Info.plist").write_bytes(plistlib.dumps(info))
+        extension = app / "PlugIns/ListRunnerWidgets.appex"
+        extension.mkdir(parents=True)
+        (extension / "Info.plist").write_bytes(plistlib.dumps(
+            {"CFBundleIdentifier": "com.adrianzafir.listrunner.widgets",
+             "CFBundleExecutable": "ListRunnerWidgets"}))
+        (extension / "ListRunnerWidgets").write_bytes(b"")
         return archive, app, info
 
     def hook(self, **variables):
@@ -50,6 +56,7 @@ class CloudCITests(unittest.TestCase):
         self.assertEqual(manifest["canonicalResources"], len(list((BASE / "ListRunner/Resources").glob("*.json"))))
         self.assertEqual(manifest["automationResources"], len(list((BASE / "ListRunner/Resources").glob("*.js"))))
         self.assertIn("not-upload-confirmation", manifest["status"])
+        self.assertEqual(manifest["embeddedExtensions"], ["com.adrianzafir.listrunner.widgets"])
 
     def test_failed_xcodebuild_cannot_report_archive_success(self):
         result = self.hook(CI_XCODEBUILD_ACTION="archive", CI_XCODEBUILD_EXIT_CODE="65")
@@ -63,6 +70,21 @@ class CloudCITests(unittest.TestCase):
 
     def test_successful_archive_action_requires_archive_path(self):
         self.assertNotEqual(self.hook(CI_XCODEBUILD_ACTION="archive", CI_XCODEBUILD_EXIT_CODE="0").returncode, 0)
+
+    def test_missing_embedded_extension_fails_archive(self):
+        archive, app, _ = self.archive()
+        shutil.rmtree(app / "PlugIns")
+        with self.assertRaisesRegex(ValueError, "embedded app extension"):
+            archive_module.audit(archive)
+
+    def test_foreign_embedded_extension_fails_archive(self):
+        archive, app, _ = self.archive()
+        extension_info = app / "PlugIns/ListRunnerWidgets.appex/Info.plist"
+        info = plistlib.loads(extension_info.read_bytes())
+        info["CFBundleIdentifier"] = "com.example.unrelated"
+        extension_info.write_bytes(plistlib.dumps(info))
+        with self.assertRaisesRegex(ValueError, "unexpected identity"):
+            archive_module.audit(archive)
 
     def test_missing_resource_fails_archive(self):
         archive, app, _ = self.archive()

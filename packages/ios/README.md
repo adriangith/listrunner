@@ -35,6 +35,34 @@ The verifier requires every canonical JSON file (including Bunnings) to be byte-
 
 ## Current implementation
 
+### Shopping widgets and Quick Add
+
+- **Checklist** shows pending items in saved list order. On the Home Screen,
+  tick an item without launching ListRunner. On the Lock Screen, the
+  rectangular widget offers one item to tick after authentication; inline
+  and circular show the remaining count and open the list.
+- **Your Lists** shows pending item counts for enabled lists. Each row opens
+  that list. **Quick Add** opens the existing item editor. The matching
+  **Add item** Control Center control requires iOS 18 or later. Extra Large
+  Portrait requires iOS 27 or later; the other widgets require iOS 17 or later.
+- A tick marks the item Added in every list it belongs to, just as the app
+  does. It never changes a retailer cart. For imports that keep Apple
+  Reminders links, the committed tick queues the app's usual best-effort
+  writeback when ListRunner next opens and linked writeback is enabled.
+
+The first launch with widgets moves the shopping database into
+`group.com.adrianzafir.listrunner`. The app stages a SQLite backup, including
+committed WAL data, upgrades it and verifies it before publishing it to the
+extension. The private original stays in place for recovery. List content has
+one writable database after the move. The extension reads a small
+app-published list directory for visibility; it does not load retailer
+sessions or the app's private defaults.
+
+The `ListRunner` scheme embeds `ListRunnerWidgets.appex`. The app and extension
+must both provision `group.com.adrianzafir.listrunner` with the ListRunner
+development team. `tests/run-recovery-tests.sh` exercises interrupted
+migration, widget reads, competing writes, stale taps, app refresh and routes.
+
 ### All items toolbar filter
 
 All items places an icon-only Filter menu immediately before Settings in one
@@ -352,6 +380,10 @@ Once remembered, **Import from Paprika** invokes the immediate, store-scoped Eve
 Success announces the added count and store destination, plus already-imported reminders where applicable. Empty outcomes distinguish no unchecked groceries, already-imported reminder IDs, and unreadable new titles. Recovery offers **View instructions** and **Try again**; denied/write-only Reminders permission also offers **Open Settings**. Generic access failures do not claim that changing permission will fix them. All outcomes preserve existing rows/drafts and do not open the retailer.
 
 Existing grocery rows, statuses, quantities, drafts, reminder links and retailer sessions are unaffected by source setup. There is no database migration: existing installations show setup once unless this new preference is already saved. Unknown source values return to setup rather than silently importing Paprika. Confirmed Reset Local Data clears the source preference; diagnostics clearing, list clearing and retailer session resets do not. Reminders permission and transactional import/deduplication/writeback behaviour remain unchanged.
+
+### Share-sheet import (10 December 2026)
+
+The `ListRunnerShare` extension appears as **ListRunner** in the iOS share sheet for plain text. Sharing a Paprika grocery list, a note, or any text with one item per line opens the **Add to ListRunner** review: ticked lines are parsed with the same `IngredientParser` the Paprika Reminders import uses (commas never split a line; common list markers are stripped), duplicates merge as manual adds do, and a destination is chosen each time (Inbox when on, then available enabled stores, starting from the last share choice or the last Add destination). Add queues one JSON file per share in the existing App Group container, beside — never inside — the SwiftData store. The app drains the queue at launch and on becoming active through `ShoppingLists.stageAdd`, deleting each file only after its save succeeds; a destination that is no longer available keeps its file and offers another list or Discard. The `Import items` chooser also carries a non-importing explanation row. The Reminders import is now labelled **Apple Reminders** / **Import from Reminders** in display text only; preference keys and the stored `paprika` source value are unchanged. Confirmed Reset Local Data clears the queue, the destination snapshot and the recorded ingested share IDs. Design: **Share-sheet import (proposal)** in the OpenPencil **List Runner — iOS 27** document.
 
 ### Alternate Settings navigation (29 October 2026)
 

@@ -1,0 +1,233 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+// Share-sheet review for shared text (Paprika grocery shares, Notes, and any
+// other app that shares plain text). Lines are parsed with the app's
+// IngredientParser — the same parser Paprika reminder titles use — and the
+// ticked raw lines are queued for the containing app to ingest. This
+// extension never opens a retailer website or requests Reminders access.
+final class ShareViewController: UIViewController {
+    private var hostingController: UIHostingController<ShareReviewRoot>?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let root = ShareReviewRoot(
+            loadText: { [weak self] in await self?.sharedText() ?? "" },
+            snapshot: ShareImportSnapshotLoader.load(),
+            groupDefaults: UserDefaults(suiteName: "group.com.adrianzafir.listrunner"),
+            enqueue: { request in
+                guard let directory = FileManager.default.containerURL(
+                    forSecurityApplicationGroupIdentifier: "group.com.adrianzafir.listrunner") else { return false }
+                do {
+                    try ShareImportQueue(directory: directory
+                        .appendingPathComponent("ListRunner/ShareQueue", isDirectory: true))
+                        .enqueue(request)
+                    return true
+                } catch { return false }
+            },
+            parser: .application,
+            finish: { [weak self] in
+                self?.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
+            },
+            cancel: { [weak self] in
+                self?.extensionContext?.cancelRequest(withError: NSError(
+                    domain: "com.adrianzafir.listrunner.share", code: 0,
+                    userInfo: [NSLocalizedDescriptionKey: "Cancelled"]))
+            })
+        let hosting = UIHostingController(rootView: root)
+        hostingController = hosting
+        addChild(hosting)
+        hosting.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(hosting.view)
+        NSLayoutConstraint.activate([
+            hosting.view.topAnchor.constraint(equalTo: view.topAnchor),
+            hosting.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            hosting.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hosting.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        hosting.didMove(toParent: self)
+        preferredContentSize = CGSize(width: 390, height: 520)
+    }
+
+    private func sharedText() async -> String {
+        let providers = (extensionContext?.inputItems ?? [])
+            .compactMap { $0 as? NSExtensionItem }
+            .flatMap { $0.attachments ?? [] }
+        var texts: [String] = []
+        for provider in providers {
+            if let string: NSString = await loadItem(NSString.self, from: provider) {
+                texts.append(string as String)
+            } else if let attributed: NSAttributedString = await loadItem(NSAttributedString.self, from: provider) {
+                texts.append(attributed.string)
+            } else if let url: NSURL = await loadItem(NSURL.self, from: provider) {
+                texts.append((url as URL).absoluteString)
+            }
+        }
+        return texts.joined(separator: "\n")
+    }
+
+    private func loadItem<T: NSItemProviderReading>(_ type: T.Type, from provider: NSItemProvider) async -> T? {
+        await withCheckedContinuation { continuation in
+            provider.loadObject(ofClass: type) { value, _ in
+                continuation.resume(returning: value as? T)
+            }
+        }
+    }
+}
+
+private enum ShareImportSnapshotLoader {
+    static func load() -> ShareImportSnapshot? {
+        guard let directory = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.adrianzafir.listrunner") else { return nil }
+        let url = directory.appendingPathComponent("ListRunner/ShareDestinations.json")
+        return try? JSONDecoder().decode(ShareImportSnapshot.self, from: Data(contentsOf: url))
+    }
+}
+
+private struct ShareReviewRoot: View {
+    let loadText: () async -> String
+    let snapshot: ShareImportSnapshot?
+    let groupDefaults: UserDefaults?
+    let enqueue: (ShareImportRequest) -> Bool
+    let parser: IngredientParser
+    let finish: () -> Void
+    let cancel: () -> Void
+
+    @State private var items: [ShareTextItem] = []
+    @State private var ticked: Set<Int> = []
+    @State private var destinationID: UUID?
+    @State private var loaded = false
+    @State private var confirmedName: String?
+
+    private var destinations: [ShareImportDestination] { snapshot?.destinations ?? [] }
+    private var selectedDestination: ShareImportDestination? {
+        destinations.first { $0.id == destinationID } ?? destinations.first
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let confirmedName {
+                    VStack(spacing: 12) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(.green)
+                        Text("Added to \(confirmedName). Open ListRunner to see them.")
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
+                    .accessibilityIdentifier("share-import-confirmed")
+                } else if !loaded {
+                    ProgressView("Reading shared text…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if destinations.isEmpty {
+                    message("Open ListRunner and choose a store first.")
+                } else if items.isEmpty {
+                    message("No items found in the shared text.")
+                } else {
+                    review
+                }
+            }
+            .navigationTitle("Add to ListRunner")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if confirmedName == nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", action: cancel)
+                            .accessibilityIdentifier("share-cancel")
+                    }
+                    if loaded, confirmedName == nil, !destinations.isEmpty, !items.isEmpty {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(addTitle) { add() }
+                                .disabled(ticked.isEmpty || selectedDestination == nil)
+                                .accessibilityIdentifier("share-add-items")
+                        }
+                    }
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private var review: some View {
+        List {
+            Section {
+                Picker("Add to", selection: Binding(
+                    get: { selectedDestination?.id ?? destinations[0].id },
+                    set: { destinationID = $0 })) {
+                    ForEach(destinations) { destination in
+                        Text(destination.name).tag(destination.id)
+                    }
+                }
+                .accessibilityIdentifier("share-destination-picker")
+            }
+            Section {
+                ForEach(items.indices, id: \.self) { index in
+                    Toggle(isOn: Binding(
+                        get: { ticked.contains(index) },
+                        set: { on in ticked.formUnion(on ? [index] : []) ; if !on { ticked.remove(index) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(items[index].name)
+                            if items[index].amount != nil || items[index].unit != nil {
+                                Text(items[index].quantityText)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("share-item-toggle-\(index)")
+                }
+            } footer: {
+                Text("Sharing the same items again adds them to the matching items already on the list.")
+            }
+        }
+    }
+
+    private func message(_ text: String) -> some View {
+        VStack(spacing: 16) {
+            Text(text)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Close", action: cancel)
+                .accessibilityIdentifier("share-close")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+
+    private var addTitle: String {
+        let count = ticked.reduce(0) { $0 + items[$1].rawLines.count }
+        return count == 1 ? "Add 1 Item" : "Add \(count) Items"
+    }
+
+    private func load() async {
+        let text = await loadText()
+        items = ShareTextParser.items(in: text, parser: parser)
+        ticked = Set(items.indices)
+        let last = groupDefaults?.string(forKey: "shareImportLastDestination.v1")
+            .flatMap(UUID.init(uuidString:))
+        destinationID = last.flatMap { id in destinations.contains { $0.id == id } ? id : nil }
+            ?? (snapshot?.preferredListID.flatMap { id in destinations.contains { $0.id == id } ? id : nil })
+            ?? destinations.first?.id
+        loaded = true
+    }
+
+    private func add() {
+        guard let destination = selectedDestination else { return }
+        let lines = ticked.sorted().flatMap { items[$0].rawLines }
+        guard !lines.isEmpty else { return }
+        let request = ShareImportRequest(id: UUID(), createdAt: Date(),
+                                         destinationListID: destination.id, lines: lines)
+        guard enqueue(request) else { return }
+        groupDefaults?.set(destination.id.uuidString, forKey: "shareImportLastDestination.v1")
+        confirmedName = destination.name
+        UIAccessibility.post(notification: .announcement,
+                             argument: "Added to \(destination.name). Open ListRunner to see them.")
+        Task {
+            try? await Task.sleep(for: .milliseconds(1400))
+            finish()
+        }
+    }
+}
