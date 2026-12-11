@@ -5763,7 +5763,7 @@ final class ShareOpenButtonTests: XCTestCase {
         add(sheetShot)
 
         func sheetElement(label: String) -> XCUIElement {
-            let apps = [host, XCUIApplication(), XCUIApplication(bundleIdentifier: "com.apple.springboard")]
+            let apps = [host, XCUIApplication(bundleIdentifier: "com.apple.springboard")]
             let candidates = apps.map {
                 $0.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
             }
@@ -5773,24 +5773,24 @@ final class ShareOpenButtonTests: XCTestCase {
         // The compact sheet shows a few apps plus More; ListRunner is in
         // the expanded list. (Swiping the host dismisses the sheet.)
         let moreApps = sheetElement(label: "More")
-        XCTAssertTrue(moreApps.waitForExistence(timeout: 15), "Share sheet More missing\n\(host.debugDescription)\n\(XCUIApplication().debugDescription)")
+        XCTAssertTrue(moreApps.waitForExistence(timeout: 15), "Share sheet More missing\n\(host.debugDescription)")
         moreApps.tap()
         var listrunner = listrunnerButton()
         for _ in 0..<6 where !listrunner.exists {
-            for sheetApp in [host, XCUIApplication(), XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            for sheetApp in [host, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
                 let rows = sheetApp.collectionViews.allElementsBoundByIndex
                     .filter { $0.isHittable && $0.frame.minY > 200 }
                 if let row = rows.last { row.swipeUp() }
             }
             listrunner = listrunnerButton()
         }
-        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)\n\(XCUIApplication().debugDescription)")
+        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)")
         listrunner.tap()
 
         func element(_ identifier: String) -> XCUIElement {
             let inHost = host.descendants(matching: .any)[identifier].firstMatch
             if inHost.waitForExistence(timeout: 3) { return inHost }
-            return XCUIApplication().descendants(matching: .any)[identifier].firstMatch
+            return XCUIApplication(bundleIdentifier: "com.apple.springboard").descendants(matching: .any)[identifier].firstMatch
         }
 
         let addButton = element("share-add-items")
