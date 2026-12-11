@@ -20,6 +20,7 @@ struct ShoppingRootScreen: View {
     @StateObject private var visibility: StoreVisibilityPreferences
     @ObservedObject var paprikaReminders: PaprikaReminders
     @ObservedObject var widgetNavigation: WidgetNavigation
+    @ObservedObject private var siriNavigation = SiriNavigation.shared
     let publishWidgetLists: ([WidgetListDescriptor]) -> Void
     let shareImports: ShareImportAccess
     @State private var shareImportNotice: String?
@@ -153,12 +154,18 @@ struct ShoppingRootScreen: View {
                     let rows = try context.fetch(FetchDescriptor<GroceryItem>())
                     return Dictionary(grouping: rows.flatMap(\.listIDs), by: { $0 }).mapValues(\.count)
                 }
+                // A cold launch from Siri's Open List arrives before this view.
+                openSiriRequestedList(siriNavigation.requestedList)
+                ListRunnerShortcuts.updateAppShortcutParameters()
             }
             .onChange(of: nonEmptyListIDs) { _, ids in visibility.updateNonEmptyListIDs(ids) }
+            .onChange(of: siriNavigation.requestedList) { _, owner in openSiriRequestedList(owner) }
             .onChange(of: availableOwners, initial: true) { _, owners in
                 publishWidgetLists(owners.map(widgetDescriptor))
                 publishShareDestinations(owners)
                 ingestPendingShareImports()
+                // Siri's spoken list names come from the enabled lists.
+                ListRunnerShortcuts.updateAppShortcutParameters()
             }
             .onChange(of: allItemsAddDestination) { _, _ in
                 publishShareDestinations(availableOwners)
@@ -198,6 +205,13 @@ struct ShoppingRootScreen: View {
             } message: {
                 Text("Choose an enabled list in ListRunner or edit the widget to choose another list.")
             }
+    }
+
+    private func openSiriRequestedList(_ owner: ListOwner?) {
+        guard let owner else { return }
+        siriNavigation.requestedList = nil
+        guard !previewingStoreWelcome else { return }
+        selectStore(owner)
     }
 
     // Shared route construction for a direct single-list root and a list detail.
@@ -387,10 +401,7 @@ struct ShoppingRootScreen: View {
     private func promote(_ store: ListOwner, _ itemIDs: [UUID]) {
         guard !itemIDs.isEmpty else { return }
         shareLastAddDestination = store.rawValue
-        var order = allItemsRecentStoreOrder.split(separator: ",")
-            .compactMap { ListOwner(rawValue: String($0)) }.filter { $0 != store }
-        order.insert(store, at: 0)
-        allItemsRecentStoreOrder = order.map(\.rawValue).joined(separator: ",")
+        allItemsRecentStoreOrder = ItemPromotionOrder.promotingList(store, in: allItemsRecentStoreOrder)
         allItemsRecentItemOrder = ItemPromotionOrder.promoting(itemIDs, in: allItemsRecentItemOrder,
                                                                existing: Set(allItems.map(\.id)).union(itemIDs))
     }

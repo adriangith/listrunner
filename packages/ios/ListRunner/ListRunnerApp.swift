@@ -17,7 +17,9 @@ extension EnvironmentValues {
 struct ListRunnerApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var storage = LocalDataController.forApp()
-    @StateObject private var reminders = PaprikaReminders()
+    // The shared instance Siri's intents use, so its import-in-progress
+    // guard and Reminders write-back queue are this scene's, not a copy's.
+    @StateObject private var reminders = PaprikaReminders.shared
     @StateObject private var widgetNavigation = WidgetNavigation.shared
     @State private var observesWidgetTicks = false
 

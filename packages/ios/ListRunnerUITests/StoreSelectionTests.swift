@@ -1,3 +1,4 @@
+import AppIntentsTesting
 import XCTest
 import UIKit
 import WebKit
@@ -5631,5 +5632,61 @@ extension XCUIElement {
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         }
         return true
+    }
+}
+
+// Siri/App Intents behaviour proof (iOS 27): AppIntentsTesting runs the
+// intents out-of-process against the installed app exactly as Siri and
+// Shortcuts invoke them. The app is first launched with the existing
+// isolated "stores" fixture (Coles/Bunnings/Woolworths visible, seeded
+// items, Inbox off), so intent execution shares that test store.
+@available(iOS 27.0, *)
+final class SiriIntentTests: XCTestCase {
+    private var app: XCUIApplication!
+    private let definitions = IntentDefinitions(bundleIdentifier: "com.adrianzafir.listrunner")
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchEnvironment["LISTRUNNER_UI_TEST_SESSION"] = UUID().uuidString
+        app.launchEnvironment["LISTRUNNER_NAVIGATION_TEST_FIXTURE"] = "stores"
+        app.launchEnvironment["LISTRUNNER_COUNTRY_TEST_REGION"] = "AU"
+        app.launch()
+    }
+
+    func testAddItemsReadListAndOpenListThroughAppIntents() async throws {
+        let listEntity = definitions.entities["ShoppingListEntity"]
+        let suggested = try await listEntity.suggestedEntities()
+        let names: [String] = try suggested.map { try $0.name }
+        XCTAssertTrue(names.contains("Coles"), "Suggested lists were \(names)")
+        XCTAssertFalse(names.contains("Inbox"), "Inbox starts off in this fixture")
+
+        let coles = try XCTUnwrap(suggested.first(where: { (try? $0.name) == "Coles" }))
+
+        // Add to a named list: spoken splitting ("and") applies.
+        let added = try await definitions.intents["AddItemsIntent"]
+            .makeIntent(items: "eggs and milk", list: coles)
+            .run()
+        let addedNames: [String] = try added.value.as([String].self)
+        XCTAssertEqual(Set(addedNames), ["eggs", "milk"])
+
+        // Read back: the seeded fixture item plus the two just added, in
+        // list order (voice adds insert at the start).
+        let read = try await definitions.intents["ReadListIntent"]
+            .makeIntent(list: coles)
+            .run()
+        let pending: [String] = try read.value.as([String].self)
+        XCTAssertEqual(pending, ["eggs", "milk", "2 Coles fixture item"])
+
+        // Open the list: brings the app forward on that list.
+        _ = try await definitions.intents["OpenListIntent"]
+            .makeIntent(target: coles)
+            .run()
+        XCTAssertTrue(app.staticTexts["Coles fixture item"].waitForExistence(timeout: 10))
+        let eggs = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'eggs'")).firstMatch
+        if !eggs.waitForExistence(timeout: 10) {
+            print(app.debugDescription)
+            XCTFail("Added eggs item is not visible on the opened Coles list")
+        }
     }
 }

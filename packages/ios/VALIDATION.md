@@ -1,5 +1,3 @@
-# Reusable store framework validation
-
 ## Share-sheet import (10 December 2026)
 
 Branch `docs/share-sheet-import`, PR #19 against `main`, app revision
@@ -195,6 +193,26 @@ pre-install copy byte for byte after the update. Bunnings showed 7 pending items
 before and after; iOS blocked direct export of the App Group database, so the
 full post-migration count was not independently checked. The screenshot and
 install and launch logs are in the same backup directory.
+
+## Siri and App Shortcuts (22 November 2026)
+
+Branch `feat/siri-support`, tested in Mac worktree `~/Projects/listrunner-worktrees/siri-support`.
+
+- `579a4f0`: simulator app build (Xcode 27.2, iPhone 18 Pro `BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F` destination) succeeded with no errors and no warnings in `SiriIntents.swift`. `appintentsmetadataprocessor` and `appintentsnltrainingprocessor` accepted all nine phrases in three App Shortcuts. The spoken app names were `ListRunner` and `List Runner`. `run-parser-tests.sh` passed, including the new spoken-splitting checks. `run-recovery-tests.sh` passed 1983 checks.
+- `031f039`, simulator **ListRunner Tests 2** `2995E27D-E8E1-4FA3-AE50-7B936BE39C8D`, run through Xcode device interaction from the Shortcuts app. The app used the `stores` test fixture with an isolated store: Coles, Bunnings and Woolworths on, Inbox off. Settings → Siri showed `Add to: Inbox` and its footer, which changes with the choice, with no layout problems. Add Items with no list, given `eggs and milk`, said “Added eggs and milk to your Inbox.”, turned Inbox on and saved two items. Read List said “Your Inbox has 2 items left: eggs and milk.” With Ask Every Time, adding `bread` asked “Which list should I add to?”, and choosing Coles put it on Coles. The per-list Open tile opened Woolworths. The app process was never relaunched and nothing crashed. Two problems were found: there was no generic Open List tile, and Read spoke “1 Woolworths fixture item”.
+- `3ed2443` fixes both. Rechecked on the same simulator: the generic Open List tile asks “Which list?” and opened Bunnings, and Read List on Woolworths said “Your Woolworths list has 1 item left: Woolworths fixture item.”
+- Known log line: `com.apple.appintents:Scenes didFailHandling … UISceneConnectionOptionDefinitionError.nonConformingDelegate`, then “applying blur to non-adopting AppIntent”. It appears only when an Open List intent brings the app forward, never at a plain launch, and before `OpenListIntent.perform()` runs. The list still opens correctly. It is the system falling back for a SwiftUI scene that does not adopt its newer AppIntents scene integration, so it was not changed here.
+- Not yet done: spoken Siri on a device (each phrase, with and without a list name, under each setting) and Open List from a cold launch. No UI tests cover Siri. The OpenPencil design was not consulted for the one new Settings picker.
+
+### Merge update (11 December 2026)
+
+Branch `feat/siri-support` merged current `main` (`009f4e5`: App Group storage `b7f98b6`, widgets/Quick Add `22496cc`, Share Extension PR #19, nightly TestFlight fix PR #18) with merge commit `7c44b53`, then two review fixes: Siri adds save through `LocalDataController.save` (App Group lock, pending widget-tick merge, widget timeline reload) instead of a bare `context.save()` (`0a2254a`), and the App scene owns `PaprikaReminders.shared` so Siri's import guard/write-back queue are the UI's own. List identity (`ListOwner` raw value) is unaffected by multi-store memberships; reads use membership-ordered items and adds merge only within the destination list. `main` then advanced with PR #20 (`9040c2f`, share-text decoding and honouring the last-Add destination); merged again as `4020a58` (the UI promotor keeps both the shared helper and `shareLastAddDestination` recording, and Reset Local Data clears both new keys), and voice adds record `shareLastAddDestination.v1` alongside the other promotion state (`2cbf1ce`). The Mac build, resource verification and intent test were re-run at `2cbf1ce`.
+
+- **Offline (Linux):** core 90/90 tests + typecheck; Python suites pass except `test-store-onboarding.py` (19/21, 2 pre-existing “Ambiguous resource phases” errors reproduced identically on a clean `origin/main` checkout — not caused by this merge); JS suites 551 pass (505+4+42) plus `tesco-login-replay` 25; prototype `npm run check` passes.
+- **Offline (Mac, `run-cloud-checks.sh` parts):** bundled-resources 9 OK, cloud-ci 12 OK, parser 162 fixtures + 884 dictionary aliases (including spoken splitting), regional 195 checks, store-proof PASS, recovery 2013 native checks. The onboarding errors above stop the stock script at that step; the remaining suites were run individually with the same results.
+- **Simulator build:** `xcodebuild build` (ListRunner scheme, iPhone 18 Pro `BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F`, derived data outside the checkout) succeeded with zero errors at `b9059a5` (app sources unchanged by later test-only commits); `verify-bundled-resources.py` PASS (35 JSON + 1 JavaScript byte-identical, no legacy `-v2` copies). One pre-existing `GroceryListScreen` warning and the metadata-processor “no AppIntents.framework dependency” note for the widget/share targets also appear on `main`.
+- **Behaviour (`SiriIntentTests`, AppIntentsTesting, iOS 27):** the new test in `ListRunnerUITests` passed at `6b07dc3` against the installed simulator app with the isolated `stores` fixture. `suggestedEntities()` returned Coles/Bunnings/Woolworths with Inbox absent; Add Items (`eggs and milk`, Coles) returned `[eggs, milk]`; Read List returned `[eggs, milk, 2 Coles fixture item]`; Open List brought the app forward on Coles with the added row visible.
+- **Not re-exercised:** real voice Siri on a device (each phrase, with/without a list name, under each `Add to` setting) and Open List from a cold launch — the November Shortcuts-app checks above remain the evidence for spoken-dialogue behaviour. No physical-iPhone install, TestFlight/Xcode Cloud action, or App Store Connect change was made; App Intents need no Siri capability (entitlements unchanged: App Groups only).
 
 ## Inbox list (17 November 2026)
 
