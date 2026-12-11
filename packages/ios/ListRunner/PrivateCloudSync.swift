@@ -55,33 +55,41 @@ final class PrivateSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDele
             return
         }
         guard engine == nil else { return }
-        let container = CKContainer(identifier: Self.containerIdentifier)
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let status = try await container.accountStatus()
-                guard status == .available else {
-                    availability = .unavailable("iCloud is not available on this device. Sign in to iCloud to sync your lists.")
+        // Off the main actor and off the launch path: accountStatus can
+        // block for seconds on a device/simulator without an iCloud
+        // account, and launch must stay responsive (this runs during
+        // LocalDataController.open()).
+        Task.detached(priority: .utility) { [weak self] in
+            let status = try? await CKContainer(identifier: Self.containerIdentifier).accountStatus()
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                guard status == .available, self.engine == nil else {
+                    if self.availability == .unknown {
+                        self.availability = .unavailable("iCloud is not available on this device. Sign in to iCloud to sync your lists.")
+                    }
                     return
                 }
-                availability = .available
-                let serialization = state.engineState.flatMap {
-                    try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0)
-                }
-                var configuration = CKSyncEngine.Configuration(
-                    database: container.privateCloudDatabase,
-                    stateSerialization: serialization,
-                    delegate: self)
-                configuration.automaticallySync = true
-                engine = CKSyncEngine(configuration)
-                try? await engine?.fetchChanges()
-                scheduleSend()
-            } catch {
-                // No container entitlement yet, offline, or no account: the
-                // app keeps working locally exactly as before.
-                availability = .unavailable("iCloud is not available on this device. Sign in to iCloud to sync your lists.")
+                self.availability = .available
+                self.makeEngine()
             }
+            guard let self else { return }
+            let engine = await MainActor.run { self.engine }
+            try? await engine?.fetchChanges()
+            await MainActor.run { self.scheduleSend() }
         }
+    }
+
+    private func makeEngine() {
+        let container = CKContainer(identifier: Self.containerIdentifier)
+        let serialization = state.engineState.flatMap {
+            try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0)
+        }
+        var configuration = CKSyncEngine.Configuration(
+            database: container.privateCloudDatabase,
+            stateSerialization: serialization,
+            delegate: self)
+        configuration.automaticallySync = true
+        engine = CKSyncEngine(configuration)
     }
 
     func stop() {
