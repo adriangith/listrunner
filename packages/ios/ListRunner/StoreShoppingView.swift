@@ -463,7 +463,11 @@ struct StoreShoppingView: View {
                let item = selected {
                 didRunPreloadTestFixture = true
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(900))
+                    // Confirm only once the visible search has actually
+                    // loaded. A fixed delay raced a cold WebKit start: the
+                    // confirmation (and its preload) could be paced against
+                    // a visible search that had not even been issued yet.
+                    await browser.waitForVisibleSearchSettledForPreloadFixture()
                     guard selectedID == item.id, item.status == .pending else { return }
                     confirmAutomaticAdd(item)
                 }
@@ -2973,13 +2977,28 @@ final class StoreBrowser: ObservableObject {
     @Published private(set) var resultsScrollProbeStatus = "Waiting for results"
     private var preloadScrollFixturePositioned = false
 
+    func waitForVisibleSearchSettledForPreloadFixture() async {
+        guard uiTestMode,
+              ProcessInfo.processInfo.environment["LISTRUNNER_PRELOAD_TEST_FIXTURE"] == "enabled" else { return }
+        for _ in 0..<100 {
+            guard !Task.isCancelled, storeRecovery == nil else { return }
+            if hasLoaded && !webView.isLoading { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     func waitForPreloadResultsFixture() async {
         guard uiTestMode,
               ProcessInfo.processInfo.environment["LISTRUNNER_PRELOAD_TEST_FIXTURE"] == "enabled" else { return }
         let needsPositioning = ProcessInfo.processInfo.environment["LISTRUNNER_RESULTS_SCROLL_TEST_FIXTURE"] == "enabled"
-        for _ in 0..<150 {
-            guard !Task.isCancelled, browsingActive, storeRecovery == nil else { return }
-            if needsPositioning ? preloadScrollFixturePositioned : preloadedSearchReady { return }
+        // Poll on state for the whole budget. A paced preload is only
+        // created after its deferral elapses and then has to load, so the
+        // budget must cover pacing plus a cold load; a transient inactive
+        // browsing flag must not abandon the wait and let the three-second
+        // cooldown expire before the preload can promote.
+        for _ in 0..<200 {
+            guard !Task.isCancelled, storeRecovery == nil else { return }
+            if browsingActive && (needsPositioning ? preloadScrollFixturePositioned : preloadedSearchReady) { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
@@ -4253,6 +4272,12 @@ final class StoreBrowser: ObservableObject {
         weak var browser: StoreBrowser?
 
         private func checkPreloadReadiness(_ webView: WKWebView, browser: StoreBrowser, attempt: Int = 0) {
+            // UI-test stores get a longer readiness budget: a cold WebKit
+            // process under simulator load can take seconds to answer the
+            // first script evaluation, and exhausting the production budget
+            // made the fixture preload look permanently unusable. The
+            // production budget is unchanged.
+            let maxAttempts = browser.uiTestMode ? 60 : 15
             guard browser.preloadedSearch?.view === webView, !browser.preloadedSearchReady else { return }
             guard browser.preloadedResponseStatus.map({ $0 < 400 }) ?? true else {
                 browser.logPreload("Not usable: HTTP error response")
@@ -4263,7 +4288,7 @@ final class StoreBrowser: ObservableObject {
                 guard error == nil, let page = value as? [String: String],
                       let currentURL = webView.url, browser.store.allows(currentURL),
                       currentURL.host?.lowercased() == browser.preloadedSearch?.url.host?.lowercased() else {
-                    if attempt < 15 {
+                    if attempt < maxAttempts {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                             self.checkPreloadReadiness(webView, browser: browser, attempt: attempt + 1)
                         }
@@ -4281,7 +4306,7 @@ final class StoreBrowser: ObservableObject {
                     browser.preloadedSearchReady = true
                     browser.scrollPreloadToResults()
                     browser.logPreload("Background search DOM ready (\(readyState)); ready to promote")
-                } else if attempt < 15 {
+                } else if attempt < maxAttempts {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                         self.checkPreloadReadiness(webView, browser: browser, attempt: attempt + 1)
                     }
