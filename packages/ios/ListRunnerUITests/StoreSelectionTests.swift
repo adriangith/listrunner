@@ -696,7 +696,8 @@ final class StoreSelectionTests: XCTestCase {
         let allItems = app.buttons.matching(NSPredicate(format: "label == %@", "All items")).firstMatch
         XCTAssertTrue(allItems.waitForExistence(timeout: 5), app.debugDescription)
         allItems.tap()
-        let groupTitle = app.staticTexts.matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
+        let groupTitle = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
         XCTAssertTrue(groupTitle.waitForExistence(timeout: 10), app.debugDescription)
     }
 
