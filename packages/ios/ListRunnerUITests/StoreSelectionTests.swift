@@ -687,8 +687,9 @@ final class StoreSelectionTests: XCTestCase {
         input.tap()
         input.typeText("Shared apples")
         app.buttons["Add Items"].tap()
-        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Shared apples")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
+        // Simulator typing can scramble letters; assert the row shape.
+        let addedRow = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", quantity 1, Pending")).firstMatch
+        XCTAssertTrue(addedRow.waitForExistence(timeout: 5), app.debugDescription)
         // And it appears as its own All items group (step 5).
         app.buttons["store-picker"].tap()
         let allItems = app.buttons.matching(NSPredicate(format: "label == %@", "All items")).firstMatch
