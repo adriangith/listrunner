@@ -31,11 +31,11 @@ enum PaprikaImportError: Error, Equatable {
         case .listNotFound:
             "Your selected Reminders list is no longer available. Choose another Reminders list. Your list is unchanged."
         case .noNewItems:
-            "These items are already in your list. Export new groceries to your Reminders list, then import again. Existing items aren’t refreshed."
+            "These items are already in your list. Existing items aren’t refreshed."
         case .noUncheckedItems:
-            "No unchecked groceries found in your selected Reminders list. Export your groceries to this list first. Checked items aren’t imported."
+            "No unchecked items in your selected Reminders list. Checked items aren’t imported."
         case .noReadableItems:
-            "No readable new groceries found. Check that your exported Apple reminders have grocery names, then try again. Your list is unchanged."
+            "No readable new groceries found. Check that your Apple reminders have grocery names, then try again. Your list is unchanged."
         case .transaction:
             "Could not save the imported groceries. Your list is unchanged. Try importing again."
         }

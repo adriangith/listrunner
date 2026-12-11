@@ -51,6 +51,11 @@ struct ShoppingRootScreen: View {
     @State private var listContentVisible = false
     @State private var widgetNavigationID: UUID?
     @State private var widgetFocusOwner: ListOwner?
+    // External list opens (share-sheet Open button, widget) land on a fresh
+    // list: the destination screen clears any stale import notice when its
+    // route epoch changes. See GroceryListScreen.routeOpenID.
+    @State private var externalListOpenOwner: ListOwner?
+    @State private var externalListOpenID: UUID?
     @State private var widgetUnavailable = false
     #if DEBUG
     @State private var showingShareProof = false
@@ -233,6 +238,18 @@ struct ShoppingRootScreen: View {
             .sheet(isPresented: $showingShareProof) {
                 ShareProofActivityView()
             }
+            // Test-only route trigger for the stale-import-notice regression
+            // test: fires the same WidgetNavigation request a
+            // listrunner://lists/<id> open delivers, on demand.
+            .overlay(alignment: .bottom) {
+                if ProcessInfo.processInfo.arguments.contains("--list-route-proof") {
+                    Button("Open list route (proof)") {
+                        widgetNavigation.open(.list(StoreID.coles.listID))
+                    }
+                    .accessibilityIdentifier("list-route-proof-button")
+                    .padding(.bottom, 90)
+                }
+            }
             #endif
     }
 
@@ -253,6 +270,7 @@ struct ShoppingRootScreen: View {
             onSelectStore: { selectStore($0) }, onSelectAllItems: selectAllItems,
             storeLaunchRequested: $storeLaunchRequested, importLaunchRequested: $importLaunchRequested,
             widgetFocusRequest: widgetFocusOwner == owner ? widgetNavigationID : nil,
+            routeOpenID: externalListOpenOwner == owner ? externalListOpenID : nil,
             onWidgetFocus: { id in
                 if widgetNavigationID == id { widgetFocusOwner = nil }
             },
@@ -364,6 +382,8 @@ struct ShoppingRootScreen: View {
             destination = availableOwners.contains(activeOwner) ? activeOwner : availableOwners.first
         }
         if let destination {
+            externalListOpenOwner = destination
+            externalListOpenID = request.sequence
             selectStore(destination)
             if case .add = request.route { widgetFocusOwner = destination }
             else { widgetFocusOwner = nil }
@@ -2624,6 +2644,11 @@ struct GroceryListScreen: View {
     @Binding var storeLaunchRequested: Bool
     @Binding var importLaunchRequested: Bool
     let widgetFocusRequest: UUID?
+    // Epoch of the latest external open (share-sheet Open button or widget)
+    // targeting this list; nil for ordinary in-app navigation. A change
+    // clears any stale notice/import failure left from an earlier import,
+    // so returning via a share cannot resurface an old Reminders failure.
+    let routeOpenID: UUID?
     let onWidgetFocus: (UUID) -> Void
     let onPromoteStore: (ListOwner, [UUID]) -> Void
     let onImportCompleted: ((String) -> Void)?
@@ -2686,7 +2711,7 @@ struct GroceryListScreen: View {
           onSelectAllItems: @escaping () -> Void,
            storeLaunchRequested: Binding<Bool>,
            importLaunchRequested: Binding<Bool>,
-           widgetFocusRequest: UUID? = nil,
+           widgetFocusRequest: UUID? = nil, routeOpenID: UUID? = nil,
            onWidgetFocus: @escaping (UUID) -> Void = { _ in },
           onPromoteStore: @escaping (ListOwner, [UUID]) -> Void,
           onImportCompleted: ((String) -> Void)? = nil,
@@ -2702,6 +2727,7 @@ struct GroceryListScreen: View {
         self._storeLaunchRequested = storeLaunchRequested
         self._importLaunchRequested = importLaunchRequested
         self.widgetFocusRequest = widgetFocusRequest
+        self.routeOpenID = routeOpenID
         self.onWidgetFocus = onWidgetFocus
         self.onPromoteStore = onPromoteStore
         self.onImportCompleted = onImportCompleted
@@ -3036,6 +3062,15 @@ struct GroceryListScreen: View {
                     onSelectStore(selected)
                 }
                 onListVisibilityChange(true)
+            }
+            .onChange(of: routeOpenID) { _, newValue in
+                // External open (share-sheet Open button / widget): land on a
+                // fresh list. Dropping a leftover import failure here means
+                // the share route never resurfaces — or re-runs — a Reminders
+                // import notice from before the app was backgrounded.
+                guard newValue != nil else { return }
+                notice = nil
+                importFailure = nil
             }
             .task(id: widgetFocusRequest) {
                 guard let widgetFocusRequest, !hasNoLists else { return }
@@ -3758,7 +3793,7 @@ struct GroceryListScreen: View {
                         if !cleanup.isEmpty {
                             let failed = paprikaReminders.removeImportedReminders(cleanup, calendarID: sourceListID)
                             notice = failed == 0
-                                ? String(localized: "These groceries are already in your list. Their Apple reminders have now been removed. Paprika is unchanged.")
+                                ? String(localized: "These groceries are already in your list. Their Apple reminders have now been removed.")
                                 : String(localized: "Your groceries are already saved. Some Apple reminders could not be removed. Import again to retry; your saved groceries won’t be duplicated.")
                             return
                         }
@@ -3800,7 +3835,7 @@ struct GroceryListScreen: View {
                     let savedIDs = linkedIDs.union(staged.compactMap(\.reminderID))
                     let failed = paprikaReminders.removeImportedReminders(PaprikaImportPlanner.removalCandidates(reminders: snapshot, savedIDs: savedIDs), calendarID: sourceListID)
                     notice = failed == 0
-                        ? String(localized: "Groceries added to your \(owner.displayName) list: \(staged.count). Removed their reminders from ‘\(sourceListName)’. Paprika is unchanged.")
+                        ? String(localized: "Groceries added to your \(owner.displayName) list: \(staged.count). Removed their reminders from ‘\(sourceListName)’.")
                         : String(localized: "Added \(staged.count) groceries to your \(owner.displayName) list. Some Apple reminders could not be removed. Import again to retry; your saved groceries won’t be duplicated.")
                     return
                 }
