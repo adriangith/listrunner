@@ -141,11 +141,14 @@ final class ShareViewController: UIViewController {
             } else {
                 let attributes = attributed.attributes(at: characterOffset, effectiveRange: nil)
                 let font = attributes[.font] as? UIFont
+                let traits = font?.fontDescriptor.object(forKey: .traits)
+                    as? [UIFontDescriptor.AttributeName: Any]
+                let weight = (traits?[.weight] as? NSNumber)?.doubleValue ?? 0
                 let bold = font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true
-                    || (font?.weight.rawValue ?? 0) >= UIFont.Weight.semibold.rawValue
+                    || weight >= UIFont.Weight.semibold.rawValue
                 let spacing = (attributes[.paragraphStyle] as? NSParagraphStyle)?.paragraphSpacingBefore ?? 0
                 styles.append(ShareTextDecoding.ParagraphStyle(
-                    fontSize: font?.pointSize, isBold: bold, spacingBefore: spacing))
+                    fontSize: font.map { Double($0.pointSize) }, isBold: bold, spacingBefore: spacing))
             }
             characterOffset += line.utf16.count
             if index < lines.count - 1 { characterOffset += 1 }
