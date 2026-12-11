@@ -5742,8 +5742,12 @@ final class ShareOpenButtonTests: XCTestCase {
             if visibilitySwitch.waitForExistence(timeout: 5), visibilitySwitch.value as? String != "1" {
                 visibilitySwitch.tap()
             }
-            let back = app.buttons.matching(NSPredicate(format: "label == 'Back'")).firstMatch
-            if back.waitForExistence(timeout: 3) { back.tap() }
+            for _ in 0..<3 {
+                if app.buttons["store-picker"].waitForExistence(timeout: 2) { break }
+                let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Back'")).firstMatch
+                XCTAssertTrue(back.waitForExistence(timeout: 3), app.debugDescription)
+                back.tap()
+            }
             XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
             app.buttons["store-picker"].tap()
             let coles = app.buttons["Coles"].firstMatch
