@@ -5753,13 +5753,19 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
         titleField.tap()
         titleField.typeText("shareopenmilk\nshareopeneggs")
-        // While editing, the toolbar More menu offers sharing the list.
+        let done = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
+        if done.waitForExistence(timeout: 5) { done.tap() }
+        // Share lives under Show List Info in the toolbar More menu.
         let more = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), host.debugDescription)
         more.tap()
+        let listInfo = host.buttons.matching(
+            NSPredicate(format: "label == 'Show List Info'")).firstMatch
+        XCTAssertTrue(listInfo.waitForExistence(timeout: 10), host.debugDescription)
+        listInfo.tap()
         let share = host.buttons.matching(
             NSPredicate(format: "label CONTAINS[cd] 'share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), "No share action in More menu\n\(host.debugDescription)")
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "No share action in List Info\n\(host.debugDescription)")
         share.tap()
         let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         sheetShot.name = "After share tap"
