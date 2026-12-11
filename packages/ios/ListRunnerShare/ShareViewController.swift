@@ -215,6 +215,7 @@ private struct ShareReviewRoot: View {
     @State private var destinationID: UUID?
     @State private var loaded = false
     @State private var confirmedName: String?
+    @State private var confirmedDestination: ShareImportDestination?
 
     private var destinations: [ShareImportDestination] { snapshot?.destinations ?? [] }
     private var selectedDestination: ShareImportDestination? {
@@ -229,8 +230,18 @@ private struct ShareReviewRoot: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.largeTitle)
                             .foregroundStyle(.green)
-                        Text("Added to \(confirmedName). Open ListRunner to see them.")
+                        Text("Added to \(confirmedName).")
                             .multilineTextAlignment(.center)
+                        if let confirmedDestination {
+                            Button(intent: OpenSharedListIntent(
+                                target: ShareDestinationEntity(confirmedDestination))) {
+                                Label("Open ListRunner", systemImage: "arrow.up.forward.app")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("share-open-listrunner")
+                        }
+                        Button("Done", action: finish)
+                            .accessibilityIdentifier("share-done")
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding()
@@ -340,11 +351,10 @@ private struct ShareReviewRoot: View {
         guard enqueue(request) else { return }
         groupDefaults?.set(destination.id.uuidString, forKey: "shareImportLastDestination.v1")
         confirmedName = destination.name
+        confirmedDestination = destination
         UIAccessibility.post(notification: .announcement,
-                             argument: "Added to \(destination.name). Open ListRunner to see them.")
-        Task {
-            try? await Task.sleep(for: .milliseconds(1400))
-            finish()
-        }
+                             argument: "Added to \(destination.name). Tap Open ListRunner to see them.")
+        // Stay open until the person taps Open ListRunner (the intent
+        // foregrounds the app on that list) or Done.
     }
 }

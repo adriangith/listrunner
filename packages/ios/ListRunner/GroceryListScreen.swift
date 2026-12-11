@@ -21,6 +21,7 @@ struct ShoppingRootScreen: View {
     @ObservedObject var paprikaReminders: PaprikaReminders
     @ObservedObject var widgetNavigation: WidgetNavigation
     @ObservedObject private var siriNavigation = SiriNavigation.shared
+    @ObservedObject private var shareOpenNavigation = ShareOpenNavigation.shared
     let publishWidgetLists: ([WidgetListDescriptor]) -> Void
     let shareImports: ShareImportAccess
     @State private var shareImportNotice: String?
@@ -156,10 +157,14 @@ struct ShoppingRootScreen: View {
                 }
                 // A cold launch from Siri's Open List arrives before this view.
                 openSiriRequestedList(siriNavigation.requestedList)
+                openSharedRequestedList(shareOpenNavigation.requestedListID)
                 ListRunnerShortcuts.updateAppShortcutParameters()
             }
             .onChange(of: nonEmptyListIDs) { _, ids in visibility.updateNonEmptyListIDs(ids) }
             .onChange(of: siriNavigation.requestedList) { _, owner in openSiriRequestedList(owner) }
+            .onChange(of: shareOpenNavigation.requestedListID) { _, listID in
+                openSharedRequestedList(listID)
+            }
             .onChange(of: availableOwners, initial: true) { _, owners in
                 publishWidgetLists(owners.map(widgetDescriptor))
                 publishShareDestinations(owners)
@@ -211,6 +216,22 @@ struct ShoppingRootScreen: View {
         guard let owner else { return }
         siriNavigation.requestedList = nil
         guard !previewingStoreWelcome else { return }
+        selectStore(owner)
+    }
+
+    // The share sheet's Open ListRunner button: drain the share queue
+    // first (the tapped share was just enqueued), then show the
+    // destination list. An unavailable destination stays queued and the
+    // unavailable sheet explains, instead of navigating. The "Added"
+    // notice alert is cleared when we navigate: the list itself, with
+    // the new items, is the confirmation.
+    private func openSharedRequestedList(_ listID: UUID?) {
+        guard let listID else { return }
+        shareOpenNavigation.requestedListID = nil
+        ingestPendingShareImports()
+        guard !previewingStoreWelcome,
+              let owner = availableOwners.first(where: { $0.listID == listID }) else { return }
+        shareImportNotice = nil
         selectStore(owner)
     }
 
