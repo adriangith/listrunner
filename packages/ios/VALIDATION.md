@@ -1,3 +1,86 @@
+## Arrange by aisle (11 December 2026)
+
+Branch `arrange-by-aisle`. Implementation commit
+`c7f49e51d81df99218f0fe242b7999bc1aace53c`; this entry follows in a validation
+commit. Todo: “Add ability to arrange by isle”. Specification in `plan.md` →
+Arrange by aisle (written before implementation); behaviour summary in
+`packages/ios/README.md` → Arrange by aisle.
+
+**What changed.** Every individual list (store, Inbox, separate shared list)
+gains a Sort menu in the trailing toolbar group (before Settings) with `My
+order` (default, unchanged flat list under `Items`) and `By aisle` (items
+grouped under aisle headers). Thirteen item aisles (`ItemAisle.swift`):
+Produce, Bakery, Meat & Seafood, Deli, Dairy & Eggs, Frozen, Pantry, Snacks &
+Sweets, Drinks, Health & Beauty, Household, Pet Supplies, Hardware & Garden,
+and Other pinned last. `ItemAisleClassifier` assigns an aisle from the item
+name by longest word-boundary phrase match over curated per-aisle phrase
+tables (1,113 phrases before plural variants; case/diacritic-insensitive),
+computed at display time — no stored aisle field, no SwiftData schema change,
+no retailer aisle numbers, no network. `Order Aisles…` opens a sheet with
+native drag handles for every reorderable aisle (Other is not listed),
+Move up/down accessibility actions, immediate per-list saving, and Reset to
+Default Order. Dragging an item inside its aisle refills only that aisle's
+slots in My order (`ShoppingLists.refilledOrder`). Mode and order persist per
+list ID in app preferences (`aisleSortMode.v1.<listID>`,
+`aisleOrder.v1.<listID>`), resolve defensively, never sync, and are swept by
+prefix on confirmed Reset Local Data. All items grouping, the shopping
+queue, widgets and Siri read-back still use My order. Old behaviour with the
+default arrangement is byte-for-byte the previous list presentation.
+
+**Evidence.**
+
+- Linux offline: `test-bundled-resources.py` 9 tests OK,
+  `test-store-categories.py` 2 OK, `test-store-expansion.py` 3 OK. A Python
+  port of the classifier matching over the extracted Swift phrase tables
+  (development check only, not shipped) classified 78/78 spot cases after
+  adding bare `corn`/`bleach` phrases.
+- Mac build: `build-for-testing` (generic iOS Simulator destination,
+  derived data outside the checkout, dedicated `arrange-by-aisle`
+  iPhone 18 Pro / iOS 27.2 simulator) — **TEST BUILD SUCCEEDED, 0 errors**.
+  The first build started before the lead note that macOS has no `flock(1)`,
+  so it ran unlocked; every later Xcode job used the Python `fcntl` slot
+  lock (same `~/listrunner-locks/slot{1,2}.lock` files), with the simulator
+  booted only inside the locked command and shut down as its last step.
+- Bundled resources: `verify-bundled-resources.py` — PASS, all 35 JSON and 1
+  JavaScript resources byte-match canonical files, no legacy `-v2` copies.
+- Native checks: `bash tests/run-recovery-tests.sh` — **PASS: 2028 native
+  recovery, reset-boundary and diagnostics checks** (includes new checks for
+  classification, longest-match wins, defensive saved-order resolution,
+  encoding/moves, preference keys, and within-aisle slot refill; in-memory
+  stores only).
+- UI tests (sharded runner, single dedicated simulator): the first combined
+  run crashed in test-runner preparation under extreme parallel load
+  (xcresult: 0 passed, 1 failed, no test executed — infrastructure, verified
+  from the xcresult rather than the shard counter). Rerun of the new test
+  alone: **PASS 1/1** — `testStoreProductAisleOrderGroupsItemsAndPersists`
+  (136.85 s). It proves default My order, grouping under Produce/Bakery/
+  Dairy & Eggs/Other in default order, the Order Aisles sheet (reorderable
+  rows only, Other absent, Reset, Done), return to My order, and persistence
+  across relaunch. Seeded DEBUG fixture items only (`milk`, `apples`,
+  `bread`, `eggs` via `LISTRUNNER_UI_TEST_AISLE_ITEMS`, plus the standard
+  Coles fixture item as Other); no typing, no retailer contact.
+  Toolbar regression (same locked setup):
+  `testAllItemsFilterToolbarHasAccessibleTargetsAndSelection` **passed**;
+  `testAllItemsFilterToolbarAtAccessibilityTextSize` failed before running
+  assertions — “Failed to get background assertion … Timed out while
+  acquiring” under the same extreme load — so that variant is unverified
+  here, not a product assertion failure.
+
+**Outstanding / unverified.**
+
+- OpenPencil proposal page: the desktop app was not connected when built
+  (`list_documents` reported no open document), so no page was added; the
+  brief made it conditional on reachability. The sheet follows the native
+  grouped-list style of the existing proposal pages. Add the page when the
+  app is available.
+- The Order Aisles drag gesture itself is not driven by UI test (sheet
+  open/reset/done and the underlying move logic are covered; Move up/down
+  accessibility actions are provided for VoiceOver). Physical-device and
+  VoiceOver pass outstanding.
+- Classification is a curated heuristic by design: unrecognised or ambiguous
+  names land in Other rather than guessing. No live-store aisle data exists
+  or is fetched.
+
 ## Paprika export copy removal; stale import notice on share open (11 December 2026)
 
 Branch `fix/remove-paprika-export-copy`, PR #30. App revision
