@@ -21,6 +21,54 @@ struct CloudSharingView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UICloudSharingController, context: Context) {}
 }
 
+extension View {
+    // Share creation dialogs + system controller sheet (step 4), kept out
+    // of GroceryListScreen's body so its type-check burden stays bounded.
+    func listSharingDialogs(
+        isOptionsPresented: Binding<Bool>,
+        listTitle: String,
+        alreadyShared: Bool,
+        groups: [SyncZone],
+        onManage: @escaping () -> Void,
+        onNewGroup: @escaping () -> Void,
+        onExistingGroup: @escaping (SyncZone) -> Void,
+        copyWarningCount: Binding<Int?>,
+        onCopyConfirm: @escaping () -> Void,
+        shareData: Binding<ShareControllerData?>
+    ) -> some View {
+        self
+            .confirmationDialog("Share \(listTitle) List", isPresented: isOptionsPresented, titleVisibility: .visible) {
+                if alreadyShared {
+                    Button("Manage Sharing…", action: onManage)
+                } else {
+                    ForEach(groups, id: \.name) { group in
+                        Button("Share with Same People") { onExistingGroup(group) }
+                    }
+                    Button("Share with New People…", action: onNewGroup)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if alreadyShared {
+                    Text("People and permissions apply to every list shared with them.")
+                }
+            }
+            .alert("Copy Items?", isPresented: Binding(
+                get: { copyWarningCount.wrappedValue != nil },
+                set: { if !$0 { copyWarningCount.wrappedValue = nil } })) {
+                Button("Copy and Share", action: onCopyConfirm)
+                Button("Cancel", role: .cancel) { copyWarningCount.wrappedValue = nil }
+            } message: {
+                if let count = copyWarningCount.wrappedValue {
+                    Text("\(count) item\(count == 1 ? "" : "s") on this list \(count == 1 ? "is" : "are") also on lists shared with other people. They will be copied, and changes to one copy won’t show on the other.")
+                }
+            }
+            .sheet(item: shareData) { data in
+                CloudSharingView(share: data.share, container: data.container)
+                    .ignoresSafeArea()
+            }
+    }
+}
+
 // Identifiable wrapper so the system sharing controller can be a sheet.
 struct ShareControllerData: Identifiable {
     let id = UUID()

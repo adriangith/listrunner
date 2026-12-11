@@ -3021,38 +3021,24 @@ struct GroceryListScreen: View {
                     showingSettings = true
                 }
             }
-            .confirmationDialog("Share \(owner.displayName) List", isPresented: $shareOptionsPresented, titleVisibility: .visible) {
-                if let assignment = syncCoordinator?.assignment(forLocalList: owner.listID) {
-                    Button("Manage Sharing…") { presentShareController(for: assignment.zone) }
-                } else {
-                    ForEach(Array(syncCoordinator?.myShareGroups ?? []), id: \.name) { group in
-                        Button("Share with Same People") { proposeShare(into: group) }
+            .listSharingDialogs(
+                isOptionsPresented: $shareOptionsPresented,
+                listTitle: owner.displayName,
+                alreadyShared: syncCoordinator?.assignment(forLocalList: owner.listID) != nil,
+                groups: syncCoordinator?.myShareGroups ?? [],
+                onManage: {
+                    if let zone = syncCoordinator?.assignment(forLocalList: owner.listID)?.zone {
+                        presentShareController(for: zone)
                     }
-                    Button("Share with New People…") { proposeNewShareGroup() }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                if syncCoordinator?.assignment(forLocalList: owner.listID) != nil {
-                    Text("People and permissions apply to every list shared with them.")
-                }
-            }
-            .alert("Copy Items?", isPresented: Binding(
-                get: { shareCopyWarningCount != nil },
-                set: { if !$0 { shareCopyWarningCount = nil } })) {
-                Button("Copy and Share") {
+                },
+                onNewGroup: { proposeNewShareGroup() },
+                onExistingGroup: { proposeShare(into: $0) },
+                copyWarningCount: $shareCopyWarningCount,
+                onCopyConfirm: {
                     if let zone = pendingShareZone { beginSharing(into: zone) }
                     shareCopyWarningCount = nil
-                }
-                Button("Cancel", role: .cancel) { shareCopyWarningCount = nil }
-            } message: {
-                if let count = shareCopyWarningCount {
-                    Text("\(count) item\(count == 1 ? "" : "s") on this list \(count == 1 ? "is" : "are") also on lists shared with other people. They will be copied, and changes to one copy won’t show on the other.")
-                }
-            }
-            .sheet(item: $shareControllerData) { data in
-                CloudSharingView(share: data.share, container: data.container)
-                    .ignoresSafeArea()
-            }
+                },
+                shareData: $shareControllerData)
             .sheet(isPresented: $showingRemindersListPicker) {
                 NavigationStack {
                     PaprikaRemindersListScreen { list in
