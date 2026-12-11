@@ -179,6 +179,9 @@ enum SiriLists {
             StoreVisibilityPreferences.enableInbox(in: defaults)
         }
         let storeOrderKey = "allItemsRecentStoreOrder.v1", itemOrderKey = "allItemsRecentItemOrder.v1"
+        // Mirror the in-app promote(): the share snapshot's fallback
+        // destination is the last list an Add landed on.
+        defaults.set(owner.rawValue, forKey: "shareLastAddDestination.v1")
         defaults.set(ItemPromotionOrder.promotingList(owner, in: defaults.string(forKey: storeOrderKey) ?? ""),
                      forKey: storeOrderKey)
         defaults.set(ItemPromotionOrder.promoting(promoted.map(\.id), in: defaults.string(forKey: itemOrderKey) ?? "",
