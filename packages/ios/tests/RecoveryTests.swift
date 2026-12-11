@@ -2088,6 +2088,15 @@ struct RecoveryTests {
         defaults.set(GroceryImportSource.paprika.rawValue, forKey: GroceryImportSource.preferenceKey)
         check(GroceryImportSource(rawValue: UserDefaults(suiteName: suiteName)!.string(forKey: GroceryImportSource.preferenceKey)!) == .paprika,
               "explicit Paprika selection survives preferences reload")
+        check(GroceryImportSource.defaultSource(in: defaults) == .paprika,
+              "the remembered source is the default Import triggers straight away")
+        GroceryImportSource.setDefault(nil, in: defaults)
+        check(GroceryImportSource.defaultSource(in: defaults) == nil
+              && defaults.object(forKey: GroceryImportSource.preferenceKey) == nil,
+              "clearing the default import source in Settings returns Import to choosing each time")
+        GroceryImportSource.setDefault(.paprika, in: defaults)
+        check(GroceryImportSource.defaultSource(in: UserDefaults(suiteName: suiteName)!) == .paprika,
+              "setting the default import source again survives preferences reload")
          defaults.set("saved-selection", forKey: "lastOverlaySelectedItemID")
          defaults.set(["coles"], forKey: "visibleStoreIDs.v1")
          defaults.set(["coles", "woolworths", "bunnings"], forKey: "knownStoreIDs.v1")
