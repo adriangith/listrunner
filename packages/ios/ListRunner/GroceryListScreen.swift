@@ -4229,18 +4229,18 @@ private struct ProductEntryEditor: UIViewRepresentable {
         // the selection (UIKit default), which made the next keystrokes
         // insert at the wrong offset after a remake or external change
         // (clear on Add, draft restore) and scrambled rapid typing.
-        // Preserve a focused cursor (clamped); a remade editor resumes at
-        // the end, where typing was continuing.
+        // A cursor at the end of the old text was typing-appending, so it
+        // stays at the end of the new text; a mid-text cursor is preserved
+        // (clamped). Preserving a raw offset instead stranded the cursor
+        // between characters ("scroll" -> "scrol Navigationl" in testing).
         if view.text != text, view.markedTextRange == nil {
             let previousSelection = view.selectedRange
+            let wasAtEnd = previousSelection.location >= (view.text as NSString).length
             view.text = text
             view.invalidateIntrinsicContentSize()
             let length = (text as NSString).length
-            if view.isFirstResponder {
-                view.selectedRange = NSRange(location: min(previousSelection.location, length), length: 0)
-            } else {
-                view.selectedRange = NSRange(location: length, length: 0)
-            }
+            let location = wasAtEnd ? length : min(previousSelection.location, length)
+            view.selectedRange = NSRange(location: location, length: 0)
         }
         view.updatePlaceholder()
         context.coordinator.synchronizeFocus(for: view)
