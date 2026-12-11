@@ -5762,25 +5762,26 @@ final class ShareOpenButtonTests: XCTestCase {
         sheetShot.lifetime = .keepAlways
         add(sheetShot)
 
-        func listrunnerButton() -> XCUIElement {
-            let candidates = [
-                host.descendants(matching: .any).matching(NSPredicate(format: "label == 'ListRunner'")).firstMatch,
-                XCUIApplication().descendants(matching: .any).matching(NSPredicate(format: "label == 'ListRunner'")).firstMatch,
-                XCUIApplication(bundleIdentifier: "com.apple.springboard")
-                    .descendants(matching: .any).matching(NSPredicate(format: "label == 'ListRunner'")).firstMatch,
-            ]
+        func sheetElement(label: String) -> XCUIElement {
+            let apps = [host, XCUIApplication(), XCUIApplication(bundleIdentifier: "com.apple.springboard")]
+            let candidates = apps.map {
+                $0.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+            }
             return candidates.first(where: { $0.exists }) ?? candidates[0]
         }
+        func listrunnerButton() -> XCUIElement { sheetElement(label: "ListRunner") }
         // The compact sheet shows a few apps plus More; ListRunner is in
         // the expanded list. (Swiping the host dismisses the sheet.)
-        let moreApps = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
-        XCTAssertTrue(moreApps.waitForExistence(timeout: 15), "Share sheet More missing\n\(host.debugDescription)")
+        let moreApps = sheetElement(label: "More")
+        XCTAssertTrue(moreApps.waitForExistence(timeout: 15), "Share sheet More missing\n\(host.debugDescription)\n\(XCUIApplication().debugDescription)")
         moreApps.tap()
         var listrunner = listrunnerButton()
         for _ in 0..<6 where !listrunner.exists {
-            let rows = host.collectionViews.allElementsBoundByIndex
-                .filter { $0.isHittable && $0.frame.minY > 200 }
-            if let row = rows.last { row.swipeUp() }
+            for sheetApp in [host, XCUIApplication(), XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+                let rows = sheetApp.collectionViews.allElementsBoundByIndex
+                    .filter { $0.isHittable && $0.frame.minY > 200 }
+                if let row = rows.last { row.swipeUp() }
+            }
             listrunner = listrunnerButton()
         }
         XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)\n\(XCUIApplication().debugDescription)")
