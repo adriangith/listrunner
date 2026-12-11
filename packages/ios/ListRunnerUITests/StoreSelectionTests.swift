@@ -5729,46 +5729,59 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
 
-        // Share two plain lines from Notes to ListRunner.
-        let notes = XCUIApplication(bundleIdentifier: "com.apple.mobilenotes")
-        notes.launch()
+        // Share a two-item Reminders list to ListRunner. (Notes is not
+        // installed in the simulator runtime; a shared Reminders list
+        // vends its items as plain text lines, like Notes/Paprika.)
+        let host = XCUIApplication(bundleIdentifier: "com.apple.reminders")
+        host.launch()
         for label in ["Get Started", "Continue", "Skip"] {
-            let button = notes.buttons[label].firstMatch
+            let button = host.buttons[label].firstMatch
             if button.waitForExistence(timeout: 2) { button.tap() }
         }
-        let compose = notes.buttons.matching(
-            NSPredicate(format: "label CONTAINS[cd] 'compose' OR label CONTAINS[cd] 'new note'")).firstMatch
-        XCTAssertTrue(compose.waitForExistence(timeout: 10), "No Notes compose button\n\(notes.debugDescription)")
-        compose.tap()
-        let editor = notes.textViews.firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 5), notes.debugDescription)
-        editor.tap()
-        editor.typeText("shareopenmilk\nshareopeneggs")
-        // Let Notes commit the note, then share it.
-        let share = notes.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), notes.debugDescription)
+        let addList = host.buttons.matching(
+            NSPredicate(format: "label CONTAINS[cd] 'add list'")).firstMatch
+        XCTAssertTrue(addList.waitForExistence(timeout: 10), "No Add List button\n\(host.debugDescription)")
+        addList.tap()
+        let nameField = host.textFields.firstMatch
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5), host.debugDescription)
+        nameField.tap()
+        nameField.typeText("ShareOpenList")
+        let createDone = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
+        if createDone.waitForExistence(timeout: 3) { createDone.tap() }
+        let newReminder = host.buttons.matching(
+            NSPredicate(format: "label CONTAINS[cd] 'new reminder'")).firstMatch
+        XCTAssertTrue(newReminder.waitForExistence(timeout: 10), host.debugDescription)
+        newReminder.tap()
+        let titleField = host.textFields.firstMatch
+        XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
+        titleField.tap()
+        titleField.typeText("shareopenmilk\nshareopeneggs")
+        let finish = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
+        if finish.waitForExistence(timeout: 3) { finish.tap() }
+        let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Share button\n\(host.debugDescription)")
         share.tap()
 
-        let listrunner = notes.buttons["ListRunner"].firstMatch
+        let listrunner = host.buttons["ListRunner"].firstMatch
         for _ in 0..<4 where !listrunner.exists {
-            notes.swipeLeft()
+            host.swipeLeft()
         }
-        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(notes.debugDescription)")
+        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)")
         listrunner.tap()
 
         func element(_ identifier: String) -> XCUIElement {
-            let inNotes = notes.descendants(matching: .any)[identifier].firstMatch
-            if inNotes.waitForExistence(timeout: 3) { return inNotes }
+            let inHost = host.descendants(matching: .any)[identifier].firstMatch
+            if inHost.waitForExistence(timeout: 3) { return inHost }
             return XCUIApplication().descendants(matching: .any)[identifier].firstMatch
         }
 
         let addButton = element("share-add-items")
-        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "Share review Add button missing\n\(notes.debugDescription)")
+        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "Share review Add button missing\n\(host.debugDescription)")
         XCTAssertTrue(addButton.isEnabled, "Add button disabled (no ticked items?)")
         addButton.tap()
 
         let open = element("share-open-listrunner")
-        XCTAssertTrue(open.waitForExistence(timeout: 15), "Open ListRunner button missing\n\(notes.debugDescription)")
+        XCTAssertTrue(open.waitForExistence(timeout: 15), "Open ListRunner button missing\n\(host.debugDescription)")
         let confirmation = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         confirmation.name = "Share confirmation with Open button"
         confirmation.lifetime = .keepAlways
