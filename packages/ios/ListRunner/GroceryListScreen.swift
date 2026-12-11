@@ -34,6 +34,10 @@ struct ShoppingRootScreen: View {
     @AppStorage("allItemsRecentItemOrder.v1") private var allItemsRecentItemOrder = ""
     @AppStorage("allItemsDraft.v1") private var allItemsDraft = ""
     @AppStorage("allItemsAddDestination.v1") private var allItemsAddDestination = ""
+    // Last list to actually receive an addition (manual, import or share
+    // ingestion), for the share sheet's snapshot preference. Distinct from
+    // the All Items split-Add destination, which is seeded automatically.
+    @AppStorage("shareLastAddDestination.v1") private var shareLastAddDestination = ""
     @State private var welcomeCompletion = 0
     @State private var welcomeTransition = WelcomeCompletionTransition()
     // A list is one level below All items, never a growing list-to-list history.
@@ -159,6 +163,9 @@ struct ShoppingRootScreen: View {
             .onChange(of: allItemsAddDestination) { _, _ in
                 publishShareDestinations(availableOwners)
             }
+            .onChange(of: shareLastAddDestination) { _, _ in
+                publishShareDestinations(availableOwners)
+            }
             .onChange(of: activeStoreID) { _, _ in
                 publishShareDestinations(availableOwners)
             }
@@ -211,8 +218,12 @@ struct ShoppingRootScreen: View {
     }
 
     private func publishShareDestinations(_ owners: [ListOwner]) {
-        let preferred = ListOwner(rawValue: allItemsAddDestination).flatMap { owners.contains($0) ? $0 : nil }
-            ?? (owners.contains(activeOwner) ? activeOwner : owners.first)
+        // Plan rule: last-used Add destination, else the first entry. The
+        // currently viewed list is not a substitute for an actual addition.
+        let preferred = ShareImportDestinationChoice.preferredID(
+            lastAddListID: ListOwner(rawValue: shareLastAddDestination)?.listID,
+            availableListIDs: owners.map(\.listID))
+            .flatMap { id in owners.first { $0.listID == id } }
         shareImports.publishDestinations(ShareImportSnapshot(
             destinations: owners.map { owner in
                 let widget = widgetDescriptor(for: owner)
@@ -375,6 +386,7 @@ struct ShoppingRootScreen: View {
 
     private func promote(_ store: ListOwner, _ itemIDs: [UUID]) {
         guard !itemIDs.isEmpty else { return }
+        shareLastAddDestination = store.rawValue
         var order = allItemsRecentStoreOrder.split(separator: ",")
             .compactMap { ListOwner(rawValue: String($0)) }.filter { $0 != store }
         order.insert(store, at: 0)

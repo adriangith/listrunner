@@ -282,7 +282,7 @@ final class LocalDataController: ObservableObject {
                          GroceryImportSource.remindersListIDKey, GroceryImportSource.remindersListNameKey,
                           "autoScrollToResults.v1", "appearance.v1", "hasCollapsedShoppingCards.v1", "allItemsScope.v1", "allItemsGrouping.v1",
                           "allItemsRecentStoreOrder.v1", "allItemsRecentItemOrder.v1", "allItemsAddDestination.v1", "allItemsDraft.v1",
-                          Self.ingestedShareImportKey] {
+                          "shareLastAddDestination.v1", Self.ingestedShareImportKey] {
                 defaults.removeObject(forKey: key)
             }
             try diagnostics.clear()

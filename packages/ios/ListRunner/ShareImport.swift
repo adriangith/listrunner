@@ -17,6 +17,89 @@ struct ShareImportSnapshot: Codable, Equatable, Sendable {
     let preferredListID: UUID?
 }
 
+/// Destination preference, following plan.md: the last share destination,
+/// else the last-used Add destination (the snapshot's preferred list), else
+/// the first available entry. Pure UUID logic so both targets share it.
+enum ShareImportDestinationChoice {
+    static func preferredID(lastAddListID: UUID?, availableListIDs: [UUID]) -> UUID? {
+        if let lastAddListID, availableListIDs.contains(lastAddListID) { return lastAddListID }
+        return availableListIDs.first
+    }
+
+    static func selectedID(destinations: [ShareImportDestination],
+                           lastShareListID: UUID?, snapshotPreferredListID: UUID?) -> UUID? {
+        if let lastShareListID, destinations.contains(where: { $0.id == lastShareListID }) {
+            return lastShareListID
+        }
+        if let snapshotPreferredListID,
+           destinations.contains(where: { $0.id == snapshotPreferredListID }) {
+            return snapshotPreferredListID
+        }
+        return destinations.first?.id
+    }
+}
+
+/// Decoding shared payloads into text. Some apps (Paprika) vend their shared
+/// text only as archived data: an NSKeyedArchiver binary plist whose root
+/// object is an NSString/NSAttributedString. Interpreting those bytes as
+/// UTF-8 shows the plist innards as fake list lines, so archived payloads
+/// are unarchived first and anything still unreadable is dropped entirely.
+enum ShareTextDecoding {
+    /// Nil for empty text, binary-plist bytes shown as text, and text with
+    /// control characters or replacement characters a lossy decode leaves.
+    static func readableText(_ candidate: String) -> String? {
+        guard !candidate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !candidate.hasPrefix("bplist00") else { return nil }
+        for scalar in candidate.unicodeScalars {
+            if scalar.value == 0xFFFD { return nil }
+            if scalar.value < 32, scalar.value != 9, scalar.value != 10, scalar.value != 13 { return nil }
+            if (127...159).contains(scalar.value) { return nil }
+        }
+        return candidate
+    }
+
+    static func text(from data: Data) -> String? {
+        if let archived = text(fromKeyedArchive: data), let readable = readableText(archived) {
+            return readable
+        }
+        for encoding in [String.Encoding.utf8, .utf16] {
+            if let decoded = String(data: data, encoding: encoding),
+               let readable = readableText(decoded) {
+                return readable
+            }
+        }
+        return nil
+    }
+
+    private static func text(fromKeyedArchive data: Data) -> String? {
+        let isBinaryPlist = data.count >= 8 && data.prefix(8).elementsEqual("bplist00".utf8)
+        let isXMLPlist = data.count >= 5 && data.prefix(5).elementsEqual("<?xml".utf8)
+        guard isBinaryPlist || isXMLPlist,
+              let unarchiver = try? NSKeyedUnarchiver(forReadingFrom: data) else { return nil }
+        unarchiver.requiresSecureCoding = false
+        defer { unarchiver.finishDecoding() }
+        if let string = unarchiver.decodeObject(of: NSString.self, forKey: "root") {
+            return string as String
+        }
+        if let attributed = unarchiver.decodeObject(of: NSAttributedString.self, forKey: "root") {
+            return attributed.string
+        }
+        if let array = unarchiver.decodeObject(of: NSArray.self, forKey: "root") {
+            let strings = array.compactMap { $0 as? NSString }.map { $0 as String }
+            if !strings.isEmpty { return strings.joined(separator: "\n") }
+        }
+        if let dictionary = unarchiver.decodeObject(of: NSDictionary.self, forKey: "root") {
+            for key in ["root", "string", "text", "value"] {
+                if let string = dictionary[key] as? NSString { return string as String }
+                if let attributed = dictionary[key] as? NSAttributedString { return attributed.string }
+            }
+            let strings = dictionary.allValues.compactMap { $0 as? NSString }
+            if strings.count == 1, let only = strings.first { return only as String }
+        }
+        return nil
+    }
+}
+
 struct ShareImportRequest: Codable, Equatable, Sendable {
     let id: UUID
     let createdAt: Date
@@ -58,9 +141,10 @@ enum ShareTextParser {
     }
 
     static func lines(in text: String) -> [String] {
-        text.components(separatedBy: .newlines)
+        guard ShareTextDecoding.readableText(text) != nil else { return [] }
+        return text.components(separatedBy: .newlines)
             .map(cleanedLine)
-            .filter { !$0.isEmpty }
+            .filter { !$0.isEmpty && ShareTextDecoding.readableText($0) != nil }
     }
 
     /// One item per non-blank line; commas never split a line (the same rule
@@ -75,7 +159,8 @@ enum ShareTextParser {
         var items: [ShareTextItem] = []
         for rawLine in rawLines {
             let line = cleanedLine(rawLine)
-            guard !line.isEmpty, let grocery = parser.parseRecord(line)?.grocery else { continue }
+            guard !line.isEmpty, ShareTextDecoding.readableText(line) != nil,
+                  let grocery = parser.parseRecord(line)?.grocery else { continue }
             // Same duplicate rule ShoppingLists.stageAdd applies: matching
             // names merge when units match or either side has no amount.
             if let index = items.firstIndex(where: { item in
@@ -102,7 +187,7 @@ enum ShareTextParser {
     static func entries(fromLines rawLines: [String], parser: IngredientParser) -> [ParsedGrocery] {
         rawLines.compactMap { rawLine in
             let line = cleanedLine(rawLine)
-            guard !line.isEmpty else { return nil }
+            guard !line.isEmpty, ShareTextDecoding.readableText(line) != nil else { return nil }
             return parser.parseRecord(line)?.grocery
         }
     }
