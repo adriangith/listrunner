@@ -1,3 +1,105 @@
+## Paprika export copy removal; stale import notice on share open (11 December 2026)
+
+Branch `fix/remove-paprika-export-copy`, PR #30. App revision
+`a8b3b39ec985637ab5e7003677e61fd6332e3958`; later commits `5a43d36` and
+`a2c0bfc` change UI-test harness code only (no app sources). Request (user,
+from an iPhone 17e screenshot): “Now that reminders is no longer the route
+for paprika it no longer makes sense to talk about exporting.” The
+screenshot showed the Coles list just after opening from Paprika via the
+share sheet’s Open ListRunner button (status bar “◀ Paprika 4”), carrying a
+leftover banner: “No unchecked groceries found in your selected Reminders
+list. Export your groceries to this list first. Checked items aren’t
+imported.” with Dismiss / View instructions / Try again.
+
+**Copy removed (user-facing strings only; internal names and the stored
+`paprika` source value are unchanged).** Paprika reaches ListRunner through
+the share sheet now (PRs #19/#20/#23/#28), so no Reminders-import text,
+help or instructions tells anyone to export from Paprika or to “export your
+groceries” to a Reminders list. The Reminders import remains a general
+Apple Reminders source. Changed strings:
+
+- Empty import (`PaprikaImportError.noUncheckedItems`): “No unchecked
+  groceries found in your selected Reminders list. Export your groceries
+  to this list first. Checked items aren’t imported.” → “No unchecked
+  items in your selected Reminders list. Checked items aren’t imported.”
+- Already-imported (`noNewItems`): dropped “Export new groceries to your
+  Reminders list, then import again.”
+- Unreadable (`noReadableItems`): “your exported Apple reminders” →
+  “your Apple reminders”.
+- Import-from-Reminders screen: “Export first” section (“Export your
+  groceries to Apple Reminders, then choose that Reminders list below and
+  import.”) → “Choose your Reminders list below, then import.”
+- Collapsed “More about importing” help: the Paprika “Actions → Export to
+  Reminders” example and the Paprika export-guide link are replaced with
+  the share-sheet route (“In Paprika, tap Share, then choose ListRunner…”).
+- Empty list picker: “Export your groceries to Reminders, then try again”
+  → “Create or choose a Reminders list, then try again”; the “Suggested
+  for Paprika’s default grocery list” caption is removed (a list named
+  `Paprika` still sorts first in the picker).
+- Removal-result notices drop “Paprika is unchanged.”
+- `TestFlight/WhatToTest.en-US.txt` rewritten for the share route;
+  `plan.md`’s earlier rule (“Paprika’s Export to Reminders stays as an
+  example in the collapsed help”) is replaced by the 11 December revision,
+  and the README import sections updated to match.
+
+**Root cause of the screenshot banner.** Opening via
+`listrunner://lists/<id>` did **not** run a Reminders import: the URL path
+(`ListRunnerApp.onOpenURL` → `WidgetNavigation` →
+`ShoppingRootScreen.navigateFromWidget`) only drains the share queue and
+selects the destination, and every `importPaprika()` call site is an
+explicit user action (Import row, instructions/import-setup completion,
+Settings import, list-picker completion, Try again). The banner was
+leftover `@State` (`notice`/`importFailure`) in the destination
+`GroceryListScreen` from an earlier Reminders import attempt: the app had
+been suspended (not terminated) while Paprika was used, so the stale
+failure — View instructions / Try again included — resurfaced over the
+list the share opened. Fix: `navigateFromWidget` now stamps an external
+open epoch (`externalListOpenOwner`/`externalListOpenID`) passed to the
+destination screen as `routeOpenID`; when it changes, the screen clears
+`notice` and `importFailure`. An external open therefore neither re-runs
+nor resurfaces a Reminders import.
+
+**Regression test.** `testPaprikaExternalListOpenClearsStaleImportNotice`
+raises the empty-fixture failure banner, then fires the same
+`WidgetNavigation` request the URL delivers via a DEBUG-only
+`--list-route-proof` overlay button in the root (same proof pattern as
+`--share-open-proof`), and asserts the notice and its recovery buttons are
+gone and the list is unchanged. Two pre-existing harness-rot fixes were
+needed for the affected tests to run at all: relaunching Paprika failure
+tests in the same UI-test session (rotating the session UUID landed on the
+welcome screen with fresh defaults) and scrolling Settings to the Import
+source row before tapping it (the Importing section sits below the fold
+on some simulators).
+
+**Offline checks (Linux).** Core: 90/90 tests and typecheck pass. Python:
+bundled-resources 9/9, release-metadata 6/6, store-expansion,
+store-categories and cloud-ci pass. JavaScript: 576/576 tests pass
+(including nightly-beta).
+
+**Mac checks.** At `a2c0bfc`: `run-recovery-tests.sh` 2021 native checks
+pass; `run-parser-tests.sh` 162 fixtures + 884 dictionary aliases pass.
+Simulator build (`xcodebuild build`, derived data outside the checkout)
+succeeded with zero errors; `verify-bundled-resources.py` PASS (35 JSON +
+1 JavaScript byte-identical, no legacy `-v2` copies). Focused UI tests on
+the dedicated ShareOpenSim simulator (an earlier shared-simulator run
+failed in welcome/setup under machine load; the Mac also rebooted during
+the session): the new stale-notice regression test, the failures/idempotent/
+guided/cancelled/counts/removal/named-list/empty-list Paprika tests (9)
+pass, as do the share-import regression tests
+`testPaprikaShareImportAddsItemsToColes` and
+`testNotesShareImportStripsMarkersAndAddsItemsToColes`. A failed attempt
+on a fresh iOS 27.0 simulator could not run this build (missing
+AppIntents framework in that runtime); the 27.2 simulator is the gate.
+
+**OpenPencil.** The desktop app was not connected (“not connected”) when
+checked, so the “List Runner — iOS 27” design was not updated to the new
+copy; the shipped screens match the wording above, and drawing them in
+OpenPencil remains pending a running app.
+
+**Physical iPhone install.** To follow after merge (in-place install on
+the iPhone 17e via the path-guarded desktop Xcode route, data kept, PID
+verified); recorded in a follow-up VALIDATION entry.
+
 ## Share-sheet Open button (11 December 2026)
 
 Branch `feat/share-open-list-button`, tested app revision

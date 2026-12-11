@@ -502,8 +502,8 @@ struct PaprikaImportInstructionsScreen: View {
 
     var body: some View {
         List {
-            Section("Export first") {
-                Text("Export your groceries to Apple Reminders, then choose that Reminders list below and import.")
+            Section {
+                Text("Choose your Reminders list below, then import.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -552,8 +552,7 @@ struct PaprikaImportInstructionsScreen: View {
                     } else {
                         Text("Marking an item Added checks its linked reminder. Pending or Skipped unchecks it. Editing an item updates its linked reminder. These updates are best effort, not ongoing sync.")
                     }
-                    Text("For example, in Paprika, open your grocery list and choose Actions → Export to Reminders. Paprika’s default list exports to ‘Paprika’; named lists usually use their own name. Re-exporting the same groceries may create duplicates. Existing ListRunner items aren’t refreshed.")
-                    Link("Paprika’s export guide", destination: URL(string: "https://www.paprikaapp.com/help/ios/#grocerylistactions")!)
+                    Text("From Paprika, tap Share, then choose ListRunner to add the shared text directly. Sharing the same items again merges matching items. A Reminders import doesn’t refresh existing ListRunner items.")
                 }
             }
         }
@@ -590,7 +589,7 @@ struct PaprikaRemindersListScreen: View {
                 }
                 Button("Try again") { Task { await loadLists() } }
             } else if !loading && lists.isEmpty {
-                Text("No Reminders lists are available. Export your groceries to Reminders, then try again.")
+                Text("No Reminders lists are available. Create or choose a Reminders list, then try again.")
                 Button("Refresh lists") { Task { await loadLists() } }
             }
             Section("Reminders lists") {
@@ -602,9 +601,6 @@ struct PaprikaRemindersListScreen: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(list.name)
                             Text(list.account).font(.caption).foregroundStyle(.secondary)
-                            if list.name == "Paprika" {
-                                Text("Suggested for Paprika’s default grocery list").font(.caption).foregroundStyle(.secondary)
-                            }
                             if removeAfterImport && !list.allowsRemoval {
                                 Text("Read-only. Go back and turn off removal to import from this list.").font(.caption)
                             }

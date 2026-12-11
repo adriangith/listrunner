@@ -5519,11 +5519,20 @@ final class StoreSelectionTests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label == %@", message)).firstMatch
     }
 
+    private func tapImportSourceSetting() {
+        // The Importing section can sit below the fold in Settings; scroll
+        // until its row is rendered before tapping.
+        let source = app.buttons["import-source-setting"]
+        for _ in 0..<6 where !source.exists { app.swipeUp() }
+        XCTAssertTrue(source.waitForExistence(timeout: 5), app.debugDescription)
+        source.tap()
+    }
+
     private func openPaprikaOptionsFromSettings() {
         app.buttons["Settings"].tap()
         XCTAssertFalse(app.switches["remove-reminders-after-import"].exists)
         XCTAssertFalse(app.buttons["paprika-reminders-list-setting"].exists)
-        app.buttons["import-source-setting"].tap()
+        tapImportSourceSetting()
         app.buttons["import-source-paprika"].tap()
         XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5))
     }
@@ -5578,10 +5587,10 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertFalse(row("milk", status: "Pending").exists)
 
         app.buttons["Settings"].tap()
-        app.buttons["import-source-setting"].tap()
+        tapImportSourceSetting()
         app.buttons["import-source-paprika"].tap()
         app.switches["remove-reminders-after-import"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertTrue(app.staticTexts["Export your groceries to Apple Reminders, then choose that Reminders list below and import."].exists)
+        XCTAssertTrue(app.staticTexts["Choose your Reminders list below, then import."].exists)
         confirmPaprikaImport()
         app.buttons["paprika-reminders-list-fixture-paprika"].tap()
         XCTAssertTrue(app.buttons["import-from-paprika"].waitForExistence(timeout: 5), "Settings setup returns all the way to the list")
@@ -5590,7 +5599,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(input.value as? String, "Draft groceries")
 
         app.buttons["Settings"].tap()
-        app.buttons["import-source-setting"].tap()
+        tapImportSourceSetting()
         app.buttons["import-source-paprika"].tap()
         XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5), "Instructions remain available after importing")
         app.swipeUp()
@@ -5615,7 +5624,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(row("bread", status: "Pending").exists)
 
         app.buttons["Import from Reminders"].tap()
-        XCTAssertTrue(importNotice("These items are already in your list. Export new groceries to your Reminders list, then import again. Existing items aren’t refreshed.").waitForExistence(timeout: 5))
+        XCTAssertTrue(importNotice("These items are already in your list. Existing items aren’t refreshed.").waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "milk, quantity 2 l")).count, 1)
 
         app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "Actions for milk")).firstMatch.tap()
@@ -5631,10 +5640,11 @@ final class StoreSelectionTests: XCTestCase {
     func testPaprikaImportFailuresKeepTheCurrentList() {
         for (fixture, expectedNotice) in [("accessDenied", "Allow full Reminders access in Settings so ListRunner can read and manage your imported reminders. Your list is unchanged."),
                                           ("accessError", "Could not access Apple Reminders. Try again. Your list is unchanged. You can still type or paste groceries."),
-                                          ("empty", "No unchecked groceries found in your selected Reminders list. Export your groceries to this list first. Checked items aren’t imported."),
-                                          ("blank", "No readable new groceries found. Check that your exported Apple reminders have grocery names, then try again. Your list is unchanged.")] {
+                                          ("empty", "No unchecked items in your selected Reminders list. Checked items aren’t imported."),
+                                          ("blank", "No readable new groceries found. Check that your Apple reminders have grocery names, then try again. Your list is unchanged.")] {
             app.terminate()
-            app.launchEnvironment["LISTRUNNER_UI_TEST_SESSION"] = UUID().uuidString
+            // Relaunch in the same UI-test session: rotating the session
+            // UUID would land on the welcome screen with fresh defaults.
             app.launchEnvironment["LISTRUNNER_PAPRIKA_TEST_FIXTURE"] = "enabled"
             app.launch()
             openPaprikaOptionsFromSettings()
@@ -5657,6 +5667,39 @@ final class StoreSelectionTests: XCTestCase {
         }
     }
 
+    func testPaprikaExternalListOpenClearsStaleImportNotice() {
+        // Regression (11 December 2026): after opening via the share sheet's
+        // Open ListRunner button (listrunner://lists/<id>), a leftover
+        // Reminders import failure banner from before the app was
+        // backgrounded was still showing over the destination list. The URL
+        // route never ran an import — the banner was stale view state — so
+        // an external open now clears it. The DEBUG-only
+        // --list-route-proof button fires the same WidgetNavigation request
+        // the URL delivers.
+        // Choose the fixture Reminders list once (same UI-test session, so
+        // the welcome-completed setup from setUp survives the relaunch),
+        // then relaunch with the empty fixture to raise the failure notice.
+        openPaprikaOptionsFromSettings()
+        app.buttons["paprika-reminders-list-setting"].tap()
+        app.buttons["paprika-reminders-list-fixture-paprika"].tap()
+        app.terminate()
+        app.launchEnvironment["LISTRUNNER_PAPRIKA_TEST_FIXTURE"] = "empty"
+        app.launchArguments = ["--list-route-proof"]
+        app.launch()
+        selectPaprikaSource()
+        let emptyNotice = "No unchecked items in your selected Reminders list. Checked items aren’t imported."
+        XCTAssertTrue(importNotice(emptyNotice).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["paprika-view-instructions"].exists)
+        let proofButton = app.buttons["list-route-proof-button"]
+        XCTAssertTrue(proofButton.waitForExistence(timeout: 5), app.debugDescription)
+        proofButton.tap()
+        XCTAssertTrue(importNotice(emptyNotice).waitForNonExistence(timeout: 5),
+                      "External list open must clear the stale import notice, not resurface it")
+        XCTAssertFalse(app.buttons["paprika-view-instructions"].exists)
+        XCTAssertFalse(app.buttons["paprika-retry"].exists)
+        XCTAssertTrue(row("Coles fixture item", status: "Pending").exists)
+    }
+
     func testPaprikaImportReportsNewAndAlreadyImportedCounts() {
         selectPaprikaSource()
         XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 5))
@@ -5673,7 +5716,7 @@ final class StoreSelectionTests: XCTestCase {
         app.launch()
         app.buttons["import-from-paprika"].tap()
         XCTAssertTrue(app.navigationBars["Choose Reminders list"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["No Reminders lists are available. Export your groceries to Reminders, then try again."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No Reminders lists are available. Create or choose a Reminders list, then try again."].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["import-from-paprika"].exists, "A failed retry keeps the last successful source")
         XCTAssertTrue(row("apples", status: "Pending").exists)
@@ -5688,7 +5731,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(importNotice("Imported reminders are removed after saving.").waitForExistence(timeout: 5))
         confirmPaprikaImport()
         app.buttons["paprika-reminders-list-fixture-paprika"].tap()
-        XCTAssertTrue(importNotice("Groceries added to your Coles list: 2. Removed their reminders from ‘Paprika’. Paprika is unchanged.").waitForExistence(timeout: 5))
+        XCTAssertTrue(importNotice("Groceries added to your Coles list: 2. Removed their reminders from ‘Paprika’.").waitForExistence(timeout: 5))
         openPaprikaOptionsFromSettings()
         removal.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: removal)
@@ -5714,7 +5757,7 @@ final class StoreSelectionTests: XCTestCase {
         chooseRemindersList("fixture-weekly")
         XCTAssertTrue(row("eggs", status: "Pending").waitForExistence(timeout: 5))
         XCTAssertFalse(row("milk", status: "Pending").exists, "Only the selected named list is imported")
-        XCTAssertTrue(importNotice("Groceries added to your Coles list: 1. Removed their reminders from ‘Weekly Shopping’. Paprika is unchanged.").waitForExistence(timeout: 5))
+        XCTAssertTrue(importNotice("Groceries added to your Coles list: 1. Removed their reminders from ‘Weekly Shopping’.").waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
         openPaprikaOptionsFromSettings()
