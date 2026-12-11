@@ -96,9 +96,24 @@ checked, so the “List Runner — iOS 27” design was not updated to the new
 copy; the shipped screens match the wording above, and drawing them in
 OpenPencil remains pending a running app.
 
-**Physical iPhone install.** To follow after merge (in-place install on
-the iPhone 17e via the path-guarded desktop Xcode route, data kept, PID
-verified); recorded in a follow-up VALIDATION entry.
+**Physical iPhone install — done.** PR #30 merged as `a4abbf1`; the Mac
+main worktree was fast-forwarded to it and left clean. Desktop Xcode
+(MCP RunProject on the path-verified workspace
+`/Users/adrianzafir/Projects/listrunner-worktrees/main/packages/ios/ListRunner.xcodeproj`,
+scheme ListRunner, destination explicitly Adrian’s iPhone) built with zero
+errors, installed in place (same bundle ID `com.adrianzafir.listrunner`,
+data preserved) and launched PID 94888, confirmed by `devicectl` process
+listing on `00008150-001402660A9BC01C`. The build log compiles
+`GroceryListScreen.swift` from the main worktree (one pre-existing
+`resignFirstResponder()` unused-result warning); the signed
+Debug-iphoneos app (timestamp 11 December 18:00, codesign deep/strict
+PASS, team KWV4SPU7LX) passes the bundled-resource verifier (35 JSON +
+1 JavaScript). The Mac rebooted once during the session (before this
+install); simulator evidence above was gathered after it settled.
+**Acceptance check for the user:** open ListRunner from Paprika through
+the share sheet’s Open ListRunner button again and look at the Coles
+list — no export wording, and no stale Reminders failure banner. The
+OpenPencil design update remains pending a running OpenPencil app.
 
 ## Share-sheet Open button (11 December 2026)
 
