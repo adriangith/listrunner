@@ -48,6 +48,10 @@
 		A10000000000000000000013 /* StoreConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* StoreConfiguration.swift */; };
 		A10000000000000000000014 /* ShoppingLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* ShoppingLists.swift */; };
 		A10000000000000000000015 /* StoreSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000015 /* StoreSessions.swift */; };
+		A50000000000000000000091 /* SyncModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000091 /* SyncModel.swift */; };
+		A50000000000000000000092 /* SyncFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000092 /* SyncFeature.swift */; };
+		A50000000000000000000093 /* SyncSidecar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000093 /* SyncSidecar.swift */; };
+		A50000000000000000000094 /* PrivateCloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000094 /* PrivateCloudSync.swift */; };
 		A10000000000000000000016 /* Resources/coles.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000016 /* Resources/coles.json */; };
 		A10000000000000000000017 /* Resources/woolworths.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000017 /* Resources/woolworths.json */; };
 		A10000000000000000000018 /* PaprikaReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000018 /* PaprikaReminders.swift */; };
@@ -149,6 +153,7 @@
 		B10000000000000000000012 /* RecoveryServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryServices.swift; sourceTree = "<group>"; };
 		BD2100000000000000000001 /* SharedShoppingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShoppingStore.swift; sourceTree = "<group>"; };
 		BD2100000000000000000002 /* ListRunner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ListRunner.entitlements; sourceTree = "<group>"; };
+		BD2100000000000000000003 /* ListRunnerRelease.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ListRunnerRelease.entitlements; sourceTree = "<group>"; };
 		BD2100000000000000000003 /* WidgetShoppingData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShoppingData.swift; sourceTree = "<group>"; };
 		BD2100000000000000000004 /* WidgetActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetActions.swift; sourceTree = "<group>"; };
 		BD2200000000000000000001 /* ShoppingWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingWidgets.swift; sourceTree = "<group>"; };
@@ -163,6 +168,10 @@
 		B10000000000000000000013 /* StoreConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreConfiguration.swift; sourceTree = "<group>"; };
 		B10000000000000000000014 /* ShoppingLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingLists.swift; sourceTree = "<group>"; };
 		B10000000000000000000015 /* StoreSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSessions.swift; sourceTree = "<group>"; };
+		B50000000000000000000091 /* SyncModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncModel.swift; sourceTree = "<group>"; };
+		B50000000000000000000092 /* SyncFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncFeature.swift; sourceTree = "<group>"; };
+		B50000000000000000000093 /* SyncSidecar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSidecar.swift; sourceTree = "<group>"; };
+		B50000000000000000000094 /* PrivateCloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCloudSync.swift; sourceTree = "<group>"; };
 		B10000000000000000000016 /* Resources/coles.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/coles.json; sourceTree = "<group>"; };
 		B10000000000000000000017 /* Resources/woolworths.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/woolworths.json; sourceTree = "<group>"; };
 		B10000000000000000000018 /* PaprikaReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaprikaReminders.swift; sourceTree = "<group>"; };
@@ -295,6 +304,7 @@
 				B10000000000000000000012 /* RecoveryServices.swift */,
 				BD2100000000000000000001 /* SharedShoppingStore.swift */,
 				BD2100000000000000000002 /* ListRunner.entitlements */,
+				BD2100000000000000000003 /* ListRunnerRelease.entitlements */,
 				BD2100000000000000000003 /* WidgetShoppingData.swift */,
 				BD2100000000000000000004 /* WidgetActions.swift */,
 				BD2100000000000000000005 /* ShareImport.swift */,
@@ -302,6 +312,10 @@
 				B10000000000000000000013 /* StoreConfiguration.swift */,
 				B10000000000000000000014 /* ShoppingLists.swift */,
 				B10000000000000000000015 /* StoreSessions.swift */,
+				B50000000000000000000091 /* SyncModel.swift */,
+				B50000000000000000000092 /* SyncFeature.swift */,
+				B50000000000000000000093 /* SyncSidecar.swift */,
+				B50000000000000000000094 /* PrivateCloudSync.swift */,
 				B10000000000000000000016 /* Resources/coles.json */,
 				B10000000000000000000017 /* Resources/woolworths.json */,
 				B10000000000000000000018 /* PaprikaReminders.swift */,
@@ -557,6 +571,10 @@
 				A10000000000000000000013 /* StoreConfiguration.swift in Sources */,
 				A10000000000000000000014 /* ShoppingLists.swift in Sources */,
 				A10000000000000000000015 /* StoreSessions.swift in Sources */,
+				A50000000000000000000091 /* SyncModel.swift in Sources */,
+				A50000000000000000000092 /* SyncFeature.swift in Sources */,
+				A50000000000000000000093 /* SyncSidecar.swift in Sources */,
+				A50000000000000000000094 /* PrivateCloudSync.swift in Sources */,
 				A10000000000000000000018 /* PaprikaReminders.swift in Sources */,
 				A10000000000000000000019 /* IngredientQuantity.swift in Sources */,
 				A10000000000000000000020 /* IngredientParseResult.swift in Sources */,
@@ -682,7 +700,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunnerRelease.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = KWV4SPU7LX;
@@ -707,7 +725,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunnerRelease.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = KWV4SPU7LX;
@@ -759,7 +777,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = ListRunner/ListRunnerRelease.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = KWV4SPU7LX;

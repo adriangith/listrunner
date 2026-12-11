@@ -230,6 +230,12 @@ Branch `feat/siri-support` merged current `main` (`009f4e5`: App Group storage `
 - **Behaviour (`SiriIntentTests`, AppIntentsTesting, iOS 27):** the new test in `ListRunnerUITests` passed at `6b07dc3` against the installed simulator app with the isolated `stores` fixture. `suggestedEntities()` returned Coles/Bunnings/Woolworths with Inbox absent; Add Items (`eggs and milk`, Coles) returned `[eggs, milk]`; Read List returned `[eggs, milk, 2 Coles fixture item]`; Open List brought the app forward on Coles with the added row visible.
 - **Not re-exercised:** real voice Siri on a device (each phrase, with/without a list name, under each `Add to` setting) and Open List from a cold launch — the November Shortcuts-app checks above remain the evidence for spoken-dialogue behaviour. No physical-iPhone install, TestFlight/Xcode Cloud action, or App Store Connect change was made; App Intents need no Siri capability (entitlements unchanged: App Groups only).
 
+## iCloud sync and list sharing: sync model (25 November 2026)
+
+Branch `feat/list-sharing`, tested in Mac worktree `~/Projects/listrunner-worktrees/list-sharing` (offline only; no iCloud account, capability or network involved yet).
+
+- `dbe6698`: `run-sync-tests.sh` passed (163 checks: zone and record names, list aliases, zone placement, copy planning, field-level merge including order independence and same-instant ties, deletes winning, and the CloudKit record format with malformed input); `run-recovery-tests.sh` passed (1983 checks); generic iOS Simulator app build succeeded with no errors or `SyncModel.swift` warnings.
+
 ## Inbox list (17 November 2026)
 
 Branch `feat/inbox-list`, tested in Mac worktree `~/Projects/listrunner-worktrees/inbox-list` on simulator iPhone 18 Pro `BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F`.
@@ -4336,3 +4342,73 @@ hierarchy dump to one UI assertion message. Spec: `plan.md` → Multi-store item
   Existing UI tests that asserted the old Move dialog were
   rewritten for Lists…; there is no dedicated UI test yet for sharing one item across two
   stores, Remove from [store], or multi-store Add on All items (covered by native tests only).
+
+## iCloud sync and list sharing — steps 1–3 (11 December 2026)
+
+Branch `feat/list-sharing` (steps 1–2 from November, `main` merged in at
+`5a9e82f`). Spec: `plan.md` → iCloud sync and list sharing (updated for the
+App Group store from `b7f98b6` and for separate lists needing schema V6 —
+`main`'s V5 models are unchanged from V4). Everything stays behind
+`SyncFeature`: **OFF by default in Release builds**
+(`releaseEnabled = false`) until step 7's two-account device test passes;
+Debug/UI-test builds may turn it on.
+
+- **Step 2 (already on branch):** `SyncModel.swift` zones/records/merge with
+  offline tests — 163 checks pass.
+- **Step 3 (this change):** private-database sync across own devices.
+  `SyncSidecar.swift` (last-synced state, per-field stamps, send planner,
+  pending memberships, atomic JSON beside the store in the App Group),
+  `PrivateCloudSync.swift` (`CKSyncEngine` over the private database;
+  SwiftData stays the only store/UI source), Settings → **iCloud** toggle
+  (hidden in Release), store auto-enable when synced rows arrive, and
+  Reset Local Data clearing the sidecar. Offline: 26 sidecar/feature checks
+  pass (`tests/run-sync-tests.sh`, now also compiled into the recovery
+  harness). Simulator: Debug build succeeds; the focused UI test
+  `testICloudSyncSettingDefaultsOnAndPersists` passes (defaults on in
+  Debug, persists across relaunch, app fully usable with no iCloud
+  account). Bundled-resource verifier passes (35 JSON + 1 JS).
+  `ci_post_clone.sh` passes at `c050968` (42 Node tests, native recovery
+  suite 2013 checks, metadata/store/cloud checks); `ci_post_xcodebuild.sh`
+  archive audit passes on the Release archive; Release archive builds.
+- **CloudKit mirroring guard (lead requirement):** every
+  `ModelConfiguration` in app and extensions sets `cloudKitDatabase: .none`
+  explicitly (App Group store, test/default stores) — SwiftData mirroring
+  stays off and failed store loading otherwise (Core Data 134060, found by
+  the UI test). Proven by audit (only four construction sites, all
+  `.none`) and `test_every_model_configuration_disables_cloudkit_mirroring`
+  in `tests/test-release-metadata.py` (6/6 pass).
+- **Entitlement scope guard:** the iCloud container entitlement is carried
+  only by the app target's Debug configuration
+  (`ListRunner.entitlements`); Release app and both extensions use the
+  App-Group-only `ListRunnerRelease.entitlements` (share keeps its own).
+  Proven by `test_icloud_entitlement_only_where_sync_may_run` and by
+  `codesign -d --entitlements` on the GUI-signed Debug device build (app:
+  iCloud container + CloudKit + App Group; widgets/share appexes: no
+  iCloud). Unsigned archives embed no entitlements; what the nightly
+  signs in Release is therefore unchanged by this step.
+- **Registration (developer account, cleared scope only):** the public
+  ASC API cannot create or read CloudKit containers (`/v1/containers`
+  404) and rejects capability PATCHes (409) for this key, so the
+  container was registered via the desktop Xcode route: a path-guarded
+  GUI Debug device build ("Any iOS Device", automatic signing) on
+  11 December regenerated the development profile
+  `2084ecda-c19c-4dc9-99af-af56ed55f4db` ("iOS Team Provisioning Profile:
+  com.adrianzafir.listrunner") containing
+  `com.apple.developer.icloud-container-identifiers =
+  [iCloud.com.adrianzafir.listrunner]` and CloudKit service, and the
+  signed app embeds exactly that. The widgets development profile was
+  also regenerated (`33d220e7-…`) because its entitlements file changed
+  (App Group only, no iCloud). **Push Notifications was not registered**
+  — nothing carries `aps-environment` yet and step 3 uses no
+  subscriptions; it registers with step 4 by the same route. No
+  certificates were revoked/replaced, no production schema deploy, no
+  TestFlight/Xcode Cloud action, nothing installed on a phone. ASC
+  read-backs used: bundle ID list (`com.adrianzafir.listrunner` =
+  `A87LGCQQKX`), bundle ID GET, profiles list.
+- **Not verified:** any live CloudKit traffic. No iCloud account exists
+  in the simulator, so fetch/send/merge against a real container,
+  change-tag behaviour on updates, and multi-device convergence remain
+  unproven until step 7's two-account device test (needs a second Apple
+  Account, and the production schema deploy). The planner, sidecar
+  persistence, record format, merge rules, entitlement/profile wiring
+  and Release-off behaviour are proven offline/simulator as above.

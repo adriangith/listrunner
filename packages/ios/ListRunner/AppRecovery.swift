@@ -257,6 +257,7 @@ struct SettingsOverviewScreen: View {
     @AppStorage(GroceryImportSource.preferenceKey) private var importSourceID = ""
     @AppStorage("appearance.v1") private var appearance = "system"
     @AppStorage(SiriDefaultList.preferenceKey) private var siriDefaultList = SiriDefaultList.inbox.rawValue
+    @AppStorage(SyncFeature.preferenceKey) private var icloudSyncEnabled = true
     let importInProgress: Bool
     let importDestinationName: String
     let onOpenStoreList: (StoreID) -> Void
@@ -350,6 +351,19 @@ struct SettingsOverviewScreen: View {
             } footer: {
                 Text(siriFooter)
             }
+            if SyncFeature.available {
+                Section {
+                    Toggle("iCloud Sync", isOn: $icloudSyncEnabled)
+                        .accessibilityIdentifier("icloud-sync-setting")
+                        .onChange(of: icloudSyncEnabled) { _ in
+                            LocalDataController.forApp().refreshSync()
+                        }
+                } header: {
+                    Text("iCloud")
+                } footer: {
+                    Text("Your lists sync through your iCloud account across your devices. Turning this off keeps everything on this device and stops syncing; it does not delete your iCloud data.")
+                }
+            }
             Section {
                 Toggle("Auto-scroll to results", isOn: Binding(
                     get: { visibility.autoScrollToResults },
@@ -388,7 +402,9 @@ struct SettingsOverviewScreen: View {
                 }
             }
             Section("Privacy") {
-                Text("Your lists stay on this device. Each store has its own list, browser session, reset and automation capabilities. Store account status is managed by the retailer; ListRunner does not read your credentials.")
+                Text(SyncFeature.available && icloudSyncEnabled
+                    ? "Your lists stay on this device unless iCloud Sync is on, in which case they sync through your iCloud account. Each store has its own list, browser session, reset and automation capabilities. Store account status is managed by the retailer; ListRunner does not read your credentials."
+                    : "Your lists stay on this device. Each store has its own list, browser session, reset and automation capabilities. Store account status is managed by the retailer; ListRunner does not read your credentials.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

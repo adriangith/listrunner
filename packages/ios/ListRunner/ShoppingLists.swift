@@ -57,6 +57,11 @@ final class GroceryList {
         storeID = store.rawValue
     }
 
+    init(id: UUID, storeID: String) {
+        self.id = id
+        self.storeID = storeID
+    }
+
     // `storeID` keeps its stored name for schema compatibility; the Inbox
     // record uses the reserved owner value "inbox".
     init(owner: ListOwner) {
