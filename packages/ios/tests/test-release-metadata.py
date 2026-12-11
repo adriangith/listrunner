@@ -1,4 +1,5 @@
 import plistlib
+import re
 import unittest
 from pathlib import Path
 
@@ -27,6 +28,56 @@ class ReleaseMetadataTests(unittest.TestCase):
         rule = extension["NSExtensionAttributes"]["NSExtensionActivationRule"]
         self.assertTrue(rule["NSExtensionActivationSupportsText"])
         self.assertEqual(set(rule), {"NSExtensionActivationSupportsText"})
+
+    def test_every_model_configuration_disables_cloudkit_mirroring(self):
+        # Lead guard: SwiftData must never start its own CloudKit mirroring
+        # (it conflicts with the unique attributes and the CKSyncEngine
+        # layer is the only sync path). Every ModelConfiguration in the
+        # app and extensions must say cloudKitDatabase: .none explicitly.
+        roots = [Path(__file__).resolve().parents[1] / name
+                 for name in ("ListRunner", "ListRunnerWidgets", "ListRunnerShare")]
+        offenders = []
+        for root in roots:
+            for swift in root.rglob("*.swift"):
+                for line in swift.read_text().splitlines():
+                    stripped = line.strip()
+                    if "ModelConfiguration(" in line and not stripped.startswith("//"):
+                        if "cloudKitDatabase: .none" not in line:
+                            offenders.append(f"{swift.name}: {stripped}")
+        self.assertEqual(offenders, [])
+
+    def test_icloud_entitlement_only_where_sync_may_run(self):
+        # The iCloud container entitlement may only be carried by the app
+        # target's Debug configuration until the container is registered
+        # and the feature switch is flipped for Release (step 7). Release
+        # builds and both extensions keep today's App-Group-only file, so
+        # the nightly TestFlight archive cannot break on an unregistered
+        # container.
+        ios = Path(__file__).resolve().parents[1]
+        project = (ios / "ListRunner.xcodeproj" / "project.pbxproj").read_text()
+        blocks = re.findall(
+            r"/\* (Debug|Release) \*/ = \{\s*isa = XCBuildConfiguration;(.*?)name = \1;",
+            project, re.S)
+        checked = 0
+        for config, body in blocks:
+            entitlements = re.search(r"CODE_SIGN_ENTITLEMENTS = ([^;]+);", body)
+            bundle_id = re.search(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", body)
+            if not entitlements or not bundle_id:
+                continue
+            checked += 1
+            path = ios / entitlements.group(1)
+            values = plistlib.loads(path.read_bytes())
+            carries_icloud = "com.apple.developer.icloud-container-identifiers" in values
+            may_carry = (bundle_id.group(1) == "com.adrianzafir.listrunner"
+                         and config == "Debug")
+            self.assertEqual(
+                carries_icloud, may_carry,
+                f"{bundle_id.group(1)} ({config}) via {entitlements.group(1)}")
+            if carries_icloud:
+                self.assertEqual(
+                    values["com.apple.developer.icloud-container-identifiers"],
+                    ["iCloud.com.adrianzafir.listrunner"])
+        self.assertGreater(checked, 0)
 
     def test_app_groups_match_between_app_and_share_extension(self):
         ios = Path(__file__).resolve().parents[1]
