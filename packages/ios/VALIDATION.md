@@ -4754,3 +4754,27 @@ still OFF; no entitlement changes.
   deletions this person may not be permitted to make in a foreign zone),
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
+
+## Previous-entry suggestions and card search glyph (11 December 2026)
+
+Branch `feat/add-item-suggestions-search`. On-device only; no schema
+change. Behaviour in `plan.md` (11 December 2026).
+
+- **Suggestions.** Add-products chips suggest current items plus a
+  500-entry history recorded on successful manual adds (cleared by Reset
+  Local Data). Case-insensitive whole-name prefix, then word prefix;
+  frequency then recency. Tapping fills the current segment only.
+- **Search glyph.** The selected shopping card's magnifying-glass button
+  focuses the store JSON `search.fieldSelector` field; when absent it
+  reloads the item's original search via the existing reload path, then
+  focuses. Coles and Woolworths ship initial selectors; nothing is
+  hardcoded per store in Swift.
+- **Checks (Linux):** `tests/search-field-focus.test.mjs` 5/5 (DOM
+  fixtures using each store's bundled selector and the exact bundled
+  focus script), results-scroll suite 53/53, bundled-resources 9/9,
+  store-onboarding 21/21. NativeRecoveryTests and Mac build/UI results
+  recorded below after the Mac run.
+- **Not verified:** live Coles/Woolworths search fields (retailer pages
+  are bot-blocked from this host; selectors are fixture-proved, not
+  live-proved), and keyboard presentation after programmatic focus on a
+  physical device.

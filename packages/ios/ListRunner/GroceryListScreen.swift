@@ -945,7 +945,25 @@ private struct ProductEntrySection<AddButton: View>: View {
     var onEditorFrame: (CGRect) -> Void = { _ in }
     var onActionsFrame: (CGRect) -> Void = { _ in }
     var onManualScroll: () -> Void = {}
+    // Current on-device items offered as previous-entry suggestions while
+    // typing. History (cleared/deleted entries) loads from the same
+    // defaults suite Reset Local Data clears.
+    var existingSuggestions: [ItemSuggestions.ExistingItem] = []
+    var historyDefaults: UserDefaults = .standard
+    @State private var historyEntries: [ItemEntryHistory.Entry] = []
     @ViewBuilder let addButton: () -> AddButton
+
+    private var suggestions: [String] {
+        guard isFocused else { return [] }
+        let candidates = ItemSuggestions.candidates(history: historyEntries,
+                                                    existing: existingSuggestions)
+        return ItemSuggestions.suggestions(query: ItemSuggestions.currentSegment(in: text),
+                                           candidates: candidates)
+    }
+
+    private func reloadHistory() {
+        historyEntries = ItemEntryHistory.load(defaults: historyDefaults)
+    }
 
     var body: some View {
         Section("Add products") {
@@ -963,6 +981,32 @@ private struct ProductEntrySection<AddButton: View>: View {
                 }
                 .padding(.vertical, 4)
                 .id("product-entry-editor")
+            if !suggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            Button {
+                                text = ItemSuggestions.applying(suggestion: suggestion, to: text)
+                            } label: {
+                                Text(suggestion)
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(Color.secondary.opacity(0.14), in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Suggestion: \(suggestion)")
+                            .accessibilityHint("Fills the current product name")
+                            .accessibilityIdentifier("product-entry-suggestion")
+                        }
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .id("product-entry-suggestions")
+            }
             ProductEntryActionsLayout(preferStacked: dynamicTypeSize.isAccessibilitySize) {
                 if showsImport {
                 Button(action: onImport) {
@@ -991,6 +1035,13 @@ private struct ProductEntrySection<AddButton: View>: View {
                 if let frame { onActionsFrame(frame) }
             }
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        }
+        .onAppear { reloadHistory() }
+        .onChange(of: existingSuggestions.count) { _, _ in reloadHistory() }
+        .onChange(of: text) { _, value in
+            // A successful add clears the draft after recording history;
+            // reload then so the next typed segment sees the new entry.
+            if value.isEmpty { reloadHistory() }
         }
     }
 }
@@ -1596,6 +1647,11 @@ private struct AllItemsScreen: View {
     private var recency: [ListOwner] {
         recentStoreOrderRawValue.split(separator: ",").compactMap { ListOwner(rawValue: String($0)) }
     }
+    private var entryHistoryDefaults: UserDefaults { LocalDataController.forApp().defaults }
+    private var suggestionExistingItems: [ItemSuggestions.ExistingItem] {
+        let ranks = ItemPromotionOrder.ranks(recentItemOrderRawValue)
+        return allItems.map { ItemSuggestions.ExistingItem(name: $0.name, promotionRank: ranks[$0.id]) }
+    }
 
     private var groups: [AllItemsGroup] {
         let itemRanks = ItemPromotionOrder.ranks(recentItemOrderRawValue)
@@ -1757,7 +1813,8 @@ private struct AllItemsScreen: View {
                     let heightChanged = abs(interactionGeometry.editor.height - frame.height) > 0.5
                     interactionGeometry.editor = frame
                     if heightChanged { revealFocusedEntry() }
-                }, onActionsFrame: { interactionGeometry.actions = $0 }, onManualScroll: userScrolled) {
+                }, onActionsFrame: { interactionGeometry.actions = $0 }, onManualScroll: userScrolled,
+                existingSuggestions: suggestionExistingItems, historyDefaults: entryHistoryDefaults) {
                     AllItemsAddButton(destinations: destinationOwners, stores: availableOwners,
                          onChooseDestination: selectAddDestination,
                          onChooseDestinations: { showingDestinationPicker = true },
@@ -2578,6 +2635,7 @@ private struct AllItemsScreen: View {
                 onPromoteStore(destination, promoted.map(\.id))
             }
             highlightedItemIDs = Set(promoted.map(\.id))
+            ItemEntryHistory.record(names: entries.map(\.name), defaults: entryHistoryDefaults)
             draft = ""
             entryFocused = true
             let names = joinedNames(destinations.map(\.displayName))
@@ -2669,6 +2727,7 @@ struct GroceryListScreen: View {
     @State private var showingSettings = false
     @AppStorage(GroceryImportSource.preferenceKey) private var importSourceID = ""
     @AppStorage(GroceryImportSource.removeRemindersKey) private var removeRemindersAfterImport = true
+    @AppStorage("allItemsRecentItemOrder.v1") private var recentItemOrderRawValue = ""
     @AppStorage(GroceryImportSource.remindersListIDKey) private var remindersListID = ""
     @AppStorage(GroceryImportSource.remindersListNameKey) private var remindersListName = ""
     @State private var showingRemindersListPicker = false
@@ -2741,6 +2800,11 @@ struct GroceryListScreen: View {
     private var storeID: StoreID? { owner.store }
     private var diagnostics: DiagnosticStore { browser?.diagnostics ?? sessions.diagnostics }
     private var items: [GroceryItem] { ShoppingLists.orderedItems(in: owner.listID, from: allItems) }
+    private var entryHistoryDefaults: UserDefaults { LocalDataController.forApp().defaults }
+    private var suggestionExistingItems: [ItemSuggestions.ExistingItem] {
+        let ranks = ItemPromotionOrder.ranks(recentItemOrderRawValue)
+        return allItems.map { ItemSuggestions.ExistingItem(name: $0.name, promotionRank: ranks[$0.id]) }
+    }
     private var selectedList: GroceryList? { lists.first { $0.id == owner.listID } }
     private var shoppingVisibleIDs: Set<StoreID> { sessions.shoppingAvailability.visibleIDs(in: visibility.visibleIDs) }
     private var orderedStores: [StoreDefinition] {
@@ -3000,7 +3064,8 @@ struct GroceryListScreen: View {
                                  let heightChanged = abs(groceryInputFrame.height - frame.height) > 0.5
                                  groceryInputFrame = frame
                                  if heightChanged { revealFocusedProductEntry() }
-                        }, onActionsFrame: { productActionsFrame = $0 }, onManualScroll: userScrolled) {
+                        }, onActionsFrame: { productActionsFrame = $0 }, onManualScroll: userScrolled,
+                        existingSuggestions: suggestionExistingItems, historyDefaults: entryHistoryDefaults) {
                             Button("Add Items") {
                                 addItems(keepingInputFocused: true)
                             }
@@ -3473,6 +3538,7 @@ struct GroceryListScreen: View {
                 recentlyAddedItemIDs.subtract(newlyAddedIDs)
                 scrollTargetItemID = nil
             } else {
+                ItemEntryHistory.record(names: entries.map(\.name), defaults: entryHistoryDefaults)
                 onPromoteStore(owner, promotedItems.map(\.id))
             }
         }

@@ -446,6 +446,11 @@ struct StoreDefinition: Codable {
         let template: String
         var resultsSelector: String? = nil
         var resultsTopOffset: Double? = nil
+        // CSS selector for the storefront search field, used only to focus
+        // it when the shopper taps the card's search glyph. Optional per
+        // store; absent means the glyph reloads the original search without
+        // a focus attempt. Never hardcoded in Swift.
+        var fieldSelector: String? = nil
     }
     struct Cart: Codable {
         enum Strategy: String, Codable { case trustedTileQuantity, profiled, verifiedCartSnapshot }
@@ -716,6 +721,10 @@ struct StoreDefinition: Codable {
             guard search.resultsSelector != nil, offset.isFinite, (0...500).contains(offset)
             else { throw ConfigurationError.invalid }
         }
+        if let selector = search.fieldSelector {
+            guard !selector.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  selector.utf8.count <= 1_024 else { throw ConfigurationError.invalid }
+        }
         if let selection = productSelection {
             guard schemaVersion == 8, selection.productURLPattern.utf8.count <= 512,
                   try NSRegularExpression(pattern: selection.productURLPattern).numberOfCaptureGroups == 1
@@ -976,7 +985,7 @@ struct StoreDefinition: Codable {
                hasOnlyKeys(root, ["schemaVersion", "automationSchemaVersion", "id", "displayName", "serviceArea", "homepage", "allowedHosts",
                                   "search", "addedColor", "brandColors", "categories", "category", "capabilities", "cart", "productSelection"]),
               hasOnlyKeys(root["serviceArea"] as? [String: Any], ["countryCodes"]),
-              hasOnlyKeys(root["search"] as? [String: Any], ["strategy", "template", "resultsSelector", "resultsTopOffset"]),
+              hasOnlyKeys(root["search"] as? [String: Any], ["strategy", "template", "resultsSelector", "resultsTopOffset", "fieldSelector"]),
               hasOnlyKeys(root["addedColor"] as? [String: Any], ["red", "green", "blue"]),
               hasOnlyKeys(root["capabilities"] as? [String: Any], ["search", "cartDetection", "cartUndo"]) else {
             throw ConfigurationError.invalid

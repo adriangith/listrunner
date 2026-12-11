@@ -444,6 +444,9 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("StoreResume") {
             app.launchEnvironment["LISTRUNNER_STORE_RESUME_TEST_FIXTURE"] = name.contains("Checks") ? "checks" : "page"
         }
+        if name.contains("SearchFieldFocus") || name.contains("SearchFieldGlyph") {
+            app.launchEnvironment["LISTRUNNER_SEARCH_FIELD_TEST_FIXTURE"] = name.contains("Checks") ? "checks" : "enabled"
+        }
         if name.contains("RegionalSearch") {
             app.launchEnvironment["LISTRUNNER_COUNTRY_TEST_REGION"] = "NZ"
             app.launchEnvironment["LISTRUNNER_UI_TEST_EMPTY_LIST"] = "1"
@@ -1735,6 +1738,56 @@ final class StoreSelectionTests: XCTestCase {
                         resultsScroll ? "PASS: results positioned before promotion and preserved" : "Promoting completed preload")
         ).firstMatch
         XCTAssertTrue(promoted.waitForExistence(timeout: 25), app.debugDescription)
+    }
+
+    func testSearchFieldFocusBrowserChecks() {
+        app.buttons["Show Store"].tap()
+        let status = app.staticTexts["store-search-field-test-status"]
+        let finished = NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "PASS:", "FAIL:")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: status)], timeout: 90), .completed)
+        XCTAssertTrue(status.label.hasPrefix("PASS:"), status.label)
+        print("SEARCH_FIELD_FOCUS " + status.label)
+    }
+
+    func testSearchFieldGlyphAppearsOnSelectedCard() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("glyph probe item")
+        app.buttons["Add Items"].tap()
+        app.buttons["Show Store"].tap()
+        let glyph = app.buttons["store-search-field-button"]
+        XCTAssertTrue(glyph.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(glyph.isHittable)
+        glyph.tap()
+        let field = app.searchFields.matching(NSPredicate(format: "placeholderValue CONTAINS[c] %@", "Search products")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testProductEntrySuggestionsFillCurrentSegment() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("zebra cakes")
+        app.buttons["Add Items"].tap()
+        XCTAssertTrue(row("Zebra cakes", status: "Pending").waitForExistence(timeout: 3))
+        // Previous entry (just added, and now also a current item) suggests
+        // by prefix; tapping fills the segment instead of submitting, and
+        // the keyboard and multiline draft behaviour are unchanged.
+        input.typeText("zeb")
+        let zebra = app.buttons.matching(NSPredicate(format: "label == %@", "Suggestion: zebra cakes")).firstMatch
+        XCTAssertTrue(zebra.waitForExistence(timeout: 3), app.debugDescription)
+        zebra.tap()
+        XCTAssertEqual(input.value as? String, "zebra cakes")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        // Word match: "fi" matches the seeded "Coles fixture item".
+        input.typeText(", fi")
+        let fixture = app.buttons.matching(NSPredicate(format: "label == %@", "Suggestion: Coles fixture item")).firstMatch
+        XCTAssertTrue(fixture.waitForExistence(timeout: 3), app.debugDescription)
+        fixture.tap()
+        XCTAssertEqual(input.value as? String, "zebra cakes, Coles fixture item")
+        app.buttons["Add Items"].tap()
+        XCTAssertTrue(row("Zebra cakes", status: "Pending").exists)
     }
 
     func testStoreResumeBrowserChecks() {

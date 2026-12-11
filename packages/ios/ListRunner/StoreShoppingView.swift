@@ -347,6 +347,13 @@ struct StoreShoppingView: View {
                     .opacity(0.01)
                     .allowsHitTesting(false)
             }
+            if browser.isSearchFieldFocusTestFixture {
+                Text(browser.searchFieldFocusTestStatus)
+                    .accessibilityIdentifier("store-search-field-test-status")
+                    .frame(width: 1, height: 1)
+                    .opacity(0.01)
+                    .allowsHitTesting(false)
+            }
             if ProcessInfo.processInfo.environment["LISTRUNNER_PRELOAD_TEST_FIXTURE"] == "enabled" {
                 Text(browser.preloadDebugStatus)
                     .accessibilityIdentifier("preload-debug-status")
@@ -491,6 +498,9 @@ struct StoreShoppingView: View {
                 }
                 if ProcessInfo.processInfo.environment["LISTRUNNER_REGIONAL_SEARCH_TEST_FIXTURE"] == "checks" {
                     await browser.runRegionalSearchTestChecks()
+                }
+                if ProcessInfo.processInfo.environment["LISTRUNNER_SEARCH_FIELD_TEST_FIXTURE"] == "checks" {
+                    await browser.runSearchFieldFocusTestChecks()
                 }
                 #endif
                 // Wait until the presentation transition has settled so the
@@ -1063,6 +1073,16 @@ struct StoreShoppingView: View {
                     .opacity(current ? 0.85 : 1)
                 if current {
                     Spacer(minLength: 0)
+                    Button { browser.activateSearchField(for: item.searchTerm) } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(StoreCardTapButtonStyle())
+                    .accessibilityLabel("Search \(browser.store.displayName)")
+                    .accessibilityHint("Focuses the store search field so you can type a new product name. If this page has no search field, reloads this item's original search first.")
+                    .accessibilityIdentifier("store-search-field-button")
                     Button(action: collapse) {
                         HStack(spacing: 4) {
                             Text("\(position) / \(items.count)")
@@ -1768,6 +1788,77 @@ final class StoreBrowser: ObservableObject {
             subject.webView.stopLoading()
         }
         storeResumeTestStatus = failures.isEmpty ? "PASS: \(checks) store resume checks" : "FAIL: " + failures.joined(separator: ", ")
+    }
+
+    var isSearchFieldFocusTestFixture: Bool {
+        uiTestMode && ProcessInfo.processInfo.environment["LISTRUNNER_SEARCH_FIELD_TEST_FIXTURE"] != nil
+    }
+    @Published private(set) var searchFieldFocusTestStatus = ""
+
+    // Real WKWebView against local fixture pages only: the configured
+    // field is focused in place when present (hidden duplicates skipped),
+    // and a field-free page reloads the item's original search before
+    // focusing. Runs for Coles and Woolworths, whose JSON supplies the
+    // selectors under test.
+    func runSearchFieldFocusTestChecks() async {
+        guard isSearchFieldFocusTestFixture else { return }
+        var failures: [String] = []
+        var checks = 0
+        func check(_ condition: Bool, _ name: String) {
+            checks += 1
+            if !condition { failures.append(name) }
+        }
+        func activeElementID(_ view: WKWebView) async -> String {
+            await withCheckedContinuation { continuation in
+                view.evaluateJavaScript("document.activeElement?.id || ''") { value, _ in
+                    continuation.resume(returning: value as? String ?? "")
+                }
+            }
+        }
+        for id in [StoreID.coles, .woolworths] {
+            let subject = StoreBrowser(store: .load(id), websiteDataStore: .nonPersistent(),
+                                       diagnostics: DiagnosticStore(fileURL: nil))
+            subject.setBrowsingActive(true)
+            let item = UUID()
+            subject.beginInteraction(itemID: item, searchTerm: "milk")
+            for _ in 0..<120 {
+                if subject.pendingSearchTask == nil && !subject.webView.isLoading { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            check(subject.store.search.fieldSelector != nil, "\(id) configures a search field selector")
+            let requestedBefore = subject.latestRequestedSearchURL
+            subject.activateSearchField(for: "milk")
+            var focused = false
+            for _ in 0..<50 {
+                if await activeElementID(subject.webView) == "fixture-search-field" { focused = true; break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            check(focused, "\(id) present field takes focus from the glyph action")
+            check(subject.latestRequestedSearchURL == requestedBefore
+                    && subject.pendingSearchFieldFocusRequest == nil,
+                  "\(id) in-place focus does not reload the search")
+            _ = subject.webView.loadHTMLString(
+                "<!doctype html><html><body><h1>Product page fixture</h1><div style=\"height:900px\"></div></body></html>",
+                baseURL: subject.store.searchURL(for: "milk"))
+            for _ in 0..<100 {
+                if !subject.webView.isLoading { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            subject.activateSearchField(for: "milk")
+            check(subject.latestRequestedSearchURL == subject.store.searchURL(for: "milk"),
+                  "\(id) absent field reloads the original search")
+            focused = false
+            for _ in 0..<150 {
+                if await activeElementID(subject.webView) == "fixture-search-field" { focused = true; break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            check(focused, "\(id) field takes focus after the reload")
+            subject.endInteraction()
+            subject.webView.stopLoading()
+        }
+        searchFieldFocusTestStatus = failures.isEmpty
+            ? "PASS: \(checks) search field focus checks"
+            : "FAIL: " + failures.joined(separator: ", ")
     }
 
     var isIdleRecoveryTestFixture: Bool {
@@ -2961,7 +3052,37 @@ final class StoreBrowser: ObservableObject {
     })();
     """#
 
+    // Installed at document start for stores whose configuration names a
+    // search field. Returns true only when a visible, enabled field took
+    // focus; the caller then knows no reload is needed. A missing or
+    // hidden field (product page without the header form, collapsed
+    // mobile search) returns false so native code reloads the original
+    // search and tries again on that document.
+    private static let searchFieldFocusScript = #"""
+    (() => {
+      window.__listRunnerFocusSearchField = (selector) => {
+        if (typeof selector !== 'string' || !selector.trim()) return false;
+        let nodes;
+        try { nodes = document.querySelectorAll(selector); } catch { return false; }
+        const target = Array.from(nodes).find(node => {
+          const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+          return node.isConnected && box.width > 0 && box.height > 0 && node.getClientRects().length > 0 &&
+            style.visibility === 'visible' && style.display !== 'none' && style.opacity !== '0' &&
+            !node.disabled && !node.readOnly;
+        });
+        if (!target) return false;
+        target.scrollIntoView({block: 'center'});
+        target.focus({preventScroll: true});
+        if (document.activeElement !== target) return false;
+        try { target.select?.(); } catch { /* number and range inputs have no selection */ }
+        return true;
+      };
+    })();
+    """#
+
     private var autoScrollToResults = true
+    private var pendingSearchFieldFocusRequest: UUID?
+    private var searchFieldFocusTask: Task<Void, Never>?
     private var resultsScrollNavigation: WKNavigation?
     private var resultsScrollTask: Task<Void, Never>?
     private var resultsScrollRequestAllowed = false
@@ -3110,6 +3231,10 @@ final class StoreBrowser: ObservableObject {
             configuration.userContentController.addUserScript(WKUserScript(source: resultsScrollScript,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         }
+        if store.search.fieldSelector != nil {
+            configuration.userContentController.addUserScript(WKUserScript(source: searchFieldFocusScript,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+        }
         configuration.userContentController.add(coordinator, contentWorld: world, name: "listRunner")
         if store.id == .tesco, store.capabilities.cartDetection {
             configuration.userContentController.add(coordinator, contentWorld: .page, name: "listRunnerLoginReplay")
@@ -3169,6 +3294,59 @@ final class StoreBrowser: ObservableObject {
         }
     }
 
+    // Card search glyph: focus the configured search field on the current
+    // page so a new product name can be typed at once. When this page has
+    // no usable field, reload the selected item's original search through
+    // the existing reload path and focus the field once that document
+    // finishes (with bounded retries for late-rendering headers).
+    func activateSearchField(for searchTerm: String?) {
+        guard canPresentStore, storeRecovery == nil, !siteVerificationRequired else { return }
+        guard let selector = store.search.fieldSelector else {
+            reloadSearch(for: searchTerm)
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self, self.browsingActive, self.storeRecovery == nil,
+                  !self.siteVerificationRequired else { return }
+            if await self.focusSearchField(selector) {
+                self.pendingSearchFieldFocusRequest = nil
+                return
+            }
+            guard self.browsingActive, self.storeRecovery == nil,
+                  !self.siteVerificationRequired else { return }
+            self.pendingSearchFieldFocusRequest = UUID()
+            self.reloadSearch(for: searchTerm)
+        }
+    }
+
+    private func focusSearchField(_ selector: String) async -> Bool {
+        let result = try? await webView.callAsyncJavaScript(
+            "return window.__listRunnerFocusSearchField?.(selector) ?? false;",
+            arguments: ["selector": selector], in: nil, contentWorld: automationWorld)
+        return (result as? Bool) ?? (result as? NSNumber)?.boolValue ?? false
+    }
+
+    private func cancelSearchFieldFocus() {
+        pendingSearchFieldFocusRequest = nil
+        searchFieldFocusTask?.cancel()
+        searchFieldFocusTask = nil
+    }
+
+    private func focusPendingSearchFieldAfterReload() {
+        guard pendingSearchFieldFocusRequest != nil,
+              let selector = store.search.fieldSelector else { return }
+        pendingSearchFieldFocusRequest = nil
+        searchFieldFocusTask?.cancel()
+        searchFieldFocusTask = Task { @MainActor [weak self] in
+            for _ in 0..<20 {
+                guard !Task.isCancelled, let self, self.browsingActive,
+                      !self.siteVerificationRequired, self.storeRecovery == nil else { return }
+                if await self.focusSearchField(selector) { return }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+
     func reloadSearch(for searchTerm: String?) {
         guard canPresentStore, storeRecovery == nil else { return }
         if store.capabilities.search, let searchTerm,
@@ -3199,6 +3377,7 @@ final class StoreBrowser: ObservableObject {
         guard !needsIdleBrowserRebuild || browsingActive else { return }
         prepareIdleBrowserIfNeeded()
         cancelResultsScroll()
+        cancelSearchFieldFocus()
         cancelLoginReplay()
         cancelCartUndo()
         dismissCartUndoWarning()
@@ -3571,7 +3750,11 @@ final class StoreBrowser: ObservableObject {
                 self.applyCartDetectionTestFixture()
                 self.diagnostics.record(.store, .load, outcome: .succeeded, host: self.diagnosticHost)
                 self.updateIsolatedContext()
-                if shouldScroll, let url = self.latestRequestedSearchURL {
+                if self.pendingSearchFieldFocusRequest != nil {
+                    // The shopper asked for the search field, not the
+                    // results: focus it instead of auto-scrolling.
+                    self.focusPendingSearchFieldAfterReload()
+                } else if shouldScroll, let url = self.latestRequestedSearchURL {
                     self.scrollToResults(expectedURL: url)
                 }
             }
@@ -3580,6 +3763,7 @@ final class StoreBrowser: ObservableObject {
 
     private func pauseForSiteVerification() {
         cancelResultsScroll()
+        cancelSearchFieldFocus()
         cancelLoginReplay()
         siteVerificationRequired = true
         cancelPreload()
@@ -3815,6 +3999,7 @@ final class StoreBrowser: ObservableObject {
             // XCTest must wait for the selected item's paced search to load.
             let resumeFixture = ProcessInfo.processInfo.environment["LISTRUNNER_STORE_RESUME_TEST_FIXTURE"] != nil
                 && (!store.capabilities.search || url == latestRequestedSearchURL)
+            let searchFieldFixture = ProcessInfo.processInfo.environment["LISTRUNNER_SEARCH_FIELD_TEST_FIXTURE"] != nil
             let html = scrollingProductFixture ? """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
                 <body style="position:relative;margin:16px;font:17px -apple-system"><h1>Scrolling selection fixture</h1>
@@ -3843,6 +4028,15 @@ final class StoreBrowser: ObservableObject {
                 <label>Store page note <input aria-label="Store page note" style="font-size:20px;width:90%"></label>
                 <button onclick="document.activeElement.blur()">Save fixture note</button>
                 <div style="height:1600px">Below fixture note</div></body></html>
+                """ : searchFieldFixture ? """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                <body style="margin:20px;font-size:20px">
+                <input type="search" aria-label="Hidden search duplicate" style="display:none">
+                <form action="/search" method="get" role="search">
+                <input id="fixture-search-field" name="q" type="search" data-testid="search-input"
+                       placeholder="Search products" aria-label="Search" style="font-size:20px;width:90%">
+                </form>
+                <h1>Search field fixture</h1><div style="height:1000px">Below search field</div></body></html>
                 """ : resultsFixture ? """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
                 <body style="margin:0"><h1>Results scroll fixture</h1><div style="height:1200px">Content above results</div>
@@ -3864,6 +4058,7 @@ final class StoreBrowser: ObservableObject {
     func endInteraction() {
         cancelStoreProductSelection()
         cancelResultsScroll()
+        cancelSearchFieldFocus()
         cancelLoginReplay()
         cancelPreload()
         interactionEnabled = false

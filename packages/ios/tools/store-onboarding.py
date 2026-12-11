@@ -118,6 +118,10 @@ def validate(config):
         if offset is not None and (selector is None or type(offset) not in (int, float) or
                 not math.isfinite(offset) or not 0 <= offset <= 500):
             errors.append('resultsTopOffset requires a selector and a finite number from 0 to 500 CSS pixels')
+        field_selector = search.get('fieldSelector')
+        if field_selector is not None and (not isinstance(field_selector, str) or
+                not field_selector.strip() or len(field_selector.encode('utf-8')) > 1024):
+            errors.append('fieldSelector must be nonempty CSS, at most 1024 UTF-8 bytes')
     template = search.get('template', '') if isinstance(search, dict) else ''
     if not isinstance(template, str):
         template = ''

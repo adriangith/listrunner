@@ -318,7 +318,78 @@ struct RecoveryTests {
             do { _ = try resultsConfig(fields); check(false, "invalid results config must throw") }
             catch { check(true, "invalid results config rejected") }
         }
+        // Search-field selector: optional per-store config, strict shape.
+        let fieldConfig = try resultsConfig(["fieldSelector": "input[name=\"q\"]"])
+        check(fieldConfig.search.fieldSelector == "input[name=\"q\"]" && fieldConfig.isConfigurationValid,
+              "optional search field selector passes strict native decoding")
+        check(fieldConfig.search.resultsSelector == nil,
+              "search field selector is independent of results targeting")
+        for fields in [
+            ["fieldSelector": ""], ["fieldSelector": "  "],
+            ["fieldSelector": String(repeating: "é", count: 513)],
+            ["fieldSelector": true], ["fieldSelector": 12]
+        ] as [[String: Any]] {
+            do { _ = try resultsConfig(fields); check(false, "invalid field selector must throw") }
+            catch { check(true, "invalid search field selector rejected") }
+        }
+        check(coles.search.fieldSelector?.contains("data-testid") == true,
+              "bundled Coles configures its search field selector")
+        // Previous-entry suggestions: prefix tier, word tier, frequency,
+        // recency, exact-match exclusion, and segment replacement.
+        let suggestionCandidates = ItemSuggestions.candidates(
+            history: [ItemEntryHistory.Entry(name: "Peanut butter", count: 3, sequence: 4),
+                      ItemEntryHistory.Entry(name: "Butter chicken paste", count: 1, sequence: 9),
+                      ItemEntryHistory.Entry(name: "oat milk", count: 5, sequence: 2)],
+            existing: [ItemSuggestions.ExistingItem(name: "Peanut Butter", promotionRank: 3),
+                       ItemSuggestions.ExistingItem(name: "butter", promotionRank: 0),
+                       ItemSuggestions.ExistingItem(name: "Butter", promotionRank: 1)])
+        check(suggestionCandidates.first(where: { $0.name == "Peanut butter" })?.useCount == 4
+              && suggestionCandidates.first(where: { $0.name == "butter" })?.useCount == 2,
+              "history and current items merge by normalized name with summed frequency")
+        check(ItemSuggestions.suggestions(query: "but", candidates: suggestionCandidates)
+              == ["butter", "Butter chicken paste", "Peanut butter"],
+              "name-prefix matches rank before word matches, frequent before rare")
+        check(ItemSuggestions.suggestions(query: "PEANUT", candidates: suggestionCandidates)
+              == ["Peanut butter"], "matching ignores case")
+        check(ItemSuggestions.suggestions(query: "butter", candidates: suggestionCandidates)
+              == ["Butter chicken paste", "Peanut butter"],
+              "a fully typed name is not suggested back")
+        check(ItemSuggestions.suggestions(query: "oat", candidates: suggestionCandidates) == ["oat milk"]
+              && ItemSuggestions.suggestions(query: "", candidates: suggestionCandidates).isEmpty
+              && ItemSuggestions.suggestions(query: "xyz", candidates: suggestionCandidates).isEmpty,
+              "empty and unmatched queries suggest nothing")
+        check(ItemSuggestions.suggestions(query: "b", candidates: suggestionCandidates, limit: 2)
+              == ["butter", "Butter chicken paste"]
+              && ItemSuggestions.suggestions(query: "mi", candidates: suggestionCandidates) == ["oat milk"],
+              "suggestion limit caps the chip row and word matches find later words")
+        check(ItemSuggestions.currentSegment(in: "milk,   bu") == "bu"
+              && ItemSuggestions.currentSegment(in: "milk; eggs\npe") == "pe"
+              && ItemSuggestions.currentSegment(in: "") == "",
+              "current segment follows the last product separator")
+        check(ItemSuggestions.applying(suggestion: "Butter", to: "milk,   bu") == "milk,   Butter"
+              && ItemSuggestions.applying(suggestion: "Eggs", to: "eg") == "Eggs",
+              "applying a suggestion replaces only the current segment")
+        // Entry history persists counts/recency on-device and caps entries.
+        let historyDefaults = UserDefaults(suiteName: "ListRunnerRecoveryTests.history")!
+        historyDefaults.removePersistentDomain(forName: "ListRunnerRecoveryTests.history")
+        ItemEntryHistory.record(names: ["Milk", " eggs ", "Milk"], defaults: historyDefaults)
+        let recorded = ItemEntryHistory.load(defaults: historyDefaults)
+        check(recorded.count == 2
+              && recorded.first(where: { $0.name == "Milk" })?.count == 2
+              && recorded.first(where: { $0.name == "eggs" })?.count == 1
+              && recorded.first(where: { $0.name == "Milk" })!.sequence
+                  > recorded.first(where: { $0.name == "eggs" })!.sequence,
+              "history records trimmed names, counts repeats and sequences recency")
+        ItemEntryHistory.record(names: (0..<600).map { "entry \($0)" }, defaults: historyDefaults)
+        let capped = ItemEntryHistory.load(defaults: historyDefaults)
+        check(capped.count == ItemEntryHistory.maximumEntries
+              && capped.contains(where: { $0.name == "entry 599" })
+              && !capped.contains(where: { $0.name == "Milk" }),
+              "history keeps only the most recent entries at its cap")
+        historyDefaults.removePersistentDomain(forName: "ListRunnerRecoveryTests.history")
         let woolworths = try JSONDecoder().decode(StoreDefinition.self, from: Data(contentsOf: resources.appendingPathComponent("woolworths.json")))
+        check(woolworths.search.fieldSelector?.contains("Search products") == true,
+              "bundled Woolworths configures its search field selector")
         let bunnings = try JSONDecoder().decode(StoreDefinition.self, from: Data(contentsOf: resources.appendingPathComponent("bunnings.json")))
         var selectionObject = try JSONSerialization.jsonObject(with: configData) as! [String: Any]
         selectionObject["schemaVersion"] = 8
