@@ -5771,12 +5771,16 @@ final class ShareOpenButtonTests: XCTestCase {
             ]
             return candidates.first(where: { $0.exists }) ?? candidates[0]
         }
+        // The compact sheet shows a few apps plus More; ListRunner is in
+        // the expanded list. (Swiping the host dismisses the sheet.)
+        let moreApps = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
+        XCTAssertTrue(moreApps.waitForExistence(timeout: 15), "Share sheet More missing\n\(host.debugDescription)")
+        moreApps.tap()
         var listrunner = listrunnerButton()
         for _ in 0..<6 where !listrunner.exists {
-            // Swipe the share sheet's app row, not the host behind it.
             let rows = host.collectionViews.allElementsBoundByIndex
                 .filter { $0.isHittable && $0.frame.minY > 200 }
-            if let row = rows.last { row.swipeLeft() } else { host.swipeLeft() }
+            if let row = rows.last { row.swipeUp() }
             listrunner = listrunnerButton()
         }
         XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)\n\(XCUIApplication().debugDescription)")
