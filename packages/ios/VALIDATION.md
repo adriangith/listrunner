@@ -86,10 +86,7 @@ but installation was not done: the Xcode MCP route returned “Xcode is
 waiting for the user to approve this request” (approval must happen in
 the Mac GUI), and the Mac’s Xcode session has many windows from other
 worktrees, so an unguarded GUI run risked the wrong-workspace failure
-mode in `AGENTS.md`. Ready to install: open
-`/Users/adrianzafir/Projects/listrunner-share-open/packages/ios/ListRunner.xcodeproj`
-in desktop Xcode, select scheme ListRunner and Adrian’s iPhone, Run
-(in-place, data preserved), at revision `bc6d422` (plus this docs commit).
+mode in `AGENTS.md`. Installed later the same day: PR #28 merged as 1ab1327; Mac main worktree fast-forwarded to it; desktop Xcode (MCP RunProject on the path-verified workspace workspace-bAiHEdG1Zg = listrunner-worktrees/main, scheme ListRunner, destination explicitly Adrian iPhone) built with zero errors, installed in place (same bundle ID, data preserved) and launched PID 93890, confirmed by devicectl process listing on 00008150-001402660A9BC01C. The build log compiles from the task worktree (including ShareAppOpening.swift); the signed Debug-iphoneos app (timestamp 11 December 16:29, codesign deep/strict PASS, team KWV4SPU7LX) passes the bundled-resource verifier (35 JSON + 1 JavaScript). User device try of Add then Open ListRunner from a real Paprika/Notes share remains the acceptance check. The OpenPencil page update is still pending: the desktop app was not connected when re-checked.
 
 ## Share-sheet import (10 December 2026)
 
