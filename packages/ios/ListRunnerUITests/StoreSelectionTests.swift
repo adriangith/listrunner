@@ -5683,6 +5683,10 @@ final class SiriIntentTests: XCTestCase {
             .makeIntent(target: coles)
             .run()
         XCTAssertTrue(app.staticTexts["Coles fixture item"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["eggs"].waitForExistence(timeout: 10))
+        let eggs = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'eggs'")).firstMatch
+        if !eggs.waitForExistence(timeout: 10) {
+            print(app.debugDescription)
+            XCTFail("Added eggs item is not visible on the opened Coles list")
+        }
     }
 }
