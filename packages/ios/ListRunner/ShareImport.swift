@@ -318,8 +318,8 @@ enum ShareTextParser {
             let (lineIndex, rawLine) = indexedLines[position]
             var line = cleanedLine(rawLine)
             guard !line.isEmpty, ShareTextDecoding.readableText(line) != nil else { continue }
-            let hasFollowingContent = indexedLines[position...].contains { offset, entry in
-                offset > position && !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasFollowingContent = indexedLines[position...].contains { pair in
+                pair.0 > position && !pair.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
             let header = sectionHeader(for: line, hasFollowingContent: hasFollowingContent)
             if let header {
