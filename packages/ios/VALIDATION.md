@@ -1,3 +1,50 @@
+## December UI proposal batch — docs only (11 December 2026)
+
+Branch `design-dec-ui-batch` (PR opened from this branch; not merged). App
+baseline `c0abbcbe78b7d3ee20015b0ba4ae44ed1bb57223` (`origin/main`). This PR
+adds `docs/proposals/2026-12-ui-batch.md` and its SVG mockup only — no app
+code, preferences, bundled assets or store capabilities change, so old and
+new app behaviour are identical. The report covers: a first-party
+competitor scan (AnyList, OurGroceries, Paprika, Bring!, Apple Reminders
+Groceries, Todoist) with three identity directions; two All items colour
+options and two grouping controls as mockups (recommendation: Forest and
+paper, keep the pinned Filter); a glass/motion audit including the
+`feat/liquid-glass-elements` branch (recommendation: drop the branch as an
+implementation vehicle, keep its approved switcher/composer history);
+list-first wording/flow for onboarding, Manage Stores and Settings; an
+auto-collapse rule for routine notices; and Google Shopping from Inbox
+(recommendation: explicit browser handoff first, embedded WebKit only as a
+separate spike). OpenPencil was unreachable (desktop app not connected), so
+the mockups are a committed SVG rendered and visually checked on Linux.
+
+Offline evidence (Linux, this worktree): the 11 `packages/ios/tests/*.test.mjs`
+suites pass **576/576** (`node --max-old-space-size=2048 --test
+--test-concurrency=1`); `test-bundled-resources.py` (9), `test-store-expansion.py`
+(3) and `test-store-categories.py` (2) pass; a local check confirms every
+relative link in the report resolves, the mockup carries all four concept
+labels, and six sampled foreground/background colour pairs are ≥ 4.5:1.
+
+Mac evidence (dedicated cloned simulator `design-dec-ui-batch`, own
+worktree under `~/Projects/listrunner-worktrees/`, slot-locked `xcodebuild`
+on detached baseline `c0abbcb`): unsigned simulator build **BUILD
+SUCCEEDED** with 0 diagnostics containing `error:`, and
+`verify-bundled-resources.py` PASSED (“all 35 JSON and 1 JavaScript
+resources match canonical files; no legacy -v2 resources”). A screenshot of
+the `--preview-store-welcome` fixture launch was captured on that simulator
+(Mac evidence dir `~/listrunner-ui-batch-evidence/current-welcome.png`);
+that launch is a seeded UI-test fixture, not live retailer use.
+
+Focused UI tests: the four baseline `StoreSelectionTests` cases (All items
+Filter at regular and accessibility sizes, welcome → Inbox, Inbox
+setting/move) were run against the unsigned build; all four failed with
+“com.adrianzafir.listrunner crashed” during automation setup. A signed
+rerun using a Python `fcntl` slot lock was attempted but did not start: the
+Mac stopped completing SSH banner exchange (connection timed out) while
+other sessions’ builds were running. **Unverified:** the signed focused
+rerun, any on-device behaviour, and every proposal\u2019s usability. No
+TestFlight, signing-identity, App Store Connect, retailer-login or
+iPhone-install action was taken.
+
 ## Paprika export copy removal; stale import notice on share open (11 December 2026)
 
 Branch `fix/remove-paprika-export-copy`, PR #30. App revision
