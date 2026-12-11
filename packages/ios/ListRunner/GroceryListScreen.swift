@@ -2730,6 +2730,7 @@ struct GroceryListScreen: View {
     }
 
     private var sharedCaption: String? {
+        print("[diag] sharedCaption eval assignments:", syncCoordinator?.assignments.map(\.localListID.uuidString) ?? [], "owner:", owner.listID.uuidString)
         guard SyncFeature.available,
               let assignment = syncCoordinator?.assignment(forLocalList: owner.listID),
               assignment.zone?.isShareGroup == true else { return nil }
