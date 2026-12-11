@@ -5739,11 +5739,12 @@ final class ShareOpenButtonTests: XCTestCase {
             if button.waitForExistence(timeout: 2) { button.tap() }
         }
         let notNow = host.buttons["Not Now"].firstMatch
-        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
+        if notNow.waitForExistence(timeout: 10) { notNow.tap() }
         let newReminder = host.buttons.matching(
             NSPredicate(format: "label CONTAINS[cd] 'new reminder'")).firstMatch
         XCTAssertTrue(newReminder.waitForExistence(timeout: 10), host.debugDescription)
         newReminder.tap()
+        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
         let titleField = host.textFields.firstMatch
         XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
         titleField.tap()
