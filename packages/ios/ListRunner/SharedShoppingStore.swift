@@ -20,6 +20,7 @@ struct SharedShoppingStore {
     var storeURL: URL { liveDirectory.appendingPathComponent("shopping.store") }
     var shareQueue: ShareImportQueue { ShareImportQueue(directory: root.appendingPathComponent("ShareQueue", isDirectory: true)) }
     var shareDestinationsURL: URL { root.appendingPathComponent("ShareDestinations.json") }
+    var syncSidecarURL: URL { root.appendingPathComponent("SyncSidecar.json") }
     private let schemaMarkerName = "ShoppingSchema"
     private var schemaMarkerURL: URL { liveDirectory.appendingPathComponent(schemaMarkerName) }
     private var schemaMarker: Data { Data(String(describing: ShoppingLists.currentSchema.versionIdentifier).utf8) }
@@ -119,7 +120,7 @@ struct SharedShoppingStore {
         try withLock {
             try Data().write(to: abandonedLegacy, options: .atomic)
             let fm = FileManager.default
-            for path in [liveDirectory, stageDirectory, writeStamp, widgetListsURL, shareDestinationsURL, shareQueue.directory] where fm.fileExists(atPath: path.path) {
+            for path in [liveDirectory, stageDirectory, writeStamp, widgetListsURL, shareDestinationsURL, syncSidecarURL, shareQueue.directory] where fm.fileExists(atPath: path.path) {
                 try fm.removeItem(at: path)
             }
         }

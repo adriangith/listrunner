@@ -12,6 +12,7 @@ final class LocalDataController: ObservableObject {
     private let sharedStorage: Result<SharedShoppingStore, Error>?
     private let legacyStoreURL: URL?
     private var handledWidgetWrite: Data?
+    private(set) var syncCoordinator: PrivateSyncCoordinator?
     let defaults: UserDefaults
     private let opener: (ModelConfiguration) throws -> ModelContainer
     let diagnostics: DiagnosticStore
@@ -141,6 +142,7 @@ final class LocalDataController: ObservableObject {
                 // Do not acknowledge a stamp acquired independently from the
                 // connection. The first active refresh reads both together.
                 container = value.container
+                startSyncCoordinator()
                 #if os(iOS)
                 // An installed widget may have cached an unavailable snapshot
                 // before the app published the schema, even if its lists stayed the same.
@@ -157,6 +159,7 @@ final class LocalDataController: ObservableObject {
                 throw error
             }
             container = value
+            startSyncCoordinator()
         } catch SharedShoppingStoreError.busy {
             container = nil
             waitingForLock = true
@@ -166,9 +169,37 @@ final class LocalDataController: ObservableObject {
         }
     }
 
+    /// The sync sidecar lives next to the store: the App Group root
+    /// normally, or beside an isolated test/fallback store.
+    var syncSidecarURL: URL {
+        if let shared = try? sharedStorage?.get() { return shared.syncSidecarURL }
+        return configuration.url.deletingLastPathComponent()
+            .appendingPathComponent("SyncSidecar.json")
+    }
+
+    private func startSyncCoordinator() {
+        guard SyncFeature.available, let container else { return }
+        if syncCoordinator == nil {
+            syncCoordinator = PrivateSyncCoordinator(
+                modelContainer: container, defaults: defaults,
+                sidecarStore: SyncSidecarStore(fileURL: syncSidecarURL))
+        }
+        syncCoordinator?.startIfEnabled()
+    }
+
+    /// Called when the Settings iCloud toggle changes.
+    func refreshSync() {
+        if SyncFeature.isOn(in: defaults) {
+            startSyncCoordinator()
+        } else {
+            syncCoordinator?.stop()
+        }
+    }
+
     func save(_ context: ModelContext) throws {
         guard let shared = try sharedStorage?.get() else {
             try context.save()
+            syncCoordinator?.scheduleSend()
             return
         }
         let affectsWidgets = context.insertedModelsArray.contains { $0 is GroceryItem || $0 is GroceryMembership }
@@ -185,6 +216,7 @@ final class LocalDataController: ObservableObject {
         #if os(iOS)
         if affectsWidgets { WidgetRefresh.listsChanged() }
         #endif
+        syncCoordinator?.scheduleSend()
     }
 
     /// Share-extension handoff lives next to the store: the App Group queue
@@ -293,10 +325,13 @@ final class LocalDataController: ObservableObject {
                          GroceryImportSource.remindersListIDKey, GroceryImportSource.remindersListNameKey,
                           "autoScrollToResults.v1", "appearance.v1", "hasCollapsedShoppingCards.v1", "allItemsScope.v1", "allItemsGrouping.v1",
                           "allItemsRecentStoreOrder.v1", "allItemsRecentItemOrder.v1", "allItemsAddDestination.v1", "allItemsDraft.v1",
-                          "siriDefaultList.v1", "shareLastAddDestination.v1", Self.ingestedShareImportKey] {
+                          "siriDefaultList.v1", "shareLastAddDestination.v1", Self.ingestedShareImportKey,
+                          SyncFeature.preferenceKey, "icloudSyncDeviceID.v1"] {
                 defaults.removeObject(forKey: key)
             }
             try diagnostics.clear()
+            syncCoordinator = nil
+            SyncSidecarStore(fileURL: syncSidecarURL).clear()
             open()
         } catch {
             diagnostics.record(.storage, .localReset, reason: .storageFailure, outcome: .failed)

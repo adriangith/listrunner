@@ -630,6 +630,29 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 5), "The Inbox item survives relaunch")
     }
 
+    func testICloudSyncSettingDefaultsOnAndPersists() {
+        // Step 3 (private sync): the Settings iCloud toggle is present in
+        // Debug/UI-test builds, defaults on, and persists across relaunch.
+        // No iCloud account exists in the simulator; the app must stay
+        // fully usable with sync unavailable.
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Settings"].tap()
+        let toggle = app.switches["icloud-sync-setting"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "1", "iCloud Sync defaults on where the feature is available")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0", "The toggle turns off")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].tap()
+        let relaunched = app.switches["icloud-sync-setting"]
+        XCTAssertTrue(relaunched.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(relaunched.value as? String, "0", "The off choice persists across relaunch")
+        relaunched.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(relaunched.value as? String, "1", "The toggle turns back on")
+    }
+
     func testFirstStoreWelcomeCompactLayoutFitsWithoutSteps() {
         let action = app.buttons["welcome-choose-store"]
         XCTAssertTrue(action.waitForExistence(timeout: 10))
