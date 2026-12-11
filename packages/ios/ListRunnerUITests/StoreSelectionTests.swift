@@ -5740,9 +5740,9 @@ final class ShareOpenButtonTests: XCTestCase {
             NSPredicate(format: "identifier == 'TabBarItemTitle'")).firstMatch
         XCTAssertTrue(addressBar.waitForExistence(timeout: 10), host.debugDescription)
         addressBar.tap()
-        let addressField = host.searchFields.firstMatch
+        let addressField = host.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == 'TabBarItemTitle'")).firstMatch
         XCTAssertTrue(addressField.waitForExistence(timeout: 5), host.debugDescription)
-        addressField.tap()
         addressField.typeText("example.com\n")
         let exampleText = host.staticTexts.containing(
             NSPredicate(format: "label CONTAINS[cd] 'Example Domain'")).firstMatch
