@@ -5736,7 +5736,8 @@ final class ShareOpenButtonTests: XCTestCase {
         // the destination list showing that new item.
         let host = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         host.launch()
-        let addressBar = host.comboBoxes.firstMatch
+        let addressBar = host.textFields.matching(
+            NSPredicate(format: "identifier == 'TabBarItemTitle'")).firstMatch
         XCTAssertTrue(addressBar.waitForExistence(timeout: 10), host.debugDescription)
         addressBar.tap()
         let addressField = host.searchFields.firstMatch
