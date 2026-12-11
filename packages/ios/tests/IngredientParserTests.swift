@@ -239,6 +239,34 @@ struct IngredientParserTests {
         check(ShareTextDecoding.readableText("bplist00'\u{01}garbage") == nil
               && ShareTextParser.items(in: "bplist00'\u{01}garbage\nmore", parser: parser).isEmpty,
               "binary plist bytes shown as text are never parsed as items")
+        // Heading lines start unticked: once from attributed formatting
+        // (Notes Title/Heading styles), once from the plain-text fallback.
+        typealias PStyle = ShareTextDecoding.ParagraphStyle
+        let styledLines = ["Weekly shop", "- milk", "Shopping", "- eggs", "bold body"]
+        let styledStyles = [PStyle(fontSize: 28), PStyle(fontSize: 12),
+                            PStyle(fontSize: 17, isBold: true), PStyle(fontSize: 12),
+                            PStyle(fontSize: 12, isBold: true)]
+        check(ShareTextDecoding.headingLines(lines: styledLines, styles: styledStyles) == [0, 2],
+              "Title and middle Heading styles are headings; bold body text is not")
+        check(ShareTextDecoding.headingLines(lines: ["Groceries"], styles: [PStyle(fontSize: 28)]) == [0],
+              "a lone large title line is a heading")
+        check(ShareTextDecoding.plainTextHeadingLines(in: "Shopping\n\n- milk\n- eggs") == [0]
+              && ShareTextDecoding.plainTextHeadingLines(in: "Shopping\n- milk") == [0],
+              "plain-text title followed by a blank line or list lines is a heading")
+        check(ShareTextDecoding.plainTextHeadingLines(in: "challah").isEmpty
+              && ShareTextDecoding.plainTextHeadingLines(in: "milk\neggs").isEmpty
+              && ShareTextDecoding.plainTextHeadingLines(in: "- milk\n- eggs").isEmpty,
+              "single-line and ordinary first items are never plain-text headings")
+        let notedItems = ShareTextParser.items(in: "Weekly shop\n- milk\n- eggs", parser: parser, headingLines: [0])
+        check(notedItems.map(\.name) == ["Weekly shop", "Milk", "Eggs"]
+              && notedItems.map(\.startsTicked) == [false, true, true],
+              "note title starts unticked while list items start ticked")
+        let middleHeading = ShareTextParser.items(in: "milk\nWeekly\n- eggs", parser: parser, headingLines: [1])
+        check(middleHeading.map(\.startsTicked) == [true, false, true],
+              "a heading in the middle starts unticked without affecting neighbours")
+        let paprikaItems = ShareTextParser.items(in: archivedText("challah" as NSString) ?? "", parser: parser)
+        check(paprikaItems.count == 1 && paprikaItems.first?.startsTicked == true,
+              "Paprika archived single-item share stays ticked")
         // Destination preference: last share, else last-used Add, else first.
         let destA = ShareImportDestination(id: UUID(), name: "A", rgb: nil)
         let destB = ShareImportDestination(id: UUID(), name: "B", rgb: nil)

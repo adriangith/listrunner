@@ -7,13 +7,21 @@ import UIKit
 // IngredientParser — the same parser Paprika reminder titles use — and the
 // ticked raw lines are queued for the containing app to ingest. This
 // extension never opens a retailer website or requests Reminders access.
+private struct SharePayload {
+    var text: String = ""
+    /// Indexes into the text's newline-separated lines that are headings
+    /// (note titles / Title/Heading/Subheading-styled lines). Their items
+    /// start unticked in the review sheet.
+    var headingLines: Set<Int> = []
+}
+
 final class ShareViewController: UIViewController {
     private var hostingController: UIHostingController<ShareReviewRoot>?
 
     override func viewDidLoad() {
         super.viewDidLoad()
         let root = ShareReviewRoot(
-            loadText: { [weak self] in await self?.sharedText() ?? "" },
+            loadPayload: { [weak self] in await self?.sharedPayload() ?? SharePayload() },
             snapshot: ShareImportSnapshotLoader.load(),
             groupDefaults: UserDefaults(suiteName: "group.com.adrianzafir.listrunner"),
             enqueue: { request in
@@ -50,17 +58,23 @@ final class ShareViewController: UIViewController {
         preferredContentSize = CGSize(width: 390, height: 520)
     }
 
-    private func sharedText() async -> String {
+    private func sharedPayload() async -> SharePayload {
         let providers = (extensionContext?.inputItems ?? [])
             .compactMap { $0 as? NSExtensionItem }
             .flatMap { $0.attachments ?? [] }
-        var texts: [String] = []
+        var combined = SharePayload()
         for provider in providers {
-            if let text = await text(from: provider) {
-                texts.append(text)
+            guard let payload = await payload(from: provider) else { continue }
+            if !combined.text.isEmpty {
+                combined.text += "\n"
+                let offset = combined.text.components(separatedBy: .newlines).count
+                combined.headingLines.formUnion(payload.headingLines.map { $0 + offset })
+                combined.text += payload.text
+            } else {
+                combined = payload
             }
         }
-        return texts.joined(separator: "\n")
+        return combined
     }
 
     // Representation order matters: some apps (Paprika) vend shared text as
@@ -68,39 +82,78 @@ final class ShareViewController: UIViewController {
     // NSString load can return those bytes decoded as if they were text.
     // Every candidate is readability-gated, archived data is unarchived by
     // ShareTextDecoding, and unreadable payloads yield no text at all.
-    private func text(from provider: NSItemProvider) async -> String? {
+    // Attributed payloads also contribute heading lines (below); plain
+    // payloads use the first-line-title fallback in ShareTextDecoding.
+    private func payload(from provider: NSItemProvider) async -> SharePayload? {
         if provider.canLoadObject(ofClass: NSString.self),
            let string: NSString = await loadItem(NSString.self, from: provider),
            let readable = ShareTextDecoding.readableText(string as String) {
-            return readable
+            return SharePayload(text: readable,
+                                headingLines: ShareTextDecoding.plainTextHeadingLines(in: readable))
         }
         if provider.canLoadObject(ofClass: NSAttributedString.self),
            let attributed: NSAttributedString = await loadItem(NSAttributedString.self, from: provider),
            let readable = ShareTextDecoding.readableText(attributed.string) {
-            return readable
+            return SharePayload(text: readable, headingLines: headingLines(in: attributed))
         }
         for identifier in dataIdentifiers(in: provider) {
-            if let data = await loadData(identifier, from: provider),
-               let decoded = ShareTextDecoding.text(from: data) {
-                return decoded
+            guard let data = await loadData(identifier, from: provider) else { continue }
+            if let attributed = ShareTextDecoding.attributedString(from: data),
+               let readable = ShareTextDecoding.readableText(attributed.string) {
+                return SharePayload(text: readable, headingLines: headingLines(in: attributed))
+            }
+            if let decoded = ShareTextDecoding.text(from: data) {
+                return SharePayload(text: decoded,
+                                    headingLines: ShareTextDecoding.plainTextHeadingLines(in: decoded))
             }
         }
         // Last resorts for providers that vend objects without advertising
         // them through canLoadObject; still readability-gated.
         if let string: NSString = await loadItem(NSString.self, from: provider),
            let readable = ShareTextDecoding.readableText(string as String) {
-            return readable
+            return SharePayload(text: readable,
+                                headingLines: ShareTextDecoding.plainTextHeadingLines(in: readable))
         }
         if let attributed: NSAttributedString = await loadItem(NSAttributedString.self, from: provider),
            let readable = ShareTextDecoding.readableText(attributed.string) {
-            return readable
+            return SharePayload(text: readable, headingLines: headingLines(in: attributed))
         }
         if provider.canLoadObject(ofClass: NSURL.self),
            let url: NSURL = await loadItem(NSURL.self, from: provider),
            let readable = ShareTextDecoding.readableText((url as URL).absoluteString) {
-            return readable
+            return SharePayload(text: readable,
+                                headingLines: ShareTextDecoding.plainTextHeadingLines(in: readable))
         }
         return nil
+    }
+
+    /// Title/Heading/Subheading-styled lines from a note's formatting:
+    /// per-paragraph font size/weight and paragraph spacing, classified by
+    /// the pure detector in ShareTextDecoding. Falls back to the plain-text
+    /// title rule when no styled heading is found.
+    private func headingLines(in attributed: NSAttributedString) -> Set<Int> {
+        let lines = attributed.string.components(separatedBy: .newlines)
+        var styles: [ShareTextDecoding.ParagraphStyle] = []
+        var characterOffset = 0
+        for (index, line) in lines.enumerated() {
+            if line.isEmpty {
+                styles.append(ShareTextDecoding.ParagraphStyle())
+            } else {
+                let attributes = attributed.attributes(at: characterOffset, effectiveRange: nil)
+                let font = attributes[.font] as? UIFont
+                let bold = font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true
+                    || (font?.weight.rawValue ?? 0) >= UIFont.Weight.semibold.rawValue
+                let spacing = (attributes[.paragraphStyle] as? NSParagraphStyle)?.paragraphSpacingBefore ?? 0
+                styles.append(ShareTextDecoding.ParagraphStyle(
+                    fontSize: font?.pointSize, isBold: bold, spacingBefore: spacing))
+            }
+            characterOffset += line.utf16.count
+            if index < lines.count - 1 { characterOffset += 1 }
+        }
+        let detected = ShareTextDecoding.headingLines(lines: lines, styles: styles)
+        return detected.isEmpty
+            ? ShareTextDecoding.plainTextHeadingLines(in: attributed.string)
+            : detected
     }
 
     private func dataIdentifiers(in provider: NSItemProvider) -> [String] {
@@ -146,7 +199,7 @@ private enum ShareImportSnapshotLoader {
 }
 
 private struct ShareReviewRoot: View {
-    let loadText: () async -> String
+    let loadPayload: () async -> SharePayload
     let snapshot: ShareImportSnapshot?
     let groupDefaults: UserDefaults?
     let enqueue: (ShareImportRequest) -> Bool
@@ -263,9 +316,10 @@ private struct ShareReviewRoot: View {
     }
 
     private func load() async {
-        let text = await loadText()
-        items = ShareTextParser.items(in: text, parser: parser)
-        ticked = Set(items.indices)
+        let payload = await loadPayload()
+        items = ShareTextParser.items(in: payload.text, parser: parser,
+                                      headingLines: payload.headingLines)
+        ticked = Set(items.indices.filter { items[$0].startsTicked })
         let last = groupDefaults?.string(forKey: "shareImportLastDestination.v1")
             .flatMap(UUID.init(uuidString:))
         destinationID = ShareImportDestinationChoice.selectedID(

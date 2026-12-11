@@ -71,24 +71,30 @@ enum ShareTextDecoding {
         return nil
     }
 
+    /// The attributed string inside an archived payload, when the root (or a
+    /// preferred dictionary value) actually is one. Lets callers inspect
+    /// formatting instead of flattening to a plain string first.
+    static func attributedString(from data: Data) -> NSAttributedString? {
+        guard let root = archivedRoot(from: data) else { return nil }
+        if let attributed = root as? NSAttributedString { return attributed }
+        if let dictionary = root as? NSDictionary {
+            for key in ["root", "string", "text", "value"] {
+                if let attributed = dictionary[key] as? NSAttributedString { return attributed }
+            }
+        }
+        return nil
+    }
+
     private static func text(fromKeyedArchive data: Data) -> String? {
-        let isBinaryPlist = data.count >= 8 && data.prefix(8).elementsEqual("bplist00".utf8)
-        let isXMLPlist = data.count >= 5 && data.prefix(5).elementsEqual("<?xml".utf8)
-        guard isBinaryPlist || isXMLPlist,
-              let unarchiver = try? NSKeyedUnarchiver(forReadingFrom: data) else { return nil }
-        unarchiver.requiresSecureCoding = false
-        defer { unarchiver.finishDecoding() }
-        if let string = unarchiver.decodeObject(of: NSString.self, forKey: "root") {
-            return string as String
-        }
-        if let attributed = unarchiver.decodeObject(of: NSAttributedString.self, forKey: "root") {
-            return attributed.string
-        }
-        if let array = unarchiver.decodeObject(of: NSArray.self, forKey: "root") {
+        guard let root = archivedRoot(from: data) else { return nil }
+        if let string = root as? NSString { return string as String }
+        if let attributed = root as? NSAttributedString { return attributed.string }
+        if let array = root as? NSArray {
             let strings = array.compactMap { $0 as? NSString }.map { $0 as String }
             if !strings.isEmpty { return strings.joined(separator: "\n") }
+            return nil
         }
-        if let dictionary = unarchiver.decodeObject(of: NSDictionary.self, forKey: "root") {
+        if let dictionary = root as? NSDictionary {
             for key in ["root", "string", "text", "value"] {
                 if let string = dictionary[key] as? NSString { return string as String }
                 if let attributed = dictionary[key] as? NSAttributedString { return attributed.string }
@@ -97,6 +103,80 @@ enum ShareTextDecoding {
             if strings.count == 1, let only = strings.first { return only as String }
         }
         return nil
+    }
+
+    private static func archivedRoot(from data: Data) -> Any? {
+        let isBinaryPlist = data.count >= 8 && data.prefix(8).elementsEqual("bplist00".utf8)
+        let isXMLPlist = data.count >= 5 && data.prefix(5).elementsEqual("<?xml".utf8)
+        guard isBinaryPlist || isXMLPlist,
+              let unarchiver = try? NSKeyedUnarchiver(forReadingFrom: data) else { return nil }
+        unarchiver.requiresSecureCoding = false
+        defer { unarchiver.finishDecoding() }
+        if let string = unarchiver.decodeObject(of: NSString.self, forKey: "root") { return string }
+        if let attributed = unarchiver.decodeObject(of: NSAttributedString.self, forKey: "root") { return attributed }
+        if let array = unarchiver.decodeObject(of: NSArray.self, forKey: "root") { return array }
+        if let dictionary = unarchiver.decodeObject(of: NSDictionary.self, forKey: "root") { return dictionary }
+        return nil
+    }
+
+    struct ParagraphStyle: Equatable, Sendable {
+        var fontSize: Double?
+        var isBold: Bool
+        var spacingBefore: Double
+
+        init(fontSize: Double? = nil, isBold: Bool = false, spacingBefore: Double = 0) {
+            self.fontSize = fontSize
+            self.isBold = isBold
+            self.spacingBefore = spacingBefore
+        }
+    }
+
+    /// Heading-styled lines (Title/Heading/Subheading) from paragraph
+    /// formatting: clearly larger than the body size (the smallest font in
+    /// the text), large in absolute terms, or larger and bold/spaced. A
+    /// bold line at body size stays ordinary text.
+    static func headingLines(lines: [String], styles: [ParagraphStyle]) -> Set<Int> {
+        guard lines.count == styles.count else { return [] }
+        let nonblank = lines.indices.filter {
+            !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        let bodySize = nonblank.compactMap { styles[$0].fontSize }.min() ?? 12
+        var headings: Set<Int> = []
+        for index in nonblank {
+            let style = styles[index]
+            let size = style.fontSize ?? bodySize
+            let heading = size >= 20
+                || (size > bodySize && size >= bodySize * 1.3)
+                || (size > bodySize && (style.isBold || style.spacingBefore >= 8))
+                || (style.isBold && size >= bodySize * 1.15)
+            if heading { headings.insert(index) }
+        }
+        return headings
+    }
+
+    /// Plain-text fallback for a note's title line: the first line (itself
+    /// not a list line) when it is followed by a blank line or by list
+    /// lines, with more items after it. A single-line share such as
+    /// Paprika's archived "challah" never qualifies, and neither does an
+    /// ordinary first item followed by ordinary items.
+    static func plainTextHeadingLines(in text: String) -> Set<Int> {
+        let lines = text.components(separatedBy: .newlines)
+        guard lines.count >= 2,
+              !lines[0].trimmingCharacters(in: .whitespaces).isEmpty,
+              !isListLine(lines[0]),
+              lines.dropFirst().contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+        else { return [] }
+        let second = lines[1]
+        if second.trimmingCharacters(in: .whitespaces).isEmpty || isListLine(second) {
+            return [0]
+        }
+        return []
+    }
+
+    private static func isListLine(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return ShareTextParser.cleanedLine(trimmed) != trimmed
     }
 }
 
@@ -112,6 +192,9 @@ struct ShareTextItem: Equatable, Sendable {
     var name: String
     var amount: Double?
     var unit: String?
+    /// False only when every raw line behind this item is a heading line
+    /// (a note title or Title/Heading/Subheading-styled line).
+    var startsTicked: Bool = true
 
     var grocery: ParsedGrocery { ParsedGrocery(name: name, amount: amount, unit: unit) }
 
@@ -151,13 +234,25 @@ enum ShareTextParser {
     /// PaprikaImportPlanner applies to reminder titles). Lines the ingredient
     /// parser cannot read are dropped. Duplicates within one share merge the
     /// way ShoppingLists.stageAdd would merge them into an empty list.
-    static func items(in text: String, parser: IngredientParser) -> [ShareTextItem] {
-        items(fromLines: lines(in: text), parser: parser)
+    /// `headingLines` indexes the text's newline-separated lines (blanks
+    /// included): an item built only from heading lines starts unticked.
+    static func items(in text: String, parser: IngredientParser,
+                      headingLines: Set<Int> = []) -> [ShareTextItem] {
+        guard ShareTextDecoding.readableText(text) != nil else { return [] }
+        let indexed = text.components(separatedBy: .newlines).enumerated().map { ($0, $1) }
+        return items(indexedLines: indexed, parser: parser, headingLines: headingLines)
     }
 
-    static func items(fromLines rawLines: [String], parser: IngredientParser) -> [ShareTextItem] {
+    static func items(fromLines rawLines: [String], parser: IngredientParser,
+                      headingLines: Set<Int> = []) -> [ShareTextItem] {
+        items(indexedLines: rawLines.enumerated().map { ($0, $1) },
+              parser: parser, headingLines: headingLines)
+    }
+
+    private static func items(indexedLines: [(index: Int, line: String)], parser: IngredientParser,
+                              headingLines: Set<Int>) -> [ShareTextItem] {
         var items: [ShareTextItem] = []
-        for rawLine in rawLines {
+        for (lineIndex, rawLine) in indexedLines {
             let line = cleanedLine(rawLine)
             guard !line.isEmpty, ShareTextDecoding.readableText(line) != nil,
                   let grocery = parser.parseRecord(line)?.grocery else { continue }
@@ -169,13 +264,15 @@ enum ShareTextParser {
                         || item.amount == nil || grocery.amount == nil)
             }) {
                 items[index].rawLines.append(line)
+                if !headingLines.contains(lineIndex) { items[index].startsTicked = true }
                 if let amount = grocery.amount {
                     if items[index].amount == nil { items[index].unit = grocery.unit ?? items[index].unit }
                     items[index].amount = (items[index].amount ?? 0) + amount
                 }
             } else {
                 items.append(ShareTextItem(rawLines: [line], name: grocery.name,
-                                           amount: grocery.amount, unit: grocery.unit))
+                                           amount: grocery.amount, unit: grocery.unit,
+                                           startsTicked: !headingLines.contains(lineIndex)))
             }
         }
         return items
