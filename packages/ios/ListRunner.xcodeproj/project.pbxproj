@@ -37,8 +37,7 @@
 		AD220000000000000000000E /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
 		AD2100000000000000000005 /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
 		AD2100000000000000000006 /* ShareImportIngestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000006 /* ShareImportIngestion.swift */; };
-		AD2100000000000000000007 /* ShareOpenIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000007 /* ShareOpenIntent.swift */; };
-		AE2300000000000000000009 /* ShareOpenIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000007 /* ShareOpenIntent.swift */; };
+		AE2300000000000000000009 /* ShareAppOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE2300000000000000000005 /* ShareAppOpening.swift */; };
 		AE2300000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE2300000000000000000001 /* ShareViewController.swift */; };
 		AE2300000000000000000002 /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
 		AE2300000000000000000003 /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* IngredientParser.swift */; };
@@ -158,7 +157,7 @@
 		BD2200000000000000000003 /* ListRunnerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ListRunnerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD2100000000000000000005 /* ShareImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImport.swift; sourceTree = "<group>"; };
 		BD2100000000000000000006 /* ShareImportIngestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportIngestion.swift; sourceTree = "<group>"; };
-		BD2100000000000000000007 /* ShareOpenIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareOpenIntent.swift; sourceTree = "<group>"; };
+		BE2300000000000000000005 /* ShareAppOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareAppOpening.swift; sourceTree = "<group>"; };
 		BE2300000000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		BE2300000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BE2300000000000000000003 /* ListRunnerShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ListRunnerShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -302,7 +301,6 @@
 				BD2100000000000000000004 /* WidgetActions.swift */,
 				BD2100000000000000000005 /* ShareImport.swift */,
 				BD2100000000000000000006 /* ShareImportIngestion.swift */,
-				BD2100000000000000000007 /* ShareOpenIntent.swift */,
 				B10000000000000000000013 /* StoreConfiguration.swift */,
 				B10000000000000000000014 /* ShoppingLists.swift */,
 				B10000000000000000000015 /* StoreSessions.swift */,
@@ -357,6 +355,7 @@
 			isa = PBXGroup;
 			children = (
 				BE2300000000000000000001 /* ShareViewController.swift */,
+				BE2300000000000000000005 /* ShareAppOpening.swift */,
 				BE2300000000000000000002 /* Info.plist */,
 				BE2300000000000000000004 /* ListRunnerShare.entitlements */,
 			);
@@ -558,7 +557,6 @@
 				AD2100000000000000000003 /* WidgetActions.swift in Sources */,
 				AD2100000000000000000005 /* ShareImport.swift in Sources */,
 				AD2100000000000000000006 /* ShareImportIngestion.swift in Sources */,
-				AD2100000000000000000007 /* ShareOpenIntent.swift in Sources */,
 				A10000000000000000000013 /* StoreConfiguration.swift in Sources */,
 				A10000000000000000000014 /* ShoppingLists.swift in Sources */,
 				A10000000000000000000015 /* StoreSessions.swift in Sources */,
@@ -609,7 +607,7 @@
 				AE2300000000000000000004 /* IngredientDictionary.swift in Sources */,
 				AE2300000000000000000005 /* IngredientParseResult.swift in Sources */,
 				AE2300000000000000000006 /* IngredientQuantity.swift in Sources */,
-				AE2300000000000000000009 /* ShareOpenIntent.swift in Sources */,
+				AE2300000000000000000009 /* ShareAppOpening.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

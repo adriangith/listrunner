@@ -30,7 +30,6 @@ xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx14.0" \
   "$base/ListRunner/SharedShoppingStore.swift" \
   "$base/ListRunner/ShareImport.swift" \
   "$base/ListRunner/ShareImportIngestion.swift" \
-  "$base/ListRunner/ShareOpenIntent.swift" \
   "$base/ListRunner/WidgetShoppingData.swift" \
   "$base/ListRunner/WidgetActions.swift" \
   "$base/tests/RecoveryTests.swift" -framework EventKit -o "$output/recovery-tests"

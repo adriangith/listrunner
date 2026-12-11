@@ -133,15 +133,6 @@ struct RecoveryTests {
               "an unavailable share can be retargeted instead of dropped")
         shareQueue.clearAll()
         check(shareQueue.pending().isEmpty, "clearing the share queue removes pending files")
-        let shareEntity = ShareDestinationEntity(ShareImportDestination(
-            id: StoreID.coles.listID, name: "Coles", rgb: nil))
-        check(shareEntity.id == StoreID.coles.listID.uuidString && shareEntity.listID == StoreID.coles.listID,
-              "share Open entity carries the destination list UUID")
-        ShareOpenNavigation.shared.requestedListID = nil
-        _ = try await OpenSharedListIntent(target: shareEntity).perform()
-        check(ShareOpenNavigation.shared.requestedListID == StoreID.coles.listID,
-              "share Open intent records the destination list for the app to show")
-        ShareOpenNavigation.shared.requestedListID = nil
         try? FileManager.default.removeItem(at: shareDirectory)
         let manualNames = ["500 g penne pasta", "Firm tofu thinly sliced", "2 eggs"]
         let manualRows = ShoppingLists.stageAdd(ParsedGrocery.productEntries(in: manualNames.joined(separator: "; ")),

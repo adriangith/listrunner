@@ -21,7 +21,6 @@ struct ShoppingRootScreen: View {
     @ObservedObject var paprikaReminders: PaprikaReminders
     @ObservedObject var widgetNavigation: WidgetNavigation
     @ObservedObject private var siriNavigation = SiriNavigation.shared
-    @ObservedObject private var shareOpenNavigation = ShareOpenNavigation.shared
     let publishWidgetLists: ([WidgetListDescriptor]) -> Void
     let shareImports: ShareImportAccess
     @State private var shareImportNotice: String?
@@ -157,14 +156,10 @@ struct ShoppingRootScreen: View {
                 }
                 // A cold launch from Siri's Open List arrives before this view.
                 openSiriRequestedList(siriNavigation.requestedList)
-                openSharedRequestedList(shareOpenNavigation.requestedListID)
                 ListRunnerShortcuts.updateAppShortcutParameters()
             }
             .onChange(of: nonEmptyListIDs) { _, ids in visibility.updateNonEmptyListIDs(ids) }
             .onChange(of: siriNavigation.requestedList) { _, owner in openSiriRequestedList(owner) }
-            .onChange(of: shareOpenNavigation.requestedListID) { _, listID in
-                openSharedRequestedList(listID)
-            }
             .onChange(of: availableOwners, initial: true) { _, owners in
                 publishWidgetLists(owners.map(widgetDescriptor))
                 publishShareDestinations(owners)
@@ -219,21 +214,6 @@ struct ShoppingRootScreen: View {
         selectStore(owner)
     }
 
-    // The share sheet's Open ListRunner button: drain the share queue
-    // first (the tapped share was just enqueued), then show the
-    // destination list. An unavailable destination stays queued and the
-    // unavailable sheet explains, instead of navigating. The "Added"
-    // notice alert is cleared when we navigate: the list itself, with
-    // the new items, is the confirmation.
-    private func openSharedRequestedList(_ listID: UUID?) {
-        guard let listID else { return }
-        shareOpenNavigation.requestedListID = nil
-        ingestPendingShareImports()
-        guard !previewingStoreWelcome,
-              let owner = availableOwners.first(where: { $0.listID == listID }) else { return }
-        shareImportNotice = nil
-        selectStore(owner)
-    }
 
     // Shared route construction for a direct single-list root and a list detail.
     private func storeList(_ owner: ListOwner) -> some View {
@@ -341,8 +321,16 @@ struct ShoppingRootScreen: View {
             }
             return
         case .list(let id), .add(.some(let id)):
+            // A share-sheet open lands here via the listrunner:// URL:
+            // the share was queued before the app opened, so drain the
+            // queue synchronously before showing the destination list.
+            // (Widget opens drain it too, which is harmless/idempotent.)
+            ingestPendingShareImports(presentUnavailable: false)
             destination = availableOwners.first { $0.listID == id }
             guard destination != nil else { widgetUnavailable = true; return }
+            // The list itself, with the new items, is the confirmation;
+            // don't modal over it with the ingestion notice.
+            shareImportNotice = nil
         case .add(nil):
             destination = availableOwners.contains(activeOwner) ? activeOwner : availableOwners.first
         }
