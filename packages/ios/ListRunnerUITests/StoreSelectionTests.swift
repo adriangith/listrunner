@@ -5747,8 +5747,13 @@ final class ShareOpenButtonTests: XCTestCase {
             for _ in 0..<3 {
                 if app.buttons["store-picker"].waitForExistence(timeout: 2) { break }
                 let back = app.buttons["BackButton"].firstMatch
-                XCTAssertTrue(back.waitForExistence(timeout: 3), app.debugDescription)
-                back.tap()
+                let close = app.buttons.matching(NSPredicate(format: "label == 'Close'")).firstMatch
+                if back.waitForExistence(timeout: 3) {
+                    back.tap()
+                } else {
+                    XCTAssertTrue(close.waitForExistence(timeout: 3), app.debugDescription)
+                    close.tap()
+                }
             }
             XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
             app.buttons["store-picker"].tap()
