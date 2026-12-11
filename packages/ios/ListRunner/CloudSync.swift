@@ -447,6 +447,371 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
         }
     }
 
+    private func applyItem(_ remote: SyncItem, zone: SyncZone, context: ModelContext) -> Bool {
+        let existing = fetchItem(remote.id, context: context)
+        let local = existing.map { syncItem(from: $0) }
+        guard let merged = SyncPlanner.applyingRemoteItem(remote, local: local,
+                                                          pendingDeletes: pendingDeleteNames,
+                                                          zone: zone, into: &state) else { return false }
+        let item: GroceryItem
+        if let existing {
+            item = existing
+        } else {
+            item = GroceryItem(name: merged.name, amount: merged.quantityAmount,
+                               unit: merged.quantityUnit, position: 0, listID: nil)
+            item.id = merged.id
+            context.insert(item)
+        }
+        item.name = merged.name
+        item.searchTerm = merged.searchTerm
+        item.quantityAmount = merged.quantityAmount
+        item.quantityUnit = merged.quantityUnit
+        item.status = merged.status
+        item.originStoreID = merged.originStoreID
+
+        // Memberships that arrived before this item (and whose list has
+        // since been joined) now apply.
+        let drained = state.pendingMemberships.filter { $0.itemID == merged.id && state.assignment(forRemoteList: $0.listID) != nil }
+        for entry in drained {
+            state.pendingMemberships.removeAll { $0.key == entry.key }
+            _ = applyMembership(entry.asSyncMembership, zone: entry.zone ?? zone, context: context)
+        }
+        return true
+    }
+
+    private func applyMembership(_ remote: SyncMembership, zone: SyncZone, context: ModelContext) -> Bool {
+        // Foreign group memberships for a list not yet joined stay buffered.
+        if zone.isShareGroup, !zone.isOwnedByCurrentUser, state.assignment(forRemoteList: remote.listID) == nil {
+            state.buffer(remote, in: zone)
+            sidecarStore.save(state)
+            return false
+        }
+        guard let item = fetchItem(remote.itemID, context: context) else {
+            state.buffer(remote, in: zone)
+            sidecarStore.save(state)
+            return false
+        }
+        let localID = localListID(forRemote: remote.listID)
+        let localRow = item.membership(in: localID)
+        let key = "\(remote.itemID.uuidString)/\(remote.listID.uuidString)"
+        let local = localRow.map {
+            SyncMembership(itemID: remote.itemID, listID: remote.listID, position: $0.position,
+                           positionStamp: state.memberships[key]?.stamp ?? .unknown)
+        }
+        let merged = SyncPlanner.applyingRemoteMembership(remote, local: local, zone: zone, into: &state)
+        if let localRow {
+            localRow.position = merged.position
+        } else {
+            context.insert(GroceryMembership(item: item, listID: localID, position: merged.position))
+        }
+        ShoppingLists.normalizeLegacyMirror(item)
+        enableStore(forListID: localID)
+        return true
+    }
+
+    @discardableResult
+    private func applyList(_ remote: SyncList, zone: SyncZone, context: ModelContext) -> Bool {
+        if zone.isShareGroup, !zone.isOwnedByCurrentUser, state.assignment(forRemoteList: remote.id) == nil {
+            let pending = PendingSharedList(remoteListID: remote.id, ownerRawValue: remote.ownerRawValue,
+                                            zoneName: zone.name, ownerName: zone.ownerName,
+                                            sharedByName: sharedByName(forZone: zone))
+            state.pendingLists[remote.id.uuidString] = pending
+            republishAcceptances()
+            sidecarStore.save(state)
+            return false
+        }
+        let localID = localListID(forRemote: remote.id)
+        let existing = (try? context.fetch(FetchDescriptor<GroceryList>(
+            predicate: #Predicate { $0.id == localID })))?.first
+        var changed = false
+        if existing == nil {
+            context.insert(GroceryList(id: localID, storeID: remote.ownerRawValue))
+            changed = true
+        }
+        state.lists[remote.id.uuidString] = SyncedList(id: remote.id, ownerRawValue: remote.ownerRawValue,
+                                                       zoneName: zone.name, ownerName: zone.ownerName)
+        return changed
+    }
+
+    private func deleteMembership(itemID: UUID, remoteListID: UUID, context: ModelContext) {
+        let localID = localListID(forRemote: remoteListID)
+        guard let item = fetchItem(itemID, context: context),
+              let row = item.membership(in: localID) else { return }
+        context.delete(row)
+        ShoppingLists.normalizeLegacyMirror(item)
+    }
+
+    // Synced rows for a store that is off here turn it on (plan.md): the
+    // store-disable rule must never hide synced rows. Separate shared
+    // lists stay visible on their own and do not enable the base store.
+    private func enableStore(forListID listID: UUID) {
+        guard let owner = ListOwner(listID: listID), owner != .inbox, let store = owner.store else { return }
+        var visible = defaults.stringArray(forKey: "visibleStoreIDs.v1") ?? []
+        if !visible.contains(store.rawValue) {
+            visible.append(store.rawValue)
+            defaults.set(visible, forKey: "visibleStoreIDs.v1")
+        }
+        var known = defaults.stringArray(forKey: "knownStoreIDs.v1") ?? []
+        if !known.contains(store.rawValue) {
+            known.append(store.rawValue)
+            defaults.set(known, forKey: "knownStoreIDs.v1")
+        }
+    }
+
+    // MARK: ID mapping
+
+    private func remoteListID(forLocal id: UUID) -> UUID {
+        state.assignment(forLocalList: id)?.remoteListID ?? id
+    }
+
+    private func localListID(forRemote id: UUID) -> UUID {
+        state.assignment(forRemoteList: id)?.localListID ?? id
+    }
+
+    // MARK: Sharing (step 4)
+
+    // Zone assignments for lists this person has shared or joined.
+    var assignments: [SyncZoneAssignment] { Array(state.zoneAssignments.values) }
+
+    func assignment(forLocalList id: UUID) -> SyncZoneAssignment? {
+        state.assignment(forLocalList: id)
+    }
+
+    // My own share groups (zones I own that lists have been moved into).
+    var myShareGroups: [SyncZone] {
+        var zones = Set<SyncZone>()
+        for assignment in state.zoneAssignments.values {
+            if let zone = assignment.zone, zone.isShareGroup, zone.isOwnedByCurrentUser {
+                zones.insert(zone)
+            }
+        }
+        return zones.sorted { $0.name < $1.name }
+    }
+
+    private func sharedByName(forZone zone: SyncZone) -> String? {
+        for entry in state.pendingGroupZones {
+            let parts = entry.split(separator: "|", maxSplits: 1).map(String.init)
+            if parts.count == 2, parts[0] == zone.name, !parts[1].isEmpty { return parts[1] }
+        }
+        return nil
+    }
+
+    // "Later" on the acceptance sheet: hide for this session only; the
+    // pending list stays in the sidecar and returns next launch.
+    func dismissAcceptance(_ request: ShareAcceptanceRequest) {
+        dismissedAcceptanceIDs.insert(request.remoteListID)
+        pendingAcceptances.removeAll { $0.remoteListID == request.remoteListID }
+    }
+
+    private func republishAcceptances() {
+        pendingAcceptances = state.pendingLists.values
+            .filter { !dismissedAcceptanceIDs.contains($0.remoteListID) }
+            .map {
+            ShareAcceptanceRequest(remoteListID: $0.remoteListID, ownerRawValue: $0.ownerRawValue,
+                                   zone: $0.zone ?? SyncZone(.group(UUID()), ownerName: $0.ownerName),
+                                   sharedByName: $0.sharedByName)
+        }.sorted { $0.listTitle < $1.listTitle }
+    }
+
+    // The user tapped a Share link: remember the group zone (with who
+    // shared it) and fetch its records; joining happens from the sheet.
+    func acceptShare(metadata: CKShare.Metadata) {
+        guard let zone = SyncZone(zoneID: metadata.share.recordID.zoneID) else { return }
+        let sharedBy = metadata.share.owner.userIdentity.nameComponents.map {
+            PersonNameComponentsFormatter().string(from: $0)
+        }
+        let entry = "\(zone.name)|\(sharedBy ?? "")"
+        if !state.pendingGroupZones.contains(entry) {
+            state.pendingGroupZones.append(entry)
+        }
+        for (key, pending) in state.pendingLists where pending.zoneName == zone.name && pending.ownerName == zone.ownerName {
+            if let sharedBy {
+                var updated = pending
+                updated.sharedByName = sharedBy
+                state.pendingLists[key] = updated
+            }
+        }
+        sidecarStore.save(state)
+        republishAcceptances()
+        makeSharedEngineIfNeeded()
+        let engine = sharedEngine
+        Task { try? await engine?.fetchChanges() }
+    }
+
+    enum JoinMode { case merge, separate }
+
+    // Apply the acceptance-sheet choice. Merge mode makes the shared list
+    // this person's own list for that store (existing items move in with
+    // the zone migration; duplicates are not merged). Separate mode
+    // creates a local alias list ("Coles · Sam").
+    @discardableResult
+    func joinSharedList(_ request: ShareAcceptanceRequest, mode: JoinMode) -> Bool {
+        guard let base = request.baseStore else { return false }
+        let zone = request.zone
+        let ownerName = request.sharedByName ?? "someone"
+        let localID: UUID
+        switch mode {
+        case .merge:
+            localID = base.listID
+        case .separate:
+            localID = SyncListAlias.localID(forRemoteList: request.remoteListID, in: zone)
+        }
+        let context = modelContainer.mainContext
+        if mode == .separate {
+            let existing = (try? context.fetch(FetchDescriptor<GroceryList>(
+                predicate: #Predicate { $0.id == localID })))?.first
+            if existing == nil {
+                context.insert(GroceryList(id: localID, storeID: base.rawValue))
+                context.insert(SharedListMetadata(listID: localID,
+                                                  displayName: "\(base.displayName) · \(ownerName)",
+                                                  ownerName: ownerName))
+            }
+        }
+        state.zoneAssignments[localID.uuidString] = SyncZoneAssignment(
+            localListID: localID, remoteListID: request.remoteListID,
+            zoneName: zone.name, ownerName: zone.ownerName,
+            sharedByName: zone.isOwnedByCurrentUser ? nil : ownerName)
+        state.pendingLists.removeValue(forKey: request.remoteListID.uuidString)
+        let hasMorePendingInZone = state.pendingLists.values.contains { $0.zoneName == zone.name }
+        if !hasMorePendingInZone {
+            state.pendingGroupZones.removeAll { entry in
+                entry.split(separator: "|", maxSplits: 1).first.map(String.init) == zone.name
+            }
+        }
+        pendingAcceptances.removeAll { $0.remoteListID == request.remoteListID }
+        sidecarStore.save(state)
+        if mode == .merge { enableStore(forListID: localID) }
+
+        // Drain memberships buffered for this list, then sync both ways.
+        let drained = state.pendingMemberships.filter { $0.listID == request.remoteListID }
+        for entry in drained {
+            state.pendingMemberships.removeAll { $0.key == entry.key }
+            _ = applyMembership(entry.asSyncMembership, zone: entry.zone ?? zone, context: context)
+        }
+        try? context.save()
+        sidecarStore.save(state)
+        makeSharedEngineIfNeeded()
+        scheduleSend()
+        return true
+    }
+
+    // Lists… restrictions (step 5): candidates in a different share
+    // group than the item's current one (or any group when the item
+    // somehow spans two) are blocked.
+    func blockedOwners(forItemListIDs listIDs: [UUID], candidates: [ListOwner]) -> Set<ListOwner> {
+        let blocked = state.blockedLocalListIDs(forItemOn: listIDs, candidates: candidates.map(\.listID))
+        return Set(candidates.filter { blocked.contains($0.listID) })
+    }
+
+    // Items on `listID` that must be copied because they are also on a
+    // list in a different share group (plan.md copy warning).
+    func itemsNeedingCopies(beforeSharing listID: UUID, into zone: SyncZone) -> [UUID] {
+        let context = modelContainer.mainContext
+        let items = (try? context.fetch(FetchDescriptor<GroceryItem>())) ?? []
+        let plan = state.zonePlan()
+        return plan.itemsNeedingCopies(beforeMoving: remoteListID(forLocal: listID), into: zone,
+                                       items: items.map { SyncZonePlan.ItemLists(id: $0.id, listIDs: $0.listIDs.map { remoteListID(forLocal: $0) }) })
+    }
+
+    // Create a new share-group zone (no list assigned yet, so the caller
+    // can run the copy check before anything moves).
+    func createGroupZone() async throws -> SyncZone {
+        let zone = SyncZone(.group(UUID()))
+        _ = try await CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase.save(CKRecordZone(zoneID: zone.zoneID))
+        return zone
+    }
+
+    // Create a new share-group zone and move the list into it. Records
+    // migrate on the next send (delete + re-create, same IDs).
+    func createShareGroup(forList localID: UUID) async throws -> SyncZone {
+        let zone = try await createGroupZone()
+        assign(localID: localID, remoteListID: localID, to: zone)
+        return zone
+    }
+
+    // Add a list to an existing own share group (same people).
+    func addList(_ localID: UUID, toGroup zone: SyncZone) {
+        assign(localID: localID, remoteListID: localID, to: zone)
+    }
+
+    private func assign(localID: UUID, remoteListID: UUID, to zone: SyncZone) {
+        state.zoneAssignments[localID.uuidString] = SyncZoneAssignment(
+            localListID: localID, remoteListID: remoteListID, zoneName: zone.name, ownerName: zone.ownerName)
+        sidecarStore.save(state)
+        outstandingPlan = nil
+        scheduleSend()
+    }
+
+    // Duplicate items that span another share group so the shared list
+    // gets its own copy (plan.md): the copy takes the memberships on the
+    // target group's lists, the original keeps the rest.
+    func copyCrossGroupItems(forList localID: UUID, into zone: SyncZone) {
+        let context = modelContainer.mainContext
+        let needing = itemsNeedingCopies(beforeSharing: localID, into: zone)
+        guard !needing.isEmpty else { return }
+        let targetLocalIDs = Set(state.zoneAssignments.values.filter { $0.zoneName == zone.name && $0.ownerName == zone.ownerName }.map(\.localListID)).union([localID])
+        let allItems = (try? context.fetch(FetchDescriptor<GroceryItem>())) ?? []
+        for itemID in needing {
+            guard let original = allItems.first(where: { $0.id == itemID }) else { continue }
+            let copy = GroceryItem(name: original.name, amount: original.quantityAmount,
+                                   unit: original.quantityUnit, position: 0, listID: nil)
+            copy.searchTerm = original.searchTerm
+            copy.quantityAmount = original.quantityAmount
+            copy.quantityUnit = original.quantityUnit
+            copy.status = original.status
+            copy.originStoreID = original.originStoreID
+            context.insert(copy)
+            for membership in original.liveMemberships where targetLocalIDs.contains(membership.listID) {
+                context.insert(GroceryMembership(item: copy, listID: membership.listID, position: membership.position))
+                context.delete(membership)
+            }
+            ShoppingLists.normalizeLegacyMirror(original)
+            ShoppingLists.normalizeLegacyMirror(copy)
+        }
+        try? context.save()
+        outstandingPlan = nil
+        scheduleSend()
+    }
+
+    func sharingControllerData(for zone: SyncZone, title: String) async throws -> (CKShare, CKContainer) {
+        (try await ckShare(for: zone, title: title), CKContainer(identifier: Self.containerIdentifier))
+    }
+
+    func ckShare(for zone: SyncZone, title: String) async throws -> CKShare {
+        // Reuse the zone-wide share when one already exists.
+        let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone.zoneID)
+        if let record = try? await CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase.record(for: shareID),
+           let existing = record as? CKShare {
+            return existing
+        }
+        let share = CKShare(recordZoneID: zone.zoneID)
+        share[CKShare.SystemFieldKey.title] = title as NSString
+        return share
+    }
+
+    // DEBUG/UI-test fixture: pretend my Woolworths list is in my own
+    // share group, so Stop Sharing can be exercised offline.
+    func injectFakeOwnSharedListForTesting() {
+        let zone = SyncZone(.group(UUID()))
+        state.zoneAssignments[StoreID.woolworths.listID.uuidString] = SyncZoneAssignment(
+            localListID: StoreID.woolworths.listID, remoteListID: StoreID.woolworths.listID,
+            zoneName: zone.name, ownerName: zone.ownerName)
+        sidecarStore.save(state)
+    }
+
+    // DEBUG/UI-test fixture: publish one fake acceptance so the sheet can
+    // be exercised without a second iCloud account.
+    func injectFakeAcceptanceForTesting() {
+        let zone = SyncZone(.group(UUID()), ownerName: "_sam")
+        let remote = StoreID.woolworths.listID
+        state.pendingLists[remote.uuidString] = PendingSharedList(
+            remoteListID: remote, ownerRawValue: StoreID.woolworths.rawValue,
+            zoneName: zone.name, ownerName: zone.ownerName, sharedByName: "Sam")
+        state.pendingGroupZones.append("\(zone.name)|Sam")
+        sidecarStore.save(state)
+        republishAcceptances()
+    }
+
     // MARK: Local snapshots
 
     private func syncItem(from item: GroceryItem) -> SyncItem {
