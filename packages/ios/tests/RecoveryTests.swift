@@ -1995,8 +1995,35 @@ struct RecoveryTests {
         ShoppingLists.setLists(sharedItems[0], to: [.inbox], allItems: sharedItems + woolworthsOrder, context: sharedContext)
         check(sharedItems[0].status == .pending && sharedItems[0].listIDs == [ListOwner.inboxListID],
               "unticking the last store with Inbox on lands the item in Inbox as a move")
-        ShoppingLists.removeList(ListOwner.inbox.listID, from: sharedItems[0])
+        ShoppingLists.removeList(ListOwner.inboxListID, from: sharedItems[0])
         check(!sharedItems[0].isShared, "removeList is guarded to shared items")
+        // Step 6 fold: a separate shared list folds into its owner's own
+        // store list without losing or duplicating rows.
+        let aliasID = UUID()
+        sharedContext.insert(GroceryList(id: aliasID, storeID: StoreID.woolworths.rawValue))
+        sharedContext.insert(SharedListMetadata(listID: aliasID, displayName: "Woolworths · Sam", ownerName: "Sam"))
+        let foldOnly = GroceryItem(name: "Fold only", amount: 1, position: 0, listID: aliasID)
+        let foldBoth = GroceryItem(name: "Fold both", amount: 2, position: 1, listID: aliasID)
+        sharedContext.insert(foldOnly); sharedContext.insert(foldBoth)
+        sharedContext.insert(GroceryMembership(item: foldOnly, listID: aliasID, position: 0))
+        sharedContext.insert(GroceryMembership(item: foldBoth, listID: aliasID, position: 1))
+        sharedContext.insert(GroceryMembership(item: foldBoth, listID: StoreID.woolworths.listID, position: 0))
+        ShoppingLists.normalizeLegacyMirror(foldOnly)
+        ShoppingLists.normalizeLegacyMirror(foldBoth)
+        try sharedContext.save()
+        ShoppingLists.foldListItems(from: aliasID, into: StoreID.woolworths.listID,
+                                    allItems: try sharedContext.fetch(FetchDescriptor<GroceryItem>()),
+                                    context: sharedContext)
+        try sharedContext.save()
+        check(foldOnly.listIDs == [StoreID.woolworths.listID] && foldOnly.name == "Fold only",
+              "folding moves alias-only items to the owner's list intact")
+        check(foldBoth.listIDs == [StoreID.woolworths.listID] && foldBoth.liveMemberships.count == 1,
+              "folding does not duplicate items already on the target list")
+        check((try? sharedContext.fetch(FetchDescriptor<GroceryList>(
+            predicate: #Predicate { $0.id == aliasID })))?.isEmpty == true
+              && (try? sharedContext.fetch(FetchDescriptor<SharedListMetadata>(
+            predicate: #Predicate { $0.id == aliasID })))?.isEmpty == true,
+              "folding removes the alias list row and its metadata")
         // Legacy fallback rows (no membership yet) still read on their list.
         check(ShoppingLists.orderedItems(in: StoreID.woolworths.listID, from: [sharedMilk]).map(\.name) == ["Milk"],
               "rows written without memberships stay readable through the legacy fallback")

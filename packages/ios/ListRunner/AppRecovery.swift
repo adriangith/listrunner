@@ -21,6 +21,11 @@ struct LocalDataRecoveryScreen: View {
         .multilineTextAlignment(.center)
         .padding(24)
         .alert("Reset Local Data?", isPresented: $confirmingReset) {
+            if SyncFeature.available, FileManager.default.fileExists(atPath: storage.syncSidecarURL.path) {
+                Button("Reset and Delete My iCloud Data", role: .destructive) {
+                    storage.resetAfterConfirmation(deleteCloudData: true)
+                }
+            }
             Button("Reset Local Data", role: .destructive) { storage.resetAfterConfirmation() }
             Button("Cancel", role: .cancel) { }
         } message: {

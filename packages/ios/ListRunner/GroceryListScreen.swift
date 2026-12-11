@@ -1760,7 +1760,9 @@ private struct AllItemsScreen: View {
                             Button("Clear All", role: .destructive) { clearItems(addedOnly: false) }
                             Button("Cancel", role: .cancel) { clearRequest = nil }
                         } message: {
-                            if grouping == .store || group.owners == [.inbox] {
+                            if group.owners.contains(where: { LocalDataController.forApp().syncCoordinator?.assignment(forLocalList: $0.listID) != nil }) {
+                                Text("This clears the \(group.title) list for everyone sharing it. Items also on other lists stay on them. It does not change any store cart or Apple Reminders.")
+                            } else if grouping == .store || group.owners == [.inbox] {
                                 if group.items.contains(where: \.isShared) {
                                     Text("This clears only your \(group.title) list in ListRunner. Items also on other lists stay on them. It does not change any store cart or Apple Reminders.")
                                 } else {
@@ -2694,8 +2696,40 @@ struct GroceryListScreen: View {
 
     private var canShareList: Bool {
         guard SyncFeature.available, syncCoordinator != nil else { return false }
-        if case .store = owner { return true }
-        return false
+        switch owner {
+        case .store, .sharedList: return true
+        case .inbox: return false
+        }
+    }
+
+    private var shareDialogState: ShareDialogState {
+        guard let assignment = syncCoordinator?.assignment(forLocalList: owner.listID),
+              assignment.zone?.isShareGroup == true else { return .unshared }
+        return assignment.zone?.isOwnedByCurrentUser == true ? .ownGroup : .foreignGroup
+    }
+
+    private var shareDialogMessage: String? {
+        switch shareDialogState {
+        case .ownGroup:
+            return "People and permissions apply to every list shared with them."
+        case .foreignGroup:
+            return owner.isSharedList
+                ? "You will keep a private copy of this list’s items in your own list."
+                : "This list becomes private again. Your items stay."
+        case .unshared:
+            return nil
+        }
+    }
+
+    // After leaving a separate list, this screen's list no longer exists:
+    // move to All items (when offered) or the reconciled selection.
+    private func navigateAfterLeave() {
+        guard owner.isSharedList else { return }
+        if offersAllItems {
+            onSelectAllItems()
+        } else if let fallback = visibility.selectionForList(current: .inbox, definitions: sessions.definitions) {
+            onSelectStore(fallback)
+        }
     }
 
     private var sharedCaption: String? {
@@ -3040,12 +3074,18 @@ struct GroceryListScreen: View {
             .listSharingDialogs(
                 isOptionsPresented: $shareOptionsPresented,
                 listTitle: owner.displayName,
-                alreadyShared: syncCoordinator?.assignment(forLocalList: owner.listID) != nil,
+                state: shareDialogState,
                 groups: syncCoordinator?.myShareGroups ?? [],
+                message: shareDialogMessage,
                 onManage: {
                     if let zone = syncCoordinator?.assignment(forLocalList: owner.listID)?.zone {
                         presentShareController(for: zone)
                     }
+                },
+                onStopSharing: { syncCoordinator?.stopSharingList(localID: owner.listID) },
+                onLeave: {
+                    syncCoordinator?.leaveSharedList(localID: owner.listID)
+                    navigateAfterLeave()
                 },
                 onNewGroup: { proposeNewShareGroup() },
                 onExistingGroup: { proposeShare(into: $0) },
@@ -3492,9 +3532,14 @@ struct GroceryListScreen: View {
     }
 
     private var storeClearConfirmationMessage: String {
-        items.contains(where: \.isShared)
-            ? "This clears only your \(owner.displayName) list in ListRunner. Items also on other lists stay on them. It does not change any store cart or Apple Reminders."
-            : "This clears only your \(owner.displayName) list in ListRunner. It does not change any store cart or Apple Reminders."
+        let shared = syncCoordinator?.assignment(forLocalList: owner.listID) != nil
+        let prefix = shared
+            ? "This clears your \(owner.displayName) list for everyone sharing it. "
+            : "This clears only your \(owner.displayName) list in ListRunner. "
+        let suffix = items.contains(where: \.isShared)
+            ? "Items also on other lists stay on them. It does not change any store cart or Apple Reminders."
+            : "It does not change any store cart or Apple Reminders."
+        return prefix + suffix
     }
 
     private func clearList() {

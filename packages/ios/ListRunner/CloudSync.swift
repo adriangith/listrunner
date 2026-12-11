@@ -184,6 +184,8 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
             }
         case .fetchedRecordZoneChanges(let changes):
             applyFetched(changes)
+        case .fetchedDatabaseChanges(let changes):
+            applyZoneDeletions(changes.deletedZoneIDs)
         case .sentRecordZoneChanges(let sent):
             for id in sent.deletedRecordIDs {
                 pendingDeleteNames.remove(id.recordName)
@@ -283,6 +285,27 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
     private func applyFetched(_ changes: CKSyncEngine.Event.FetchedRecordZoneChanges) {
         let context = modelContainer.mainContext
         var changed = false
+        // Step 6: an owner taking a list out of a share group deletes its
+        // list record (and, in the same batch, its item/membership
+        // records from this database). Participants keep a private copy:
+        // remember those items now, suppress their deletions below, and
+        // fold the list after the batch applies.
+        var foldedRemoteIDs = Set<UUID>()
+        for deletion in changes.deletions {
+            if case .list(let remoteID) = SyncRecordName.parse(deletion.recordID.recordName),
+               let assignment = state.assignment(forRemoteList: remoteID),
+               assignment.zone?.isOwnedByCurrentUser == false {
+                foldedRemoteIDs.insert(remoteID)
+            }
+        }
+        var preservedItemIDs = Set<UUID>()
+        if !foldedRemoteIDs.isEmpty,
+           let allItems = try? context.fetch(FetchDescriptor<GroceryItem>()) {
+            for remoteID in foldedRemoteIDs {
+                let localID = localListID(forRemote: remoteID)
+                preservedItemIDs.formUnion(allItems.filter { $0.listIDs.contains(localID) }.map(\.id))
+            }
+        }
         for modification in changes.modifications {
             let record = modification.record
             guard let zone = SyncZone(zoneID: record.recordID.zoneID) else { continue }
@@ -305,6 +328,7 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
             guard SyncZone(zoneID: recordID.zoneID) != nil else { continue }
             switch SyncRecordName.parse(recordID.recordName) {
             case .item(let id):
+                if preservedItemIDs.contains(id) { continue }
                 if let item = fetchItem(id, context: context) {
                     context.delete(item)
                     changed = true
@@ -313,6 +337,7 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
                 state.memberships = state.memberships.filter { $0.value.itemID != id }
                 state.pendingMemberships.removeAll { $0.itemID == id }
             case .membership(let itemID, let remoteListID):
+                if foldedRemoteIDs.contains(remoteListID) { continue }
                 deleteMembership(itemID: itemID, remoteListID: remoteListID, context: context)
                 state.memberships.removeValue(forKey: "\(itemID.uuidString)/\(remoteListID.uuidString)")
                 state.pendingMemberships.removeAll { $0.itemID == itemID && $0.listID == remoteListID }
@@ -326,9 +351,104 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
                 continue
             }
         }
+        for remoteID in foldedRemoteIDs {
+            if let assignment = state.assignment(forRemoteList: remoteID) {
+                foldAssignment(assignment, context: context)
+                changed = true
+            }
+        }
         outstandingPlan = nil
         if changed { try? context.save() }
         sidecarStore.save(state)
+    }
+
+    // The whole share group disappeared (owner stopped sharing or
+    // removed this person): fold every joined list in it (step 6).
+    private func applyZoneDeletions(_ zoneIDs: [CKRecordZone.ID]) {
+        let context = modelContainer.mainContext
+        var changed = false
+        for zoneID in zoneIDs {
+            guard let zone = SyncZone(zoneID: zoneID) else { continue }
+            let affected = state.zoneAssignments.values.filter {
+                $0.zoneName == zone.name && $0.ownerName == zone.ownerName
+            }
+            for assignment in affected {
+                foldAssignment(assignment, context: context)
+                changed = true
+            }
+            state.pendingLists = state.pendingLists.filter { $0.value.zoneName != zone.name || $0.value.ownerName != zone.ownerName }
+            state.pendingGroupZones.removeAll { entry in
+                entry.split(separator: "|", maxSplits: 1).first.map(String.init) == zone.name
+            }
+        }
+        guard changed else { return }
+        republishAcceptances()
+        outstandingPlan = nil
+        try? context.save()
+        sidecarStore.save(state)
+        scheduleSend()
+    }
+
+    // End one list's participation in a share group without losing rows:
+    // separate lists fold into the owner's own store list; merge-mode and
+    // owned lists simply become private again (records re-upload to the
+    // private list zone on the next send).
+    private func foldAssignment(_ assignment: SyncZoneAssignment, context: ModelContext) {
+        if assignment.localListID != assignment.remoteListID {
+            let allItems = (try? context.fetch(FetchDescriptor<GroceryItem>())) ?? []
+            ShoppingLists.foldListItems(from: assignment.localListID, into: assignment.remoteListID,
+                                        allItems: allItems, context: context)
+        }
+        state.zoneAssignments.removeValue(forKey: assignment.localListID.uuidString)
+    }
+
+    // Leave a list shared by someone else (voluntary, from the share dialog).
+    func leaveSharedList(localID: UUID) {
+        guard let assignment = state.assignment(forLocalList: localID) else { return }
+        let context = modelContainer.mainContext
+        foldAssignment(assignment, context: context)
+        try? context.save()
+        sidecarStore.save(state)
+        outstandingPlan = nil
+        scheduleSend()
+    }
+
+    // Stop sharing one of my lists (owner side): it leaves the group and
+    // becomes private again; items stay exactly as they are.
+    func stopSharingList(localID: UUID) {
+        leaveSharedList(localID: localID)
+    }
+
+    // Reset Local Data (step 6): delete this person's own CloudKit copies
+    // (private zones + own groups) — never anyone else's shared data.
+    static func ownCloudZoneIDs(sidecarStore: SyncSidecarStore) -> [CKRecordZone.ID] {
+        let state = sidecarStore.load()
+        var zones = Set<CKRecordZone.ID>()
+        for owner in ListOwner.all { zones.insert(SyncZone(.list(owner.listID)).zoneID) }
+        for assignment in state.zoneAssignments.values {
+            if let zone = assignment.zone, zone.isOwnedByCurrentUser { zones.insert(zone.zoneID) }
+        }
+        return Array(zones)
+    }
+
+    static func deleteCloudZones(_ zoneIDs: [CKRecordZone.ID]) async {
+        let database = CKContainer(identifier: containerIdentifier).privateCloudDatabase
+        for zoneID in zoneIDs {
+            var ids: [CKRecord.ID] = []
+            let options = [zoneID: CKFetchRecordZoneChangesOperation.ZoneConfiguration()]
+            let operation = CKFetchRecordZoneChangesOperation(recordZoneIDs: [zoneID], optionsByRecordZoneID: options)
+            operation.recordZoneChangeBlock = { change in
+                if case .modification(let modification) = change {
+                    ids.append(modification.record.recordID)
+                }
+            }
+            await withCheckedContinuation { continuation in
+                operation.fetchRecordZoneChangesCompletionBlock = { _ in continuation.resume() }
+                database.add(operation)
+            }
+            guard !ids.isEmpty else { continue }
+            try? await database.modifyRecords(saving: [], deleting: ids)
+        }
     }
 
     private func applyItem(_ remote: SyncItem, zone: SyncZone, context: ModelContext) -> Bool {
@@ -671,6 +791,16 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
         let share = CKShare(recordZoneID: zone.zoneID)
         share[CKShare.SystemFieldKey.title] = title as NSString
         return share
+    }
+
+    // DEBUG/UI-test fixture: pretend my Woolworths list is in my own
+    // share group, so Stop Sharing can be exercised offline.
+    func injectFakeOwnSharedListForTesting() {
+        let zone = SyncZone(.group(UUID()))
+        state.zoneAssignments[StoreID.woolworths.listID.uuidString] = SyncZoneAssignment(
+            localListID: StoreID.woolworths.listID, remoteListID: StoreID.woolworths.listID,
+            zoneName: zone.name, ownerName: zone.ownerName)
+        sidecarStore.save(state)
     }
 
     // DEBUG/UI-test fixture: publish one fake acceptance so the sheet can

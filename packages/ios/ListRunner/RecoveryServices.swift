@@ -76,6 +76,9 @@ final class LocalDataController: ObservableObject {
             if ProcessInfo.processInfo.environment["LISTRUNNER_FAKE_SHARE_ACCEPTANCE"] == "1" {
                 controller.syncCoordinator?.injectFakeAcceptanceForTesting()
             }
+            if ProcessInfo.processInfo.environment["LISTRUNNER_FAKE_SHARED_LIST"] == "1" {
+                controller.syncCoordinator?.injectFakeOwnSharedListForTesting()
+            }
             if ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_EMPTY_LIST"] != "1",
                let context = controller.container?.mainContext,
                (try? context.fetchCount(FetchDescriptor<GroceryItem>())) == 0 {
@@ -305,10 +308,19 @@ final class LocalDataController: ObservableObject {
         }
     }
 
-    func resetAfterConfirmation() {
+    func resetAfterConfirmation(deleteCloudData: Bool = false) {
         // Offered only when storage cannot open. Never delete an open database,
         // a parent directory, or any WebKit/Reminders storage.
         guard container == nil, !opening, !waitingForLock else { return }
+        if deleteCloudData, SyncFeature.available {
+            // Step 6: delete this person's own CloudKit copies (never
+            // anyone else's shared data) before the sidecar is cleared.
+            let zones = CloudSyncCoordinator.ownCloudZoneIDs(
+                sidecarStore: SyncSidecarStore(fileURL: syncSidecarURL))
+            Task.detached(priority: .utility) {
+                await CloudSyncCoordinator.deleteCloudZones(zones)
+            }
+        }
         do {
             if let shared = try sharedStorage?.get() {
                 try shared.resetAfterConfirmation()

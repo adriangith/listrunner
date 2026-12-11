@@ -472,6 +472,9 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("FakeSharedListAcceptance") {
             app.launchEnvironment["LISTRUNNER_FAKE_SHARE_ACCEPTANCE"] = "1"
         }
+        if name.contains("FakeSharedListStop") {
+            app.launchEnvironment["LISTRUNNER_FAKE_SHARED_LIST"] = "1"
+        }
         if name.contains("AllItemsUnavailable") {
             app.launchEnvironment["LISTRUNNER_ALL_ITEMS_RECOVERY_TEST_FIXTURE"] = "1"
         }
@@ -699,6 +702,86 @@ final class StoreSelectionTests: XCTestCase {
         let groupTitle = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
         XCTAssertTrue(groupTitle.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testFakeSharedListAcceptanceLeaveFoldsIntoOwnList() {
+        // Step 6: leaving a separate shared list folds its items into my
+        // own Woolworths list and removes the shared list everywhere.
+        let separate = app.buttons["share-accept-separate"]
+        XCTAssertTrue(separate.waitForExistence(timeout: 10), app.debugDescription)
+        separate.tap()
+        let welcome = app.buttons["welcome-choose-store"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10), app.debugDescription)
+        welcome.tap()
+        enableWelcomeStore("coles")
+        let picker = app.buttons["store-picker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.tap()
+        let shared = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
+        XCTAssertTrue(shared.waitForExistence(timeout: 5), app.debugDescription)
+        shared.tap()
+        let input = app.descendants(matching: .any)["grocery-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5), app.debugDescription)
+        input.tap()
+        input.typeText("Shared apples")
+        app.buttons["Add Items"].tap()
+        let addedRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Actions for")).firstMatch
+        XCTAssertTrue(addedRow.waitForExistence(timeout: 5), app.debugDescription)
+        // Leave via the share dialog.
+        let shareButton = app.buttons["share-list-button"]
+        XCTAssertTrue(shareButton.waitForExistence(timeout: 5), app.debugDescription)
+        shareButton.tap()
+        let leave = app.buttons["Leave Shared List"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 5), app.debugDescription)
+        leave.tap()
+        // Back on my own Coles list; the shared list is gone from the picker.
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(picker.label, "Coles")
+        picker.tap()
+        let goneShared = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
+        XCTAssertFalse(goneShared.waitForExistence(timeout: 2), "The shared list leaves the picker")
+        app.buttons["store-picker-manage-stores"].tap()
+        setStoreVisibility("woolworths", shown: true)
+        tapNavigationBack()
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.tap()
+        let ownWoolworths = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths")).firstMatch
+        XCTAssertTrue(ownWoolworths.waitForExistence(timeout: 5), app.debugDescription)
+        ownWoolworths.tap()
+        let foldedRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Actions for")).firstMatch
+        XCTAssertTrue(foldedRow.waitForExistence(timeout: 5), "The folded item survives on my Woolworths list: \(app.debugDescription)")
+    }
+
+    func testFakeSharedListAcceptanceStopSharing() {
+        // Step 6: stopping sharing one of my lists removes its Shared
+        // caption; the list and its items stay put.
+        let later = app.buttons["share-accept-later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 10), app.debugDescription)
+        later.tap()
+        let welcome = app.buttons["welcome-choose-store"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10), app.debugDescription)
+        welcome.tap()
+        enableWelcomeStore("coles")
+        let picker = app.buttons["store-picker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.tap()
+        app.buttons["store-picker-manage-stores"].tap()
+        setStoreVisibility("woolworths", shown: true)
+        tapNavigationBack()
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.tap()
+        let ownWoolworths = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths")).firstMatch
+        XCTAssertTrue(ownWoolworths.waitForExistence(timeout: 5), app.debugDescription)
+        ownWoolworths.tap()
+        let caption = app.descendants(matching: .any)["shared-list-caption"]
+        XCTAssertTrue(caption.waitForExistence(timeout: 5), app.debugDescription)
+        let shareButton = app.buttons["share-list-button"]
+        XCTAssertTrue(shareButton.waitForExistence(timeout: 5), app.debugDescription)
+        shareButton.tap()
+        let stop = app.buttons["Stop Sharing This List"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), app.debugDescription)
+        stop.tap()
+        XCTAssertFalse(caption.waitForExistence(timeout: 2), "Shared caption clears after stopping sharing")
     }
 
     func testFirstStoreWelcomeCompactLayoutFitsWithoutSteps() {
