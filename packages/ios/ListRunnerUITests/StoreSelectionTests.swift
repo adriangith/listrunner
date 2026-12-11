@@ -5519,11 +5519,20 @@ final class StoreSelectionTests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label == %@", message)).firstMatch
     }
 
+    private func tapImportSourceSetting() {
+        // The Importing section can sit below the fold in Settings; scroll
+        // until its row is rendered before tapping.
+        let source = app.buttons["import-source-setting"]
+        for _ in 0..<6 where !source.exists { app.swipeUp() }
+        XCTAssertTrue(source.waitForExistence(timeout: 5), app.debugDescription)
+        source.tap()
+    }
+
     private func openPaprikaOptionsFromSettings() {
         app.buttons["Settings"].tap()
         XCTAssertFalse(app.switches["remove-reminders-after-import"].exists)
         XCTAssertFalse(app.buttons["paprika-reminders-list-setting"].exists)
-        app.buttons["import-source-setting"].tap()
+        tapImportSourceSetting()
         app.buttons["import-source-paprika"].tap()
         XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5))
     }
@@ -5578,7 +5587,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertFalse(row("milk", status: "Pending").exists)
 
         app.buttons["Settings"].tap()
-        app.buttons["import-source-setting"].tap()
+        tapImportSourceSetting()
         app.buttons["import-source-paprika"].tap()
         app.switches["remove-reminders-after-import"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(app.staticTexts["Choose your Reminders list below, then import."].exists)
@@ -5590,7 +5599,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(input.value as? String, "Draft groceries")
 
         app.buttons["Settings"].tap()
-        app.buttons["import-source-setting"].tap()
+        tapImportSourceSetting()
         app.buttons["import-source-paprika"].tap()
         XCTAssertTrue(app.navigationBars["Import from Reminders"].waitForExistence(timeout: 5), "Instructions remain available after importing")
         app.swipeUp()
