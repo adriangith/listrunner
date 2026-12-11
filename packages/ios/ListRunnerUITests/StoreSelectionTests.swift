@@ -5736,16 +5736,20 @@ final class ShareOpenButtonTests: XCTestCase {
         // the destination list showing that new item.
         let host = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         host.launch()
-        let addressBar = host.textFields.matching(
-            NSPredicate(format: "identifier == 'TabBarItemTitle'")).firstMatch
-        XCTAssertTrue(addressBar.waitForExistence(timeout: 10), host.debugDescription)
-        addressBar.tap()
-        let addressField = host.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier == 'URL'")).firstMatch
-        XCTAssertTrue(addressField.waitForExistence(timeout: 5), host.debugDescription)
-        addressField.typeText("example.com\n")
         let exampleText = host.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[cd] 'Example Domain'")).firstMatch
+        if !exampleText.waitForExistence(timeout: 3) {
+            // Fresh tab: navigate via the address field (its identifier
+            // changes from TabBarItemTitle to URL once tapped).
+            let addressBar = host.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier == 'TabBarItemTitle' OR identifier == 'URL' OR label == 'Address'")).firstMatch
+            XCTAssertTrue(addressBar.waitForExistence(timeout: 10), host.debugDescription)
+            addressBar.tap()
+            let addressField = host.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier == 'URL' OR label == 'Address'")).firstMatch
+            XCTAssertTrue(addressField.waitForExistence(timeout: 5), host.debugDescription)
+            addressField.typeText("example.com\n")
+        }
         XCTAssertTrue(exampleText.waitForExistence(timeout: 20), host.debugDescription)
         let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 10), "No Safari Share button\n\(host.debugDescription)")
