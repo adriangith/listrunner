@@ -376,9 +376,14 @@ struct StoreShoppingView: View {
                 }
 
             VStack(spacing: 0) {
+                // The handle's tap/drag/accessibility area is a centred zone
+                // around the capsule, not the full sheet width: a full-width
+                // strip here sat on top of the web view and swallowed taps on
+                // retailer controls at the top edge (e.g. Kmart's bag Close),
+                // dismissing the whole store instead. Height is unchanged.
                 Capsule().fill(.secondary.opacity(0.65)).frame(width: 42, height: 5)
                     .padding(.top, 10).padding(.bottom, 9)
-                    .frame(maxWidth: .infinity)
+                    .frame(width: 120)
                     .contentShape(Rectangle())
                     .onTapGesture { dismissStore() }
                     .accessibilityElement()
@@ -3839,6 +3844,7 @@ final class StoreBrowser: ObservableObject {
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
                 <body style="margin:20px;font-size:20px">
                 <button onclick="history.pushState({}, '', '/product/fixture');this.textContent='Fixture product opened'">Open fixture product</button>
+                <button style="position:fixed;top:6px;right:16px" onclick="this.textContent='Bag closed'">Bag close</button>
                 <div style="height:700px">Store resume fixture</div>
                 <label>Store page note <input aria-label="Store page note" style="font-size:20px;width:90%"></label>
                 <button onclick="document.activeElement.blur()">Save fixture note</button>
