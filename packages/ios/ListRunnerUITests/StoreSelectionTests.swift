@@ -5797,8 +5797,15 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(addButton.isEnabled, "Add button disabled (no ticked items?)")
         addButton.tap()
 
-        let open = element("share-open-listrunner")
-        XCTAssertTrue(open.waitForExistence(timeout: 15), "Open ListRunner button missing\n\(host.debugDescription)")
+        // Query the Open button by label across the extension/host/
+        // SpringBoard trees (its accessibility identifier did not
+        // resolve through the appex query in the simulator).
+        let shareExtApp = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+        let openCandidates = [shareExtApp, host, springboard].map {
+            $0.descendants(matching: .any).matching(NSPredicate(format: "label == 'Open ListRunner'")).firstMatch
+        }
+        let open = openCandidates.first(where: { $0.waitForExistence(timeout: 15) }) ?? openCandidates[0]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Open ListRunner button missing\n\(host.debugDescription)\n\(shareExtApp.debugDescription)")
         let confirmation = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         confirmation.name = "Share confirmation with Open button"
         confirmation.lifetime = .keepAlways
