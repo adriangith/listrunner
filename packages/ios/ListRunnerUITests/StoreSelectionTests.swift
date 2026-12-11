@@ -5751,8 +5751,11 @@ final class ShareOpenButtonTests: XCTestCase {
             addressField.typeText("example.com\n")
         }
         XCTAssertTrue(exampleText.waitForExistence(timeout: 20), host.debugDescription)
-        let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Safari Share button\n\(host.debugDescription)")
+        let pageMenu = host.buttons.matching(NSPredicate(format: "label == 'Page Menu'")).firstMatch
+        XCTAssertTrue(pageMenu.waitForExistence(timeout: 10), "No Safari Page Menu\n\(host.debugDescription)")
+        pageMenu.tap()
+        let share = host.buttons.matching(NSPredicate(format: "label CONTAINS[cd] 'share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Safari Share action\n\(host.debugDescription)")
         share.tap()
         let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         sheetShot.name = "After share tap"
