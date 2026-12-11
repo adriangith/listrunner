@@ -2721,15 +2721,12 @@ struct GroceryListScreen: View {
         }
     }
 
-    // After leaving a separate list, this screen's list no longer exists:
-    // move to All items (when offered) or the reconciled selection.
+    // After leaving a separate list, this screen's list no longer exists.
+    // All-items selection is always a safe landing: the root falls back
+    // to the single remaining list when no overview is offered.
     private func navigateAfterLeave() {
         guard owner.isSharedList else { return }
-        if offersAllItems {
-            onSelectAllItems()
-        } else if let fallback = visibility.selectionForList(current: .inbox, definitions: sessions.definitions) {
-            onSelectStore(fallback)
-        }
+        onSelectAllItems()
     }
 
     private var sharedCaption: String? {
