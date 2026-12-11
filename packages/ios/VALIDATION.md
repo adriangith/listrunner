@@ -4507,3 +4507,43 @@ entitlement changes.
 - **Not verified:** Lists… disabling in the UI with a real second group
   (only one fake group exists in fixtures; the pure helper is unit
   tested), and all live sharing (step 7).
+
+## Leave/stop sharing and Clear/Reset rules — step 6 (11 December 2026)
+
+Branch `feat/list-sharing-step6` from `main` (`5990081`). Release switch
+still OFF; no entitlement changes.
+
+- **Ending a share never loses rows.** Owner stops sharing one list
+  (share dialog → Stop Sharing This List): the zone assignment is
+  removed and records migrate back to the private list zone on the next
+  send; the list and items stay put. Participant leaves (foreign group,
+  share dialog → Leave Shared List): merge-mode lists become private
+  again; separate lists fold into the owner's own store list via
+  `ShoppingLists.foldListItems` (identity/status/quantity preserved,
+  appended in alias order, no duplicates; alias row + metadata removed).
+  Involuntary endings fold the same way: a share-group zone deletion
+  (`fetchedDatabaseChanges`) folds every joined list in it, and a
+  foreign list-record deletion in a fetched batch preserves that list's
+  items instead of deleting them (participant keeps a private copy).
+- **Clear List** on a shared list (single-list and All-items dialogs)
+  now says it clears the list for everyone sharing it; per-list
+  semantics are unchanged (membership removal syncs to the group).
+- **Reset Local Data** offers "Reset and Delete My iCloud Data" when a
+  sync sidecar exists (feature builds): it deletes this person's own
+  CloudKit copies (private list zones + own groups, enumerated from the
+  sidecar before it is cleared) and never touches anyone else's shared
+  data. The plain reset path is unchanged.
+- **Checks (Mac):** native recovery suite covers `foldListItems`
+  (alias-only items move intact, already-present items are not
+  duplicated, alias row + metadata removed); UI tests
+  `testFakeSharedListAcceptanceLeaveFoldsIntoOwnList` (join Separate →
+  add item → Leave → shared list gone from picker, folded item present
+  on my own Woolworths) and `testFakeSharedListAcceptanceStopSharing`
+  (fixture own-group assignment → caption → Stop Sharing → caption
+  cleared) with `testFakeSharedListAcceptanceSeparateJoinsList` as
+  regression. Clone/archive/audit/verifier results in the PR.
+- **Not verified:** involuntary endings over the wire (zone deletion /
+  list-record deletion batches from a real owner action, record
+  deletions this person may not be permitted to make in a foreign zone),
+  Reset's CloudKit deletion against a real container, and all live
+  sharing — step 7.

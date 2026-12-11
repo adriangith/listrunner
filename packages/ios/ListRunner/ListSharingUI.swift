@@ -21,15 +21,25 @@ struct CloudSharingView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UICloudSharingController, context: Context) {}
 }
 
+enum ShareDialogState {
+    case unshared
+    case ownGroup
+    case foreignGroup
+}
+
 extension View {
     // Share creation dialogs + system controller sheet (step 4), kept out
     // of GroceryListScreen's body so its type-check burden stays bounded.
+    // Step 6 adds Stop Sharing (owner) / Leave (participant) actions.
     func listSharingDialogs(
         isOptionsPresented: Binding<Bool>,
         listTitle: String,
-        alreadyShared: Bool,
+        state: ShareDialogState,
         groups: [SyncZone],
+        message: String?,
         onManage: @escaping () -> Void,
+        onStopSharing: @escaping () -> Void,
+        onLeave: @escaping () -> Void,
         onNewGroup: @escaping () -> Void,
         onExistingGroup: @escaping (SyncZone) -> Void,
         copyWarningCount: Binding<Int?>,
@@ -38,9 +48,13 @@ extension View {
     ) -> some View {
         self
             .confirmationDialog("Share \(listTitle) List", isPresented: isOptionsPresented, titleVisibility: .visible) {
-                if alreadyShared {
+                switch state {
+                case .ownGroup:
                     Button("Manage Sharing…", action: onManage)
-                } else {
+                    Button("Stop Sharing This List", role: .destructive, action: onStopSharing)
+                case .foreignGroup:
+                    Button("Leave Shared List", role: .destructive, action: onLeave)
+                case .unshared:
                     ForEach(groups, id: \.name) { group in
                         Button("Share with Same People") { onExistingGroup(group) }
                     }
@@ -48,9 +62,7 @@ extension View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                if alreadyShared {
-                    Text("People and permissions apply to every list shared with them.")
-                }
+                if let message { Text(message) }
             }
             .alert("Copy Items?", isPresented: Binding(
                 get: { copyWarningCount.wrappedValue != nil },

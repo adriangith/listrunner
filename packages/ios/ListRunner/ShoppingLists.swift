@@ -496,6 +496,35 @@ enum ShoppingLists {
         normalizeLegacyMirror(item)
     }
 
+    // Fold a separate shared list into its owner's own store list when
+    // sharing ends (step 6): every item keeps its identity, status and
+    // quantity, appended to the target list in alias order; items already
+    // on the target keep their existing membership there. The alias list
+    // row and its metadata are removed. Rows are never lost.
+    static func foldListItems(from aliasID: UUID, into targetID: UUID,
+                              allItems: [GroceryItem], context: ModelContext) {
+        guard aliasID != targetID else { return }
+        var nextPosition = (allItems.compactMap { $0.membership(in: targetID)?.position }.max() ?? -1) + 1
+        for item in orderedItems(in: aliasID, from: allItems) {
+            if item.membership(in: targetID) == nil {
+                context.insert(GroceryMembership(item: item, listID: targetID, position: nextPosition))
+                nextPosition += 1
+            }
+            if let membership = item.membership(in: aliasID) {
+                context.delete(membership)
+            }
+            normalizeLegacyMirror(item)
+        }
+        if let row = (try? context.fetch(FetchDescriptor<GroceryList>(
+            predicate: #Predicate { $0.id == aliasID })))?.first {
+            context.delete(row)
+        }
+        if let metadata = (try? context.fetch(FetchDescriptor<SharedListMetadata>(
+            predicate: #Predicate { $0.id == aliasID })))?.first {
+            context.delete(metadata)
+        }
+    }
+
     // Re-compact positions after rows leave a list. Callers repair selections
     // first; this only rewrites each affected list's own ordering.
     @MainActor
