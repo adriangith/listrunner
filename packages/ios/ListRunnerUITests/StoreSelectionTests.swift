@@ -5676,7 +5676,7 @@ final class SiriIntentTests: XCTestCase {
             .makeIntent(list: coles)
             .run()
         let pending: [String] = try read.value.as([String].self)
-        XCTAssertEqual(pending, ["eggs", "milk", "Coles fixture item"])
+        XCTAssertEqual(pending, ["eggs", "milk", "2 Coles fixture item"])
 
         // Open the list: brings the app forward on that list.
         _ = try await definitions.intents["OpenListIntent"]
