@@ -5766,7 +5766,7 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(selectReminders.waitForExistence(timeout: 10), "No Select Reminders\n\(host.debugDescription)")
         selectReminders.tap()
         for token in ["shareopenmilk", "shareopeneggs"] {
-            let cell = host.staticTexts.containing(
+            let cell = host.cells.containing(
                 NSPredicate(format: "label CONTAINS[cd] %@", token)).firstMatch
             XCTAssertTrue(cell.waitForExistence(timeout: 10), "Reminder \(token) missing\n\(host.debugDescription)")
             cell.tap()
