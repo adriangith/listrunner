@@ -5745,6 +5745,10 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(newReminder.waitForExistence(timeout: 10), host.debugDescription)
         newReminder.tap()
         if notNow.waitForExistence(timeout: 3) { notNow.tap() }
+        for _ in 0..<3 where !host.textFields.firstMatch.exists {
+            newReminder.tap()
+            if notNow.waitForExistence(timeout: 2) { notNow.tap() }
+        }
         let titleField = host.textFields.firstMatch
         XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
         titleField.tap()
