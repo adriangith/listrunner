@@ -216,6 +216,44 @@ struct IngredientParserTests {
               "ingestion re-parsing strips markers and drops unreadable lines")
         check(ShareTextParser.cleanedLine("3.14 milk") == "3.14 milk",
               "decimal text is not mistaken for list numbering")
+        // Real device regression: Paprika vends an NSKeyedArchiver binary
+        // plist, which must unarchive to its text instead of splitting the
+        // plist bytes themselves into fake items.
+        func archivedText(_ object: Any) -> String? {
+            guard let data = try? NSKeyedArchiver.archivedData(withRootObject: object, requiringSecureCoding: false) else { return nil }
+            return ShareTextDecoding.text(from: data)
+        }
+        check(archivedText("challah" as NSString) == "challah",
+              "archived NSString payload unarchives to its text")
+        check(archivedText(NSAttributedString(string: "challah\n2L milk", attributes: [:])) == "challah\n2L milk",
+              "archived NSAttributedString payload unarchives to its text")
+        check(archivedText(["challah", "eggs"] as NSArray) == "challah\neggs",
+              "archived string array payload unarchives one item per line")
+        check(ShareTextParser.items(in: archivedText("challah" as NSString) ?? "", parser: parser).map(\.name) == ["challah"],
+              "one archived challah share becomes exactly one item")
+        check(ShareTextDecoding.text(from: Data("milk\neggs".utf8)) == "milk\neggs",
+              "plain UTF-8 data still decodes as text")
+        let binaryGarbage = Data([0x62, 0x70, 0x6C, 0x69, 0x73, 0x74, 0x30, 0x30, 0x00, 0x01, 0x02, 0xFF])
+        check(ShareTextDecoding.text(from: binaryGarbage) == nil,
+              "undecodable binary data yields no text")
+        check(ShareTextDecoding.readableText("bplist00'\u{01}garbage") == nil
+              && ShareTextParser.items(in: "bplist00'\u{01}garbage\nmore", parser: parser).isEmpty,
+              "binary plist bytes shown as text are never parsed as items")
+        // Destination preference: last share, else last-used Add, else first.
+        let destA = ShareImportDestination(id: UUID(), name: "A", rgb: nil)
+        let destB = ShareImportDestination(id: UUID(), name: "B", rgb: nil)
+        let destC = ShareImportDestination(id: UUID(), name: "C", rgb: nil)
+        let allDests = [destA, destB, destC]
+        check(ShareImportDestinationChoice.selectedID(destinations: allDests, lastShareListID: destC.id, snapshotPreferredListID: destB.id) == destC.id,
+              "last share destination wins over snapshot preference")
+        check(ShareImportDestinationChoice.selectedID(destinations: allDests, lastShareListID: UUID(), snapshotPreferredListID: destB.id) == destB.id,
+              "snapshot preference wins over first entry when last share is unavailable")
+        check(ShareImportDestinationChoice.selectedID(destinations: allDests, lastShareListID: nil, snapshotPreferredListID: nil) == destA.id,
+              "first entry is the fallback destination")
+        check(ShareImportDestinationChoice.preferredID(lastAddListID: destC.id, availableListIDs: allDests.map(\.id)) == destC.id
+              && ShareImportDestinationChoice.preferredID(lastAddListID: nil, availableListIDs: allDests.map(\.id)) == destA.id
+              && ShareImportDestinationChoice.preferredID(lastAddListID: UUID(), availableListIDs: allDests.map(\.id)) == destA.id,
+              "snapshot preference is last-used Add destination, else first")
         let queueDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ShareImportQueueTests-\(UUID().uuidString)", isDirectory: true)
         let queue = ShareImportQueue(directory: queueDirectory)

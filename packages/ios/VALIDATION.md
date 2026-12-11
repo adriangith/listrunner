@@ -79,6 +79,27 @@ revision in place from desktop Xcode, verify launch, merge PR #19, and sync
 `main` to the Mac. Tonight’s scheduled Nightly TestFlight proof run already
 succeeded (`48578168162`, beta `beta/ios-1.0-22` at `a39044c`).
 
+**Real-device bugfix (11 December 2026).** The user’s first Paprika share on
+the iPhone 17e (single item “challah”) showed the review sheet splitting an
+NSKeyedArchiver binary plist into four fake items (`bplist00`, archiver keys,
+`challah` inside garbled text, `e`) — the extension had coerced the archived
+payload to `NSString`. Fix (`9e43e23`): shared payloads are decoded by
+`ShareTextDecoding` (keyed-unarchive NSString/NSAttributedString/string-array
+roots, strict UTF-8/UTF-16 otherwise) and binary/control-character text is
+rejected outright; the extension asks providers for string/attributed objects
+only when credible, then exact data representations, and never shows
+unreadable payloads. Destination preference was also corrected to the plan
+rule: last share destination, else last list to actually receive an addition
+(recorded in the shared promote hook), else first entry — not the currently
+viewed list (which had opened the sheet on Bunnings). Mac parser suite passes
+new real archived-payload checks (archived NSString `challah` → exactly one
+item, archived NSAttributedString, archived array, plain-text and garbage
+cases, destination ordering); recovery suite (2013) and simulator build pass.
+The fixed build was installed in place on the iPhone 17e via GUI Xcode from
+the exact `9e43e23` worktree (build log compiles from that path, fresh signed
+app deep-verifies, bundled resources pass, main app process running); user
+re-test of real Paprika/Notes shares is pending.
+
 **Not verified:** real share-sheet runs from the Paprika and Notes apps
 (extension text loading and sheet UI are built and code-reviewed, but only
 fixture queue ingestion ran in the simulator); the extension’s UI on device;

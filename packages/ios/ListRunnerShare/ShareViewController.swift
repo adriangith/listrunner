@@ -56,21 +56,81 @@ final class ShareViewController: UIViewController {
             .flatMap { $0.attachments ?? [] }
         var texts: [String] = []
         for provider in providers {
-            if let string: NSString = await loadItem(NSString.self, from: provider) {
-                texts.append(string as String)
-            } else if let attributed: NSAttributedString = await loadItem(NSAttributedString.self, from: provider) {
-                texts.append(attributed.string)
-            } else if let url: NSURL = await loadItem(NSURL.self, from: provider) {
-                texts.append((url as URL).absoluteString)
+            if let text = await text(from: provider) {
+                texts.append(text)
             }
         }
         return texts.joined(separator: "\n")
+    }
+
+    // Representation order matters: some apps (Paprika) vend shared text as
+    // an NSKeyedArchiver binary plist rather than plain text, and a coerced
+    // NSString load can return those bytes decoded as if they were text.
+    // Every candidate is readability-gated, archived data is unarchived by
+    // ShareTextDecoding, and unreadable payloads yield no text at all.
+    private func text(from provider: NSItemProvider) async -> String? {
+        if provider.canLoadObject(ofClass: NSString.self),
+           let string: NSString = await loadItem(NSString.self, from: provider),
+           let readable = ShareTextDecoding.readableText(string as String) {
+            return readable
+        }
+        if provider.canLoadObject(ofClass: NSAttributedString.self),
+           let attributed: NSAttributedString = await loadItem(NSAttributedString.self, from: provider),
+           let readable = ShareTextDecoding.readableText(attributed.string) {
+            return readable
+        }
+        for identifier in dataIdentifiers(in: provider) {
+            if let data = await loadData(identifier, from: provider),
+               let decoded = ShareTextDecoding.text(from: data) {
+                return decoded
+            }
+        }
+        // Last resorts for providers that vend objects without advertising
+        // them through canLoadObject; still readability-gated.
+        if let string: NSString = await loadItem(NSString.self, from: provider),
+           let readable = ShareTextDecoding.readableText(string as String) {
+            return readable
+        }
+        if let attributed: NSAttributedString = await loadItem(NSAttributedString.self, from: provider),
+           let readable = ShareTextDecoding.readableText(attributed.string) {
+            return readable
+        }
+        if provider.canLoadObject(ofClass: NSURL.self),
+           let url: NSURL = await loadItem(NSURL.self, from: provider),
+           let readable = ShareTextDecoding.readableText((url as URL).absoluteString) {
+            return readable
+        }
+        return nil
+    }
+
+    private func dataIdentifiers(in provider: NSItemProvider) -> [String] {
+        let registered = provider.registeredTypeIdentifiers
+        let preferred = ["public.utf8-plain-text", "public.plain-text", "public.utf16-plain-text",
+                         "public.rtf", "public.html", "public.data",
+                         "com.apple.property-list", "public.property-list"]
+        var ordered = preferred.filter { registered.contains($0) }
+        // Then any other registered data representation (for example a
+        // custom archived-data type), in the provider's own order.
+        for identifier in registered where !ordered.contains(identifier) {
+            if UTType(identifier)?.conforms(to: .data) == true {
+                ordered.append(identifier)
+            }
+        }
+        return ordered
     }
 
     private func loadItem<T: NSItemProviderReading>(_ type: T.Type, from provider: NSItemProvider) async -> T? {
         await withCheckedContinuation { continuation in
             provider.loadObject(ofClass: type) { value, _ in
                 continuation.resume(returning: value as? T)
+            }
+        }
+    }
+
+    private func loadData(_ identifier: String, from provider: NSItemProvider) async -> Data? {
+        await withCheckedContinuation { continuation in
+            provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, _ in
+                continuation.resume(returning: data)
             }
         }
     }
@@ -208,9 +268,9 @@ private struct ShareReviewRoot: View {
         ticked = Set(items.indices)
         let last = groupDefaults?.string(forKey: "shareImportLastDestination.v1")
             .flatMap(UUID.init(uuidString:))
-        destinationID = last.flatMap { id in destinations.contains { $0.id == id } ? id : nil }
-            ?? (snapshot?.preferredListID.flatMap { id in destinations.contains { $0.id == id } ? id : nil })
-            ?? destinations.first?.id
+        destinationID = ShareImportDestinationChoice.selectedID(
+            destinations: destinations, lastShareListID: last,
+            snapshotPreferredListID: snapshot?.preferredListID)
         loaded = true
     }
 
