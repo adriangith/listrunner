@@ -5773,7 +5773,11 @@ final class ShareOpenButtonTests: XCTestCase {
         func element(_ identifier: String) -> XCUIElement {
             let inHost = host.descendants(matching: .any)[identifier].firstMatch
             if inHost.waitForExistence(timeout: 3) { return inHost }
-            return XCUIApplication(bundleIdentifier: "com.apple.springboard").descendants(matching: .any)[identifier].firstMatch
+            // The extension UI lives in the appex's own process tree.
+            let shareExt = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+            let inExt = shareExt.descendants(matching: .any)[identifier].firstMatch
+            if inExt.waitForExistence(timeout: 15) { return inExt }
+            return springboard.descendants(matching: .any)[identifier].firstMatch
         }
 
         // Choose Coles explicitly so the destination is deterministic
