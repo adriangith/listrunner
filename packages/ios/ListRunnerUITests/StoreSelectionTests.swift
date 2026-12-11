@@ -5634,7 +5634,8 @@ final class StoreSelectionTests: XCTestCase {
                                           ("empty", "No unchecked items in your selected Reminders list. Checked items aren’t imported."),
                                           ("blank", "No readable new groceries found. Check that your Apple reminders have grocery names, then try again. Your list is unchanged.")] {
             app.terminate()
-            app.launchEnvironment["LISTRUNNER_UI_TEST_SESSION"] = UUID().uuidString
+            // Relaunch in the same UI-test session: rotating the session
+            // UUID would land on the welcome screen with fresh defaults.
             app.launchEnvironment["LISTRUNNER_PAPRIKA_TEST_FIXTURE"] = "enabled"
             app.launch()
             openPaprikaOptionsFromSettings()
@@ -5666,10 +5667,9 @@ final class StoreSelectionTests: XCTestCase {
         // an external open now clears it. The DEBUG-only
         // --list-route-proof button fires the same WidgetNavigation request
         // the URL delivers.
-        app.terminate()
-        app.launchEnvironment["LISTRUNNER_UI_TEST_SESSION"] = UUID().uuidString
-        app.launchEnvironment["LISTRUNNER_PAPRIKA_TEST_FIXTURE"] = "enabled"
-        app.launch()
+        // Choose the fixture Reminders list once (same UI-test session, so
+        // the welcome-completed setup from setUp survives the relaunch),
+        // then relaunch with the empty fixture to raise the failure notice.
         openPaprikaOptionsFromSettings()
         app.buttons["paprika-reminders-list-setting"].tap()
         app.buttons["paprika-reminders-list-fixture-paprika"].tap()
