@@ -4757,8 +4757,9 @@ still OFF; no entitlement changes.
 
 ## Hardcoded-store audit refactor (11 December 2026)
 
-Branch `refactor/store-hardcoded-audit` from `main` (`c0abbcb`), head
-`7d8d18d51a1e2f11ad00ff1b427d750415985443`. Pure refactor, no behaviour
+Branch `refactor/store-hardcoded-audit` from `main` (`c0abbcb`); code
+tested at `e4a663f8b8bb9c5608fd574eeab58ad0eb71e964` (this VALIDATION-only
+commit sits on top). Pure refactor, no behaviour
 change: store-specific values previously compiled into Swift/JS keyed by
 store ID now live in the bundled store JSON (see the classified audit
 table in `docs/adding-a-store.md`). Native capability ceilings, the
@@ -4783,7 +4784,17 @@ legacy Coles session handling intentionally stay native.
   store-product-selection, results-scroll, store-inspection,
   nightly-beta, tesco-login-replay): 576 pass, 0 fail. Swift suites do
   not run on Linux (no swiftc/xcrun).
-- **Checks (Mac):** MAC_RESULTS_PLACEHOLDER
+- **Checks (Mac, dedicated cloned simulator booted only inside the
+  slot lock and shut down by the same command):** simulator build
+  `** BUILD SUCCEEDED **` (0 errors); bundled-resource verifier `PASS:
+  all 35 JSON and 1 JavaScript resources match canonical files; no
+  legacy -v2 resources`; native recovery suite `PASS: 2021 native
+  recovery, reset-boundary and diagnostics checks` (this suite caught
+  and now pins the full-string `identityPattern` match: ICU `$` also
+  matches before a trailing newline, which the old digit checks
+  rejected); parser suites (162 fixtures, 884 dictionary aliases),
+  regional search (195 checks), sync model (163) + sidecar (32) and
+  store-proof all PASS
 - **Not verified:** live retailer behaviour is unchanged by construction
   (same values, same generic code) but no live retailer contact was made;
   corrupt-JSON fallback colours/homepages remain the generated
