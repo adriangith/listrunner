@@ -13,6 +13,8 @@
   "cart": {
     "strategy": "profiled",
     "identityStrategy": "numericURLSuffix",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "article[data-testid=\"product-tile\"]",
     "linkSelector": "a[href*='/p/']",
     "productURLPattern": "/product/[^/?#]+/p/(\\d{1,32})(?:[/?#]|$)",

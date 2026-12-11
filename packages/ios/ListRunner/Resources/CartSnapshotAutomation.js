@@ -1,4 +1,4 @@
-// Bundled, isolated-world engine. Only the reviewed IKEA AU contract opts in.
+// Bundled, isolated-world engine. Only a reviewed verifiedCartSnapshot contract opts in.
 // No retailer APIs, credentials, checkout, storage scraping or page-world bridge.
 (() => {
   'use strict';
@@ -10,19 +10,21 @@
       const url = new URL(value, location.href);
       return url.protocol === 'https:' && config.allowedHosts.includes(url.hostname.toLowerCase()) &&
         !url.username && !url.password && (!url.port || url.port === '443') &&
-        url.pathname.startsWith('/au/en/') && !/%25|%2e|%2f|%5c|\\/i.test(url.pathname);
+        url.pathname.startsWith(config.requiredPathPrefix) && !/%25|%2e|%2f|%5c|\\/i.test(url.pathname);
     } catch (_) { return false; }
   };
-  if (!bridge || config?.id !== 'ikeaAU' || (config.automationSchemaVersion ?? config.schemaVersion) !== 5 ||
+  if (!bridge || !config?.requiredPathPrefix || !rules?.identityPattern || !rules?.snapshot ||
+      (config.automationSchemaVersion ?? config.schemaVersion) !== 5 ||
       !config.capabilities.cartDetection || rules?.strategy !== 'verifiedCartSnapshot' || !allowed(location.href)) return;
   const contract = rules.snapshot;
   const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
   const key = value => value ? JSON.stringify([value.sessionID, value.interactionID, value.itemID, value.documentGeneration]) : 'null';
   const pattern = new RegExp(rules.productURLPattern);
+  const identityPattern = new RegExp(rules.identityPattern);
   const idFromURL = value => {
     if (!allowed(value)) return null;
     const match = new URL(value, location.href).pathname.match(pattern);
-    return match && /^\d{8}$/.test(match[1]) ? match[1] : null;
+    return match && identityPattern.test(match[1]) ? match[1] : null;
   };
   const idsIn = root => new Set([...root.querySelectorAll(rules.linkSelector)].map(a => idFromURL(a.href)).filter(Boolean));
   const enabled = element => element?.isConnected && !element.disabled && element.getAttribute('aria-disabled') !== 'true';
@@ -48,13 +50,14 @@
         if (ids.size !== 1) continue;
         id = [...ids][0];
         // The explicit card article must agree with its product links.
-        if (tile.getAttribute('data-product-number') !== id) continue;
+        if (profile.identityAttribute && tile.getAttribute(profile.identityAttribute) !== id) continue;
       } else {
         id = idFromURL(location.href);
         if (!id || idsIn(tile).size) continue;
       }
       const inputs = [...tile.querySelectorAll('input')];
-      const draft = profile.identity === 'pageURL' ? inputs.filter(x => /quantity/i.test(x.getAttribute('aria-label') || '')) : [];
+      const draftLabel = profile.draftQuantityLabelPattern ? new RegExp(profile.draftQuantityLabelPattern, 'i') : null;
+      const draft = profile.identity === 'pageURL' && draftLabel ? inputs.filter(x => draftLabel.test(x.getAttribute('aria-label') || '')) : [];
       if (draft.length > 1) continue;
       const amount = draft.length ? Number(draft[0].value) : 1;
       if (!Number.isInteger(amount) || amount < 1 || amount > 99) continue;
@@ -102,7 +105,7 @@
         const articles = [...row.querySelectorAll(contract.articleSelector)];
         const inputs = [...row.querySelectorAll(contract.quantitySelector)];
         if (articles.length !== 1 || inputs.length !== 1 || !visible(inputs[0]) || !enabled(inputs[0])) return null;
-        const article = normalize(articles[0].getAttribute('aria-label')).match(/^Product article number (\d{3})\.(\d{3})\.(\d{2})$/);
+        const article = normalize(articles[0].getAttribute('aria-label')).match(new RegExp(contract.articleLabelPattern));
         const id = article ? article.slice(1).join('') : null;
         const ids = idsIn(row);
         const raw = String(inputs[0].value);
@@ -116,13 +119,13 @@
         .some(e => normalize(e.textContent) === contract.emptyText);
       if (empty !== (rows.length === 0)) return null;
       // Cart badge is a completeness check, NEVER the product quantity proof.
-      const badges = [...doc.querySelectorAll('a[data-tracking-label="shopping-cart"]')];
+      const badges = [...doc.querySelectorAll(contract.badgeSelector)];
       if (badges.length !== 1 || new URL(badges[0].href).pathname !== contract.path) return null;
       const badge = badges[0];
       const label = normalize(badge.getAttribute('aria-label') || badge.textContent);
-      const count = label.match(/^Shopping bag, (\d+) items?$/);
+      const count = label.match(new RegExp(contract.badgeCountPattern));
       const total = [...quantities.values()].reduce((a, b) => a + b, 0);
-      if (rows.length ? !count || Number(count[1]) !== total : label !== 'Shopping bag') return null;
+      if (rows.length ? !count || Number(count[1]) !== total : label !== contract.badgeEmptyLabel) return null;
       return { quantities, products };
     } catch (_) { return null; }
   };

@@ -371,46 +371,56 @@ struct StoreLoginReplay {
     let nonce: String
     let sourceURL: URL
     let deadline: TimeInterval
+    let configuration: StoreDefinition.LoginReplay
     private(set) var visitedAuthentication = false
 
-    static func isAuthentication(_ url: URL) -> Bool {
-        // Tesco's observed first-party flow crosses both route families before
-        // returning to the original search. Do not allow arbitrary /account pages.
-        ["/account/auth/en-GB", "/account/login/en-GB"].contains { prefix in
+    func isAuthentication(_ url: URL) -> Bool {
+        // Only the reviewed first-party route families declared in the store
+        // configuration may carry a retained intent. Do not allow arbitrary
+        // account pages.
+        configuration.authPathPrefixes.contains { prefix in
             url.path == prefix || url.path.hasPrefix(prefix + "/")
         }
     }
 
     init?(store: StoreDefinition, productID: String, context: String, nonce: String,
           sourceURL: URL, now: TimeInterval) {
-        guard store.id == .tesco, store.capabilities.cartDetection,
-              store.allows(sourceURL), Self.isStorefront(sourceURL),
+        guard let configuration = store.loginReplay, store.capabilities.cartDetection,
+              store.allows(sourceURL), Self.isStorefront(sourceURL, configuration: configuration),
               store.acceptsProductIdentity(productID), !context.isEmpty, !nonce.isEmpty else { return nil }
         self.productID = productID
         self.context = context
         self.nonce = nonce
         self.sourceURL = sourceURL
         self.deadline = now + 300
+        self.configuration = configuration
     }
 
-    private static func isStorefront(_ url: URL) -> Bool {
-        url.path.hasPrefix("/shop/en-GB/") || url.path.hasPrefix("/groceries/en-GB/")
+    private static func isStorefront(_ url: URL, configuration: StoreDefinition.LoginReplay) -> Bool {
+        configuration.storefrontPathPrefixes.contains { url.path.hasPrefix($0) }
+    }
+
+    private func canonicalPath(_ path: String) -> String {
+        configuration.pathReplacements.reduce(path) { partial, pair in
+            partial.replacingOccurrences(of: pair[0], with: pair[1])
+        }
     }
 
     func isReturn(_ url: URL) -> Bool {
         guard var expected = URLComponents(url: sourceURL, resolvingAgainstBaseURL: false),
               var actual = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
         expected.fragment = nil; actual.fragment = nil
-        // Tesco's reviewed legacy route redirects to /shop without changing query.
-        expected.path = expected.path.replacingOccurrences(of: "/groceries/en-GB/", with: "/shop/en-GB/")
-        actual.path = actual.path.replacingOccurrences(of: "/groceries/en-GB/", with: "/shop/en-GB/")
+        // A reviewed legacy route may redirect between the configured
+        // storefront spellings without changing the query.
+        expected.path = canonicalPath(expected.path)
+        actual.path = canonicalPath(actual.path)
         return expected == actual
     }
 
     mutating func visit(_ url: URL, store: StoreDefinition, context: String, now: TimeInterval) -> Bool {
-        guard context == self.context, now <= deadline, store.id == .tesco,
+        guard context == self.context, now <= deadline, store.loginReplay == configuration,
               store.allows(url), url.host == sourceURL.host else { return false }
-        if Self.isAuthentication(url) { visitedAuthentication = true; return true }
+        if isAuthentication(url) { visitedAuthentication = true; return true }
         return visitedAuthentication && isReturn(url)
     }
 
@@ -430,6 +440,18 @@ struct StoreDefinition: Codable {
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case schemaVersion, automationSchemaVersion, id, displayName, serviceArea, homepage, allowedHosts
         case search, addedColor, brandColors, categories, category, capabilities, cart, productSelection
+        case navigationHosts, requiredPathPrefix, loginReplay
+    }
+
+    // Reviewed post-authentication continuation routes for one store. The
+    // native page-world adapter itself stays narrow and never initiates a
+    // basket operation; this block only supplies its route/operation data.
+    struct LoginReplay: Codable, Equatable {
+        let authPathPrefixes: [String]
+        let storefrontPathPrefixes: [String]
+        let pathReplacements: [[String]]
+        let operationName: String
+        let resultField: String
     }
 
     struct ServiceArea: Codable {
@@ -505,6 +527,8 @@ struct StoreDefinition: Codable {
             let addLabelPatterns: [String]
             let confirmation: Confirmation
             let confirmationWindowMS: Int
+            var identityAttribute: String? = nil
+            var draftQuantityLabelPattern: String? = nil
             let quantitySelector: String?
             let receipt: Receipt?
             var emptyStatusText: String? = nil
@@ -537,8 +561,23 @@ struct StoreDefinition: Codable {
             let emptyText: String
             let decrementSelector: String
             let removeSelector: String
+            let articleLabelPattern: String
+            let badgeSelector: String
+            let badgeCountPattern: String
+            let badgeEmptyLabel: String
         }
         var snapshot: Snapshot? = nil
+        // Optional legacy-engine tuning. Absent values reproduce the generic
+        // defaults (3000 ms window, tile-selector resolution, no fallbacks).
+        var confirmationWindowMS: Int? = nil
+        var scopedProductIdentity: Bool? = nil
+        var stickyContainerSelector: String? = nil
+        var headingSelector: String? = nil
+        var ancestorTileFallback: Bool? = nil
+        var addControlAsZeroEvidence: Bool? = nil
+        var quantityFallbackSelector: String? = nil
+        var identityAttributes: [String]? = nil
+        var identityPattern: String? = nil
     }
     // Explicit public page elements, independent of cart automation permissions.
     struct ProductSelection: Codable {
@@ -579,12 +618,19 @@ struct StoreDefinition: Codable {
     var capabilities: Capabilities
     let cart: Cart?
     var productSelection: ProductSelection? = nil
+    // Exact browsing-only navigation origins (never automation-trusted) and
+    // an optional path prefix every trusted URL must stay inside.
+    var navigationHosts: [String]? = nil
+    var requiredPathPrefix: String? = nil
+    var loginReplay: LoginReplay? = nil
 
     init(schemaVersion: Int, id: StoreID, displayName: String, serviceArea: ServiceArea,
          homepage: URL, allowedHosts: [String], search: Search, addedColor: AddedColor,
          brandColors: BrandColors? = nil, automationSchemaVersion: Int? = nil,
           categories: [StoreCategory] = [], category: StoreCategory? = nil,
-          capabilities: Capabilities, cart: Cart?) {
+          capabilities: Capabilities, cart: Cart?,
+          navigationHosts: [String]? = nil, requiredPathPrefix: String? = nil,
+          loginReplay: LoginReplay? = nil) {
         self.schemaVersion = schemaVersion
         self.automationSchemaVersion = automationSchemaVersion ?? schemaVersion
         self.id = id
@@ -599,6 +645,9 @@ struct StoreDefinition: Codable {
         self.category = category
         self.capabilities = capabilities
         self.cart = cart
+        self.navigationHosts = navigationHosts
+        self.requiredPathPrefix = requiredPathPrefix
+        self.loginReplay = loginReplay
     }
 
     init(from decoder: Decoder) throws {
@@ -614,6 +663,9 @@ struct StoreDefinition: Codable {
         if !hasAutomationSchemaVersion { expectedKeys.remove(CodingKeys.automationSchemaVersion.rawValue) }
         if !container.contains(.brandColors) { expectedKeys.remove(CodingKeys.brandColors.rawValue) }
         if schemaVersion < 8 || !container.contains(.productSelection) { expectedKeys.remove(CodingKeys.productSelection.rawValue) }
+        if !container.contains(.navigationHosts) { expectedKeys.remove(CodingKeys.navigationHosts.rawValue) }
+        if !container.contains(.requiredPathPrefix) { expectedKeys.remove(CodingKeys.requiredPathPrefix.rawValue) }
+        if !container.contains(.loginReplay) { expectedKeys.remove(CodingKeys.loginReplay.rawValue) }
         guard Set(container.allKeys.map(\.stringValue)) == expectedKeys else {
             throw ConfigurationError.invalid
         }
@@ -645,6 +697,9 @@ struct StoreDefinition: Codable {
         capabilities = try container.decode(Capabilities.self, forKey: .capabilities)
         cart = try container.decodeIfPresent(Cart.self, forKey: .cart)
         productSelection = try container.decodeIfPresent(ProductSelection.self, forKey: .productSelection)
+        navigationHosts = try container.decodeIfPresent([String].self, forKey: .navigationHosts)
+        requiredPathPrefix = try container.decodeIfPresent(String.self, forKey: .requiredPathPrefix)
+        loginReplay = try container.decodeIfPresent(LoginReplay.self, forKey: .loginReplay)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -664,6 +719,9 @@ struct StoreDefinition: Codable {
         if schemaVersion == 6 { try container.encode(categories, forKey: .categories) }
         if schemaVersion >= 7 { try container.encode(category, forKey: .category) }
         try container.encodeIfPresent(productSelection, forKey: .productSelection)
+        try container.encodeIfPresent(navigationHosts, forKey: .navigationHosts)
+        try container.encodeIfPresent(requiredPathPrefix, forKey: .requiredPathPrefix)
+        try container.encodeIfPresent(loginReplay, forKey: .loginReplay)
         try container.encode(capabilities, forKey: .capabilities)
         // The wire contract requires the cart key even for browsing-only stores.
         try container.encode(cart, forKey: .cart)
@@ -716,6 +774,28 @@ struct StoreDefinition: Codable {
             guard search.resultsSelector != nil, offset.isFinite, (0...500).contains(offset)
             else { throw ConfigurationError.invalid }
         }
+        if let hosts = navigationHosts {
+            guard !hosts.isEmpty, Set(hosts).count == hosts.count,
+                  hosts.allSatisfy({ $0.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)+$", options: .regularExpression) != nil }),
+                  Set(hosts).isDisjoint(with: allowedHosts) else { throw ConfigurationError.invalid }
+        }
+        if let prefix = requiredPathPrefix {
+            guard prefix.hasPrefix("/"), prefix.hasSuffix("/"), prefix.utf8.count <= 128,
+                  !prefix.contains("\\"), !prefix.contains("%") else { throw ConfigurationError.invalid }
+        }
+        if let replay = loginReplay {
+            let boundedPrefixes: ([String]) -> Bool = { prefixes in
+                !prefixes.isEmpty && Set(prefixes).count == prefixes.count
+                    && prefixes.allSatisfy { $0.hasPrefix("/") && $0.utf8.count <= 256 }
+            }
+            guard capabilities.cartDetection,
+                  boundedPrefixes(replay.authPathPrefixes),
+                  boundedPrefixes(replay.storefrontPathPrefixes),
+                  replay.pathReplacements.allSatisfy({ $0.count == 2 && !$0[0].isEmpty && !$0[1].isEmpty && $0.allSatisfy { $0.utf8.count <= 256 } }),
+                  replay.operationName.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil,
+                  replay.resultField.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil
+            else { throw ConfigurationError.invalid }
+        }
         if let selection = productSelection {
             guard schemaVersion == 8, selection.productURLPattern.utf8.count <= 512,
                   try NSRegularExpression(pattern: selection.productURLPattern).numberOfCaptureGroups == 1
@@ -734,13 +814,22 @@ struct StoreDefinition: Codable {
                 guard automationSchemaVersion == 5, id == .ikeaAU,
                       cart.identityStrategy == .numericURLSuffix,
                       let snapshot = cart.snapshot,
-                      snapshot.path == "/au/en/shoppingcart/",
+                      let prefix = requiredPathPrefix,
+                      snapshot.path.hasPrefix(prefix), snapshot.path.count > prefix.count,
+                      cart.identityPattern != nil,
                       cart.profiles?.isEmpty == false else { throw ConfigurationError.invalid }
                 for selector in [snapshot.rowSelector, snapshot.articleSelector, snapshot.quantitySelector,
-                                 snapshot.emptySelector, snapshot.decrementSelector, snapshot.removeSelector] {
+                                 snapshot.emptySelector, snapshot.decrementSelector, snapshot.removeSelector,
+                                 snapshot.badgeSelector] {
                     guard !selector.isEmpty, selector.utf8.count <= 1_024 else { throw ConfigurationError.invalid }
                 }
-                guard !snapshot.emptyText.isEmpty, snapshot.emptyText.utf8.count <= 256 else { throw ConfigurationError.invalid }
+                guard !snapshot.emptyText.isEmpty, snapshot.emptyText.utf8.count <= 256,
+                      !snapshot.badgeEmptyLabel.isEmpty, snapshot.badgeEmptyLabel.utf8.count <= 256,
+                      snapshot.articleLabelPattern.utf8.count <= 512,
+                      try NSRegularExpression(pattern: snapshot.articleLabelPattern).numberOfCaptureGroups == 3,
+                      snapshot.badgeCountPattern.utf8.count <= 512,
+                      try NSRegularExpression(pattern: snapshot.badgeCountPattern).numberOfCaptureGroups == 1
+                else { throw ConfigurationError.invalid }
             } else {
                 guard automationSchemaVersion != 5, cart.snapshot == nil else { throw ConfigurationError.invalid }
             }
@@ -762,6 +851,29 @@ struct StoreDefinition: Codable {
             }
             guard try NSRegularExpression(pattern: cart.productURLPattern).numberOfCaptureGroups == 1 else {
                 throw ConfigurationError.invalid
+            }
+            if let window = cart.confirmationWindowMS {
+                guard (500...15_000).contains(window) else { throw ConfigurationError.invalid }
+            }
+            if cart.scopedProductIdentity != nil {
+                guard cart.scopedProductIdentity == true else { throw ConfigurationError.invalid }
+            }
+            if cart.ancestorTileFallback != nil {
+                guard cart.ancestorTileFallback == true else { throw ConfigurationError.invalid }
+            }
+            if cart.addControlAsZeroEvidence != nil {
+                guard cart.addControlAsZeroEvidence == true else { throw ConfigurationError.invalid }
+            }
+            for selector in [cart.stickyContainerSelector, cart.headingSelector, cart.quantityFallbackSelector].compactMap({ $0 }) {
+                guard !selector.isEmpty, selector.utf8.count <= 1_024 else { throw ConfigurationError.invalid }
+            }
+            if let attributes = cart.identityAttributes {
+                guard !attributes.isEmpty, Set(attributes).count == attributes.count,
+                      attributes.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 128 }) else { throw ConfigurationError.invalid }
+            }
+            if let pattern = cart.identityPattern {
+                guard pattern.utf8.count <= 512, pattern.hasPrefix("^"), pattern.hasSuffix("$") else { throw ConfigurationError.invalid }
+                _ = try NSRegularExpression(pattern: pattern)
             }
             if let profiles = cart.profiles {
                 guard profiles.count <= 8, Set(profiles.map(\.id)).count == profiles.count else { throw ConfigurationError.invalid }
@@ -787,6 +899,13 @@ struct StoreDefinition: Codable {
                         guard supportsSchema4Features, profile.quantityText == true,
                               profile.confirmation == .quantityIncrease,
                               profile.quantitySelector != nil else { throw ConfigurationError.invalid }
+                    }
+                    if let attribute = profile.identityAttribute {
+                        guard !attribute.isEmpty, attribute.utf8.count <= 128 else { throw ConfigurationError.invalid }
+                    }
+                    if let pattern = profile.draftQuantityLabelPattern {
+                        guard !pattern.isEmpty, pattern.utf8.count <= 256 else { throw ConfigurationError.invalid }
+                        _ = try NSRegularExpression(pattern: pattern)
                     }
                     switch profile.confirmation {
                     case .cartSnapshot:
@@ -868,12 +987,12 @@ struct StoreDefinition: Codable {
     func allows(_ url: URL) -> Bool {
         url.scheme?.lowercased() == "https" && url.user == nil && url.password == nil &&
         (url.port == nil || url.port == 443) && allowedHosts.contains(url.host?.lowercased() ?? "") &&
-        (id != .ikeaAU || Self.isAustralianIKEAPath(url))
+        (requiredPathPrefix.map { Self.hasRequiredPathPrefix($0, url) } ?? true)
     }
 
-    private static func isAustralianIKEAPath(_ url: URL) -> Bool {
+    private static func hasRequiredPathPrefix(_ prefix: String, _ url: URL) -> Bool {
         let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
-        return path.hasPrefix("/au/en/") && !path.contains("\\") &&
+        return path.hasPrefix(prefix) && !path.contains("\\") &&
             path.range(of: "%25|%2e|%2f|%5c|(?:^|/)\\.{1,2}(?:/|$)", options: [.regularExpression, .caseInsensitive]) == nil
     }
 
@@ -884,18 +1003,7 @@ struct StoreDefinition: Codable {
         guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
               url.port == nil || url.port == 443 else { return false }
         let host = url.host?.lowercased() ?? ""
-        if id == .coles {
-            return ["auth.colesgroupprofile.com.au", "id.colesgroupprofile.com.au"].contains(host)
-        }
-        if id == .sainsburys { return host == "account.sainsburys.co.uk" }
-        if id == .waitrose { return host == "auth.waitrose.com" }
-        // Kroger's CIAM page is navigation-only; do not grant it the isolated
-        // store automation bridge or widen the shopping host set.
-        if id == .kroger { return host == "login.kroger.com" }
-        // Bunnings establishes its website session through a silent authorization
-        // frame. This is browsing-only: `allows` and automation hosts stay closed.
-        if id == .bunnings { return host == "authorisation.api.bunnings.com.au" }
-        return id == .bunningsNZ && host == "authorisation.api.bunnings.co.nz"
+        return navigationHosts?.contains(host) == true
     }
 
     func searchURL(for query: String) -> URL? {
@@ -905,14 +1013,12 @@ struct StoreDefinition: Codable {
     }
 
     func acceptsProductIdentity(_ value: String) -> Bool {
-        if id == .ikeaAU { return value.utf8.count == 8 && value.utf8.allSatisfy { (48...57).contains($0) } }
+        if let pattern = cart?.identityPattern {
+            guard pattern.utf8.count <= 512,
+                  let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+            return regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+        }
         if supportsSchema4Features && cart?.identityStrategy == .capturedURLComponent {
-            if id == .waitrose {
-                let components = value.split(separator: "-", omittingEmptySubsequences: false)
-                return components.count == 3 && components.allSatisfy {
-                    (1...16).contains($0.utf8.count) && $0.utf8.allSatisfy { (48...57).contains($0) }
-                }
-            }
             let bytes = Array(value.utf8)
             let isAlphanumeric: (UInt8) -> Bool = { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }
             guard (1...256).contains(bytes.count), let first = bytes.first, isAlphanumeric(first) else { return false }
@@ -974,12 +1080,20 @@ struct StoreDefinition: Codable {
         try rejectDuplicateKeys(in: data)
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                hasOnlyKeys(root, ["schemaVersion", "automationSchemaVersion", "id", "displayName", "serviceArea", "homepage", "allowedHosts",
-                                  "search", "addedColor", "brandColors", "categories", "category", "capabilities", "cart", "productSelection"]),
+                                  "search", "addedColor", "brandColors", "categories", "category", "capabilities", "cart", "productSelection",
+                                  "navigationHosts", "requiredPathPrefix", "loginReplay"]),
               hasOnlyKeys(root["serviceArea"] as? [String: Any], ["countryCodes"]),
               hasOnlyKeys(root["search"] as? [String: Any], ["strategy", "template", "resultsSelector", "resultsTopOffset"]),
               hasOnlyKeys(root["addedColor"] as? [String: Any], ["red", "green", "blue"]),
               hasOnlyKeys(root["capabilities"] as? [String: Any], ["search", "cartDetection", "cartUndo"]) else {
             throw ConfigurationError.invalid
+        }
+        if let replay = root["loginReplay"] {
+            guard let object = replay as? [String: Any],
+                  hasOnlyKeys(object, ["authPathPrefixes", "storefrontPathPrefixes", "pathReplacements", "operationName", "resultField"]),
+                  let replacements = object["pathReplacements"] as? [[String]],
+                  replacements.allSatisfy({ $0.count == 2 })
+            else { throw ConfigurationError.invalid }
         }
         if let colors = root["brandColors"] as? [String: Any],
            (!hasOnlyKeys(colors, ["primary", "highlight"])
@@ -997,18 +1111,21 @@ struct StoreDefinition: Codable {
         if let cart = root["cart"] as? [String: Any],
            !hasOnlyKeys(cart, ["strategy", "identityStrategy", "tileSelector", "linkSelector", "productURLPattern",
                                "addSelector", "addLabelPatterns", "quantitySelector", "emptyStatusSelector",
-                                 "emptyStatusText", "decrementLabelPattern", "profiles", "snapshot"]) {
+                                 "emptyStatusText", "decrementLabelPattern", "profiles", "snapshot",
+                                 "confirmationWindowMS", "scopedProductIdentity", "stickyContainerSelector",
+                                 "headingSelector", "ancestorTileFallback", "addControlAsZeroEvidence",
+                                 "quantityFallbackSelector", "identityAttributes", "identityPattern"]) {
             throw ConfigurationError.invalid
         }
         if let cart = root["cart"] as? [String: Any], let snapshot = cart["snapshot"], !(snapshot is NSNull),
-           !hasOnlyKeys(snapshot as? [String: Any], ["path", "rowSelector", "articleSelector", "quantitySelector", "emptySelector", "emptyText", "decrementSelector", "removeSelector"]) {
+           !hasOnlyKeys(snapshot as? [String: Any], ["path", "rowSelector", "articleSelector", "quantitySelector", "emptySelector", "emptyText", "decrementSelector", "removeSelector", "articleLabelPattern", "badgeSelector", "badgeCountPattern", "badgeEmptyLabel"]) {
             throw ConfigurationError.invalid
         }
         if let cart = root["cart"] as? [String: Any], let rawProfiles = cart["profiles"] {
             guard let profiles = rawProfiles as? [[String: Any]] else { throw ConfigurationError.invalid }
             for profile in profiles {
                 guard hasOnlyKeys(profile, ["id", "scope", "identity", "containerSelector", "titleSelector", "addSelector",
-                                           "addLabelPatterns", "confirmation", "confirmationWindowMS", "quantitySelector", "receipt", "emptyStatusText", "undo", "setupPrompt", "acknowledgement", "quantityDraftSelector", "quantityText"]) else {
+                                           "addLabelPatterns", "confirmation", "confirmationWindowMS", "quantitySelector", "receipt", "emptyStatusText", "undo", "setupPrompt", "acknowledgement", "quantityDraftSelector", "quantityText", "identityAttribute", "draftQuantityLabelPattern"]) else {
                     throw ConfigurationError.invalid
                 }
                 if let receipt = profile["receipt"], !(receipt is NSNull),
