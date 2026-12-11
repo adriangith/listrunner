@@ -44,7 +44,7 @@ struct ListRunnerApp: App {
             }
             .modifier(AppAppearance(defaults: storage.defaults))
             .defaultAppStorage(storage.defaults)
-            .onContinueUserActivity(NSUserActivityTypeCloudKitShareMetadata) { activity in
+            .onContinueUserActivity("CKShareMetadata") { activity in // NSUserActivityTypeCloudKitShareMetadata
                 guard SyncFeature.available,
                       let metadata = activity.userInfo?[CKShare.MetadataKey] as? CKShare.Metadata else { return }
                 storage.syncCoordinator?.acceptShare(metadata: metadata)

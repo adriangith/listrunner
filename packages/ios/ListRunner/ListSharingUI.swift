@@ -14,7 +14,7 @@ struct CloudSharingView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UICloudSharingController {
         let controller = UICloudSharingController(share: share, container: container)
-        controller.availablePermissions = [.allowPrivateOnly, .allowReadOnly, .allowReadWrite]
+        controller.availablePermissions = [.allowReadOnly, .allowReadWrite]
         return controller
     }
 

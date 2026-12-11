@@ -501,7 +501,7 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
     // shared it) and fetch its records; joining happens from the sheet.
     func acceptShare(metadata: CKShare.Metadata) {
         guard let zone = SyncZone(zoneID: metadata.share.recordID.zoneID) else { return }
-        let sharedBy = metadata.ownerNameComponents.map {
+        let sharedBy = metadata.share.owner.nameComponents.map {
             PersonNameComponentsFormatter().string(from: $0)
         }
         let entry = "\(zone.name)|\(sharedBy ?? "")"
@@ -654,12 +654,12 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
     func ckShare(for zone: SyncZone, title: String) async throws -> CKShare {
         // Reuse the zone-wide share when one already exists.
         let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone.zoneID)
-        if let record = try? await CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase.record(with: shareID),
+        if let record = try? await CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase.record(for: shareID),
            let existing = record as? CKShare {
             return existing
         }
-        let share = CKShare(zoneID: zone.zoneID)
-        share[CKRecordKeyTitle] = title as NSString
+        let share = CKShare(recordZoneID: zone.zoneID)
+        share[CKShare.SystemFieldKey.title] = title as NSString
         return share
     }
 
