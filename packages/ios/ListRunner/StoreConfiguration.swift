@@ -1015,8 +1015,13 @@ struct StoreDefinition: Codable {
     func acceptsProductIdentity(_ value: String) -> Bool {
         if let pattern = cart?.identityPattern {
             guard pattern.utf8.count <= 512,
-                  let regex = try? NSRegularExpression(pattern: pattern) else { return false }
-            return regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+                  let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value))
+            else { return false }
+            // `$` also matches before a trailing newline, so require the
+            // match to cover the whole identity, exactly like the old
+            // per-character digit checks did.
+            return match.range.location == 0 && match.range.length == value.utf16.count
         }
         if supportsSchema4Features && cart?.identityStrategy == .capturedURLComponent {
             let bytes = Array(value.utf8)
