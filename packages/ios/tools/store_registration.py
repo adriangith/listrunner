@@ -22,6 +22,26 @@ def swift_string(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def app_resource_phase(project):
+    """Find the resources build phase referenced by the ListRunner app target."""
+    targets = re.findall(r'^\t\t[^\n]+ = \{\n\t\t\tisa = PBXNativeTarget;\n(.*?)^\t\t\};',
+                         project, re.M | re.S)
+    apps = [target for target in targets
+            if re.search(r'^\t\t\tname = "?ListRunner"?;$', target, re.M)
+            and '\t\t\tproductType = "com.apple.product-type.application";\n' in target]
+    if len(apps) != 1:
+        raise ValueError('Expected one ListRunner app target; review project registration')
+    build_phases = re.search(r'^\t\t\tbuildPhases = \(\n(.*?)^\t\t\t\);', apps[0], re.M | re.S)
+    phase_ids = set(re.findall(r'^\t\t\t\t([A-F0-9]{24})\b', build_phases[1], re.M)) if build_phases else set()
+    resource_phases = re.finditer(
+        r'^\t\t([A-F0-9]{24})[^\n]* = \{\n\t\t\tisa = PBXResourcesBuildPhase;\n(.*?)^\t\t\};',
+        project, re.M | re.S)
+    matches = [phase for phase in resource_phases if phase[1] in phase_ids]
+    if len(matches) != 1:
+        raise ValueError('Expected one ListRunner app resource phase; review project registration')
+    return matches[0]
+
+
 def registration_files(root, config, serial, domain):
     """Return proposed files; caller writes only a patch, never the checkout."""
     store = config['id']
@@ -105,11 +125,12 @@ def registration_files(root, config, serial, domain):
         f'\t\t{build} /* {store}.json in Resources */ = {{isa = PBXBuildFile; fileRef = {reference}; }};\n')
     project = once(project, '/* End PBXFileReference section */',
         f'\t\t{reference} /* {store}.json */ = {{isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/{store}.json; sourceTree = SOURCE_ROOT; }};\n')
-    # Anchor to the app resource phase, not the test target's phase.
-    phase = re.search(r'(isa = PBXResourcesBuildPhase;.*?files = \(\n)', project, re.S)
-    if len(re.findall('isa = PBXResourcesBuildPhase;', project)) != 1 or not phase:
-        raise ValueError('Ambiguous resource phases; review project registration')
-    project = project[:phase.end()] + f'\t\t\t\t{build} /* {store}.json in Resources */,\n' + project[phase.end():]
+    phase = app_resource_phase(project)
+    files = re.search(r'^\t\t\tfiles = \(\n', phase[2], re.M)
+    if not files:
+        raise ValueError('Expected a ListRunner app resource file list; review project registration')
+    insertion = phase.start(2) + files.end()
+    project = project[:insertion] + f'\t\t\t\t{build} /* {store}.json in Resources */,\n' + project[insertion:]
     group = '/* Begin PBXGroup section */'
     start = project.index(group)
     children = project.index('children = (\n', start) + len('children = (\n')
@@ -126,6 +147,10 @@ def make_patch(files):
 
 def resource_contract(project, store):
     """Check the selected resource's reference → build file → resource phase graph."""
+    try:
+        app_phase = app_resource_phase(project)
+    except ValueError as error:
+        return [str(error)]
     project = re.sub(r'/\*.*?\*/', '', project, flags=re.S)
     refs = re.findall(r'([A-F0-9]{24})\s*=\s*\{\s*isa\s*=\s*PBXFileReference;[^\n]*\bpath\s*=\s*"?(?:ListRunner/)?Resources/'
                       + re.escape(store) + r'\.json"?\s*;', project)
@@ -136,4 +161,6 @@ def resource_contract(project, store):
     phases = re.findall(r'isa\s*=\s*PBXResourcesBuildPhase;(.*?)\};', project, re.S)
     if len(builds) != 1 or sum(phase.count(builds[0]) for phase in phases) != 1:
         return ['Selected store resource must appear exactly once in Xcode resources']
+    if not re.search(r'^\t\t\t\t' + builds[0] + r'\b', app_phase[2], re.M):
+        return ['Selected store resource must appear in the ListRunner app resource phase']
     return []
