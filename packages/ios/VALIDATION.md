@@ -30,17 +30,21 @@ on detached baseline `c0abbcb`): unsigned simulator build **BUILD
 SUCCEEDED** with 0 diagnostics containing `error:`, and
 `verify-bundled-resources.py` PASSED (“all 35 JSON and 1 JavaScript
 resources match canonical files; no legacy -v2 resources”). A screenshot of
-the `--preview-store-welcome` fixture launch was captured on that simulator
-(Mac evidence dir `~/listrunner-ui-batch-evidence/current-welcome.png`);
-that launch is a seeded UI-test fixture, not live retailer use.
+the `--preview-store-welcome` fixture launch was taken on that simulator
+(Mac evidence dir `~/listrunner-ui-batch-evidence/current-welcome.png`) but
+came back black — the app had not rendered within 3 s under heavy Mac load —
+so the committed SVG mockups are the visual evidence for this PR.
 
 Focused UI tests: the four baseline `StoreSelectionTests` cases (All items
 Filter at regular and accessibility sizes, welcome → Inbox, Inbox
 setting/move) were run against the unsigned build; all four failed with
 “com.adrianzafir.listrunner crashed” during automation setup. A signed
-rerun using a Python `fcntl` slot lock was attempted but did not start: the
-Mac stopped completing SSH banner exchange (connection timed out) while
-other sessions’ builds were running. **Unverified:** the signed focused
+rerun using a Python `fcntl` slot lock was blocked by the shared Mac: SSH
+banner exchange repeatedly timed out (load average ~800 from parallel
+sessions’ jobs), and one attempt that did connect was killed by a 120 s
+tool timeout during compilation, before any test ran (xcresult summary for
+the unsigned run: 4 failed / 0 passed, crash reports on the Mac).
+**Unverified:** the signed focused
 rerun, any on-device behaviour, and every proposal\u2019s usability. No
 TestFlight, signing-identity, App Store Connect, retailer-login or
 iPhone-install action was taken.
