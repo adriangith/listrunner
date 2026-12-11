@@ -556,10 +556,11 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
             zoneName: zone.name, ownerName: zone.ownerName,
             sharedByName: zone.isOwnedByCurrentUser ? nil : ownerName)
         state.pendingLists.removeValue(forKey: request.remoteListID.uuidString)
-        state.pendingGroupZones.removeAll { entry in
-            let parts = entry.split(separator: "|", maxSplits: 1).map(String.init)
-            return parts.first == zone.name
-                && !state.pendingLists.values.contains { $0.zoneName == zone.name }
+        let hasMorePendingInZone = state.pendingLists.values.contains { $0.zoneName == zone.name }
+        if !hasMorePendingInZone {
+            state.pendingGroupZones.removeAll { entry in
+                entry.split(separator: "|", maxSplits: 1).first.map(String.init) == zone.name
+            }
         }
         pendingAcceptances.removeAll { $0.remoteListID == request.remoteListID }
         sidecarStore.save(state)
