@@ -5736,7 +5736,7 @@ final class ShareOpenButtonTests: XCTestCase {
         // extension UI and Open tap that follow are all real system UI
         // in the real extension process; only the presenting host is
         // synthetic (Notes/Paprika already proved eligible on device).
-        let host = app
+        let host: XCUIApplication = app
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func sheetElement(label: String) -> XCUIElement {
             let apps = [host, springboard]
