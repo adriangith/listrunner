@@ -5690,3 +5690,105 @@ final class SiriIntentTests: XCTestCase {
         }
     }
 }
+
+// Real share-sheet proof for the confirmation screen's Open button: this
+// class deliberately launches ListRunner WITHOUT a UI-test session, so
+// destinations are published to the real App Group snapshot the share
+// extension reads. It shares plain text from Notes, taps Add in the
+// extension, taps Open ListRunner, and asserts the app is foregrounded
+// on the destination list showing the shared items.
+final class ShareOpenButtonTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    override func tearDownWithError() throws { app.terminate() }
+
+    func testShareSheetOpenButtonOpensDestinationList() {
+        // Enable Coles through the real first-store flow so the share
+        // snapshot has a destination (or choose it if already set up).
+        app.launch()
+        if app.buttons["welcome-choose-store"].waitForExistence(timeout: 5) {
+            app.buttons["welcome-choose-store"].tap()
+            let table = app.tables["manage-stores-table"]
+            XCTAssertTrue(table.waitForExistence(timeout: 5), app.debugDescription)
+            let row = app.descendants(matching: .any)["manage-store-coles"].firstMatch
+            for _ in 0..<6 where !row.isHittable { table.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+            row.tap()
+            let enable = app.buttons["welcome-enable-store"]
+            XCTAssertTrue(enable.waitForExistence(timeout: 5), app.debugDescription)
+            enable.tap()
+        }
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
+        if app.buttons["store-picker"].label != "Coles" {
+            app.buttons["store-picker"].tap()
+            let coles = app.buttons["Coles"].firstMatch
+            XCTAssertTrue(coles.waitForExistence(timeout: 5), app.debugDescription)
+            coles.tap()
+        }
+        app.terminate()
+
+        // Share two plain lines from Notes to ListRunner.
+        let notes = XCUIApplication(bundleIdentifier: "com.apple.mobilenotes")
+        notes.launch()
+        for label in ["Get Started", "Continue", "Skip"] {
+            let button = notes.buttons[label].firstMatch
+            if button.waitForExistence(timeout: 2) { button.tap() }
+        }
+        let compose = notes.buttons.matching(
+            NSPredicate(format: "label CONTAINS[cd] 'compose' OR label CONTAINS[cd] 'new note'")).firstMatch
+        XCTAssertTrue(compose.waitForExistence(timeout: 10), "No Notes compose button\n\(notes.debugDescription)")
+        compose.tap()
+        let editor = notes.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5), notes.debugDescription)
+        editor.tap()
+        editor.typeText("shareopenmilk\nshareopeneggs")
+        // Let Notes commit the note, then share it.
+        let share = notes.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), notes.debugDescription)
+        share.tap()
+
+        let listrunner = notes.buttons["ListRunner"].firstMatch
+        for _ in 0..<4 where !listrunner.exists {
+            notes.swipeLeft()
+        }
+        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(notes.debugDescription)")
+        listrunner.tap()
+
+        func element(_ identifier: String) -> XCUIElement {
+            let inNotes = notes.descendants(matching: .any)[identifier].firstMatch
+            if inNotes.waitForExistence(timeout: 3) { return inNotes }
+            return XCUIApplication().descendants(matching: .any)[identifier].firstMatch
+        }
+
+        let add = element("share-add-items")
+        XCTAssertTrue(add.waitForExistence(timeout: 15), "Share review Add button missing\n\(notes.debugDescription)")
+        XCTAssertTrue(add.isEnabled, "Add button disabled (no ticked items?)")
+        add.tap()
+
+        let open = element("share-open-listrunner")
+        XCTAssertTrue(open.waitForExistence(timeout: 15), "Open ListRunner button missing\n\(notes.debugDescription)")
+        let confirmation = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        confirmation.name = "Share confirmation with Open button"
+        confirmation.lifetime = .keepAlways
+        add(confirmation)
+        open.tap()
+
+        // The app must be foregrounded on Coles showing the shared items.
+        let milk = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[cd] 'shareopenmilk'")).firstMatch
+        XCTAssertTrue(milk.waitForExistence(timeout: 20),
+                      "App did not open on the destination list with the shared items\n\(app.debugDescription)")
+        let eggs = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[cd] 'shareopeneggs'")).firstMatch
+        XCTAssertTrue(eggs.exists, "Second shared item missing on the opened list")
+        let opened = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opened.name = "ListRunner opened on destination list"
+        opened.lifetime = .keepAlways
+        add(opened)
+    }
+}
