@@ -100,6 +100,22 @@ the exact `9e43e23` worktree (build log compiles from that path, fresh signed
 app deep-verifies, bundled resources pass, main app process running); user
 re-test of real Paprika/Notes shares is pending.
 
+**Note-heading default (11 December 2026).** After the archived-payload
+fix, the user’s real-device retest passed for Paprika (“seemed to work
+well”) and asked that a shared note’s heading not be added by default.
+Heading lines — the note title and Title/Heading/Subheading-styled lines —
+now start unticked in the review sheet (still visible to tick manually).
+Detection uses attributed formatting where Notes sends it (paragraph font
+size/weight and paragraph spacing, classified relative to the body size),
+with a guarded plain-text fallback (first line followed by a blank line or
+list lines) that never unticks ordinary first items: Paprika’s archived
+single-line “challah” stays ticked. Mac parser suite passes synthetic
+Notes-style attributed cases (title, middle heading, bold body stays
+ticked), plain-text fallback shapes, Paprika archived payload, and item
+tick mapping; recovery suite (2013) and simulator build pass. `plan.md`’s
+share-sheet section now states this rule. Real Notes retest on device is
+pending after reinstall.
+
 **Not verified:** real share-sheet runs from the Paprika and Notes apps
 (extension text loading and sheet UI are built and code-reviewed, but only
 fixture queue ingestion ran in the simulator); the extension’s UI on device;
