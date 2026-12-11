@@ -5749,6 +5749,9 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
         titleField.tap()
         titleField.typeText("shareopenmilk\nshareopeneggs")
+        let done = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10), host.debugDescription)
+        done.tap()
         // Share the list: the toolbar More menu carries the share action.
         let more = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), host.debugDescription)
@@ -5758,11 +5761,24 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 10), "No share action in More menu\n\(host.debugDescription)")
         share.tap()
 
-        let listrunner = host.buttons["ListRunner"].firstMatch
-        for _ in 0..<4 where !listrunner.exists {
-            host.swipeLeft()
+        func listrunnerButton() -> XCUIElement {
+            let candidates = [
+                host.descendants(matching: .any).matching(NSPredicate(format: "label == 'ListRunner'")).firstMatch,
+                XCUIApplication().descendants(matching: .any).matching(NSPredicate(format: "label == 'ListRunner'")).firstMatch,
+                XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                    .descendants(matching: .any).matching(NSPredicate(format: "label == 'ListRunner'")).firstMatch,
+            ]
+            return candidates.first(where: { $0.exists }) ?? candidates[0]
         }
-        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)")
+        var listrunner = listrunnerButton()
+        for _ in 0..<6 where !listrunner.exists {
+            // Swipe the share sheet's app row, not the host behind it.
+            let rows = host.collectionViews.allElementsBoundByIndex
+                .filter { $0.isHittable && $0.frame.minY > 200 }
+            if let row = rows.last { row.swipeLeft() } else { host.swipeLeft() }
+            listrunner = listrunnerButton()
+        }
+        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)\n\(XCUIApplication().debugDescription)")
         listrunner.tap()
 
         func element(_ identifier: String) -> XCUIElement {
