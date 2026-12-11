@@ -284,6 +284,11 @@ class OnboardingTests(unittest.TestCase):
         self.assertTrue(tool.resource_contract(project + '\n' + reference, 'coles'))
         self.assertTrue(tool.resource_contract(project.replace('fileRef = B10000000000000000000016',
                                                               'fileRef = B10000000000000000000017'), 'coles'))
+        app_entry = '\t\t\t\tA10000000000000000000016 /* Resources/coles.json in Resources */,\n'
+        share_entry = '\t\t\t\tAE2300000000000000000007 /* ingredients.json in Resources */,\n'
+        share_only = project.replace(app_entry, '').replace(share_entry, share_entry + app_entry)
+        self.assertEqual(tool.resource_contract(share_only, 'coles'),
+                         ['Selected store resource must appear in the ListRunner app resource phase'])
 
     def test_plan_generation_quotes_queries_and_never_enables_capabilities(self):
         with tempfile.TemporaryDirectory() as root:
