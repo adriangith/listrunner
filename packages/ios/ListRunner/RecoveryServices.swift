@@ -55,7 +55,7 @@ final class LocalDataController: ObservableObject {
                 defaults.set(StoreID.bunnings.rawValue, forKey: "activeStoreID")
                 defaults.set(false, forKey: "allItemsScope.v1")
             }
-            let controller = LocalDataController(configuration: ModelConfiguration(url: directory.appendingPathComponent("test.store")),
+            let controller = LocalDataController(configuration: ModelConfiguration(schema: ShoppingLists.schema, url: directory.appendingPathComponent("test.store"), cloudKitDatabase: .none),
                                                  diagnostics: DiagnosticStore(fileURL: directory.appendingPathComponent("diagnostics.json")), defaults: defaults)
             // Fixture shares for UI tests: the same JSON files the share
             // extension writes, seeded into this session's queue directory.
@@ -113,7 +113,7 @@ final class LocalDataController: ObservableObject {
         return controller
     }
 
-    init(configuration: ModelConfiguration = ModelConfiguration(schema: ShoppingLists.schema),
+    init(configuration: ModelConfiguration = ModelConfiguration(schema: ShoppingLists.schema, cloudKitDatabase: .none),
          diagnostics: DiagnosticStore = DiagnosticStore(), defaults: UserDefaults = .standard,
          sharedStorage: Result<SharedShoppingStore, Error>? = nil,
          legacyStoreURL: URL? = nil,
