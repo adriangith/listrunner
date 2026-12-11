@@ -5752,13 +5752,23 @@ final class ShareOpenButtonTests: XCTestCase {
         let done = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10), host.debugDescription)
         done.tap()
-        // Share the list: the toolbar More menu carries the share action.
+        // Share the selected reminders: More -> Select Reminders, tap the
+        // two items, then the toolbar Share button.
         let more = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), host.debugDescription)
         more.tap()
-        let share = host.buttons.matching(
-            NSPredicate(format: "label CONTAINS[cd] 'share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), "No share action in More menu\n\(host.debugDescription)")
+        let selectReminders = host.buttons.matching(
+            NSPredicate(format: "label == 'Select Reminders'")).firstMatch
+        XCTAssertTrue(selectReminders.waitForExistence(timeout: 10), "No Select Reminders\n\(host.debugDescription)")
+        selectReminders.tap()
+        for token in ["shareopenmilk", "shareopeneggs"] {
+            let cell = host.staticTexts.containing(
+                NSPredicate(format: "label CONTAINS[cd] %@", token)).firstMatch
+            XCTAssertTrue(cell.waitForExistence(timeout: 10), "Reminder \(token) missing\n\(host.debugDescription)")
+            cell.tap()
+        }
+        let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Share button after selecting\n\(host.debugDescription)")
         share.tap()
 
         func listrunnerButton() -> XCUIElement {
