@@ -95,6 +95,32 @@ final class SharedListMetadata {
     }
 }
 
+// Shared-list owner resolution from stored rows. Kept here (not in
+// StoreConfiguration) because the store extensibility proof compiles
+// StoreConfiguration without the SwiftData models.
+extension ListOwner {
+    // Resolve an owner from a stored list row (shared lists carry their
+    // base store and names on the row).
+    init?(list: GroceryList, metadata: SharedListMetadata?) {
+        if let displayName = metadata?.displayName, let ownerName = metadata?.ownerName,
+           let base = StoreID(rawValue: list.storeID) {
+            self = .sharedList(id: list.id, base: base, ownerName: ownerName, displayName: displayName)
+            return
+        }
+        self.init(listID: list.id)
+    }
+
+    // Separate shared lists present in stored rows, in display order.
+    // These are the only shared owners; `all` stays registry-only.
+    static func shared(in lists: [GroceryList], metadata: [SharedListMetadata]) -> [ListOwner] {
+        let byID = Dictionary(uniqueKeysWithValues: metadata.map { ($0.id, $0) })
+        return lists.compactMap { ListOwner(list: $0, metadata: byID[$0.id]) }
+            .filter { $0.isSharedList }
+            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+    }
+
+}
+
 // Matches the previously shipped, unversioned GroceryItem entity exactly.
 enum ShoppingSchemaV1: VersionedSchema {
     static var versionIdentifier = Schema.Version(1, 0, 0)
