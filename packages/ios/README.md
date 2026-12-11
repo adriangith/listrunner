@@ -76,6 +76,48 @@ dismisses entry focus without clearing its draft or changing the add destination
 Grouping is disabled during editing; Settings remains available. Individual
 store lists, the leading chooser and native Back controls are unchanged.
 
+### Arrange by aisle (11 December 2026)
+
+Individual lists (a store list, Inbox, or a separate shared list) gain a Sort
+menu in the trailing toolbar group, before Settings, with two arrangements:
+**My order** (the default: saved list order under the `Items` heading, exactly
+as before) and **By aisle** (items grouped under aisle headers). The menu
+announces the current arrangement in its accessible label, like the All items
+Filter. All items grouping (By store / By category, which are retailer
+identity/category) is unchanged and has no aisle arrangement.
+
+By aisle groups items under the thirteen item aisles in `ItemAisle.swift` —
+Produce, Bakery, Meat & Seafood, Deli, Dairy & Eggs, Frozen, Pantry, Snacks &
+Sweets, Drinks, Health & Beauty, Household, Pet Supplies, Hardware & Garden,
+then Other pinned last. Only aisles containing items are shown. Items inside
+an aisle keep My order, and dragging within an aisle refills only that
+aisle's slots in the saved My order. `Order Aisles…` in the Sort menu opens a
+sheet (switching the list to By aisle if needed) with drag handles for every
+reorderable aisle, Move up/down accessibility actions, immediate saving, and
+Reset to Default Order; Other cannot be moved. Neither arrangement opens a
+retailer website or changes any cart.
+
+Classification is on-device only: `ItemAisleClassifier.aisle(forItemNamed:)`
+takes the longest word-boundary phrase match over curated per-aisle phrase
+tables (case/diacritic-insensitive, common plural variants), so `frozen peas`
+is Frozen, `tomato sauce` is Pantry, and unrecognised names fall to Other. It
+is computed from the current name at display time — no stored aisle field, no
+SwiftData schema change, no retailer aisle numbers or network calls. Renaming
+reclassifies; a multi-store item has the same aisle on every list; the manual
+ingredient parser and dictionary are untouched (manual entry still bypasses
+the parser).
+
+The arrangement mode and aisle order are app preferences keyed by list ID
+(`aisleSortMode.v1.<listID>`, `aisleOrder.v1.<listID>`), resolved defensively
+(unknown/duplicate entries dropped, missing aisles appended in default order).
+They never sync (app preferences rule), so each device arranges a shared list
+for itself. Confirmed Reset Local Data sweeps both key prefixes; diagnostics
+clearing and retailer-session resets preserve them. The shopping queue,
+widgets and Siri read-back still use My order. Native checks are in
+`tests/RecoveryTests.swift`; the UI case is
+`testStoreProductAisleOrderGroupsItemsAndPersists` (seeded Coles items via
+`LISTRUNNER_UI_TEST_AISLE_ITEMS`). See `plan.md` → Arrange by aisle.
+
 ### Adaptive list navigation
 
 Store lists share the root `NavigationStack` with All items. With multiple
