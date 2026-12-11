@@ -2,11 +2,13 @@ import Foundation
 import SwiftData
 
 enum ShoppingListNavigationPolicy {
-    static func offersAllItems(enabledStoreIDs: Set<StoreID>, inboxEnabled: Bool = false, itemListIDs: [UUID?]) -> Bool {
+    static func offersAllItems(enabledStoreIDs: Set<StoreID>, inboxEnabled: Bool = false, extraListIDs: [UUID] = [], itemListIDs: [UUID?]) -> Bool {
         // The Inbox is a list: Inbox plus one store needs the overview.
-        if enabledStoreIDs.count + (inboxEnabled ? 1 : 0) > 1 { return true }
+        // Separate shared lists count as lists too.
+        if enabledStoreIDs.count + (inboxEnabled ? 1 : 0) + extraListIDs.count > 1 { return true }
         var accessibleLists = Set(enabledStoreIDs.map(\.listID))
         if inboxEnabled { accessibleLists.insert(ListOwner.inboxListID) }
+        accessibleLists.formUnion(extraListIDs)
         // nil and unrecognised owners are recovery items too. Never hide them
         // just because only one (or no) retailer can currently be shopped.
         return itemListIDs.contains { id in
@@ -51,15 +53,23 @@ final class GroceryList {
     var storeID: String
     var selectedItemID: UUID?
     var lastActiveDay: String?
+    // Schema V6: separate shared lists ("Coles · Sam") carry the name to
+    // show and who shared them. Ordinary store/Inbox lists leave both nil.
+    var displayName: String?
+    var ownerName: String?
 
     init(store: StoreID) {
         id = store.listID
         storeID = store.rawValue
+        displayName = nil
+        ownerName = nil
     }
 
-    init(id: UUID, storeID: String) {
+    init(id: UUID, storeID: String, displayName: String? = nil, ownerName: String? = nil) {
         self.id = id
         self.storeID = storeID
+        self.displayName = displayName
+        self.ownerName = ownerName
     }
 
     // `storeID` keeps its stored name for schema compatibility; the Inbox
@@ -67,6 +77,13 @@ final class GroceryList {
     init(owner: ListOwner) {
         id = owner.listID
         storeID = owner.rawValue
+        if case .sharedList(_, _, let sharedOwnerName, let sharedDisplayName) = owner {
+            displayName = sharedDisplayName
+            ownerName = sharedOwnerName
+        } else {
+            displayName = nil
+            ownerName = nil
+        }
     }
 }
 
@@ -210,22 +227,30 @@ enum ShoppingSchemaV5: VersionedSchema {
     static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
 }
 
+// Version 6 adds the optional display/owner names for separate shared
+// lists. Additive only; existing rows upgrade in place.
+enum ShoppingSchemaV6: VersionedSchema {
+    static var versionIdentifier = Schema.Version(6, 0, 0)
+    static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
+}
+
 enum ShoppingMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self, ShoppingSchemaV5.self]
+        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self, ShoppingSchemaV5.self, ShoppingSchemaV6.self]
     }
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: ShoppingSchemaV1.self, toVersion: ShoppingSchemaV2.self),
             .lightweight(fromVersion: ShoppingSchemaV2.self, toVersion: ShoppingSchemaV3.self),
             .lightweight(fromVersion: ShoppingSchemaV3.self, toVersion: ShoppingSchemaV4.self),
-            .lightweight(fromVersion: ShoppingSchemaV4.self, toVersion: ShoppingSchemaV5.self)
+            .lightweight(fromVersion: ShoppingSchemaV4.self, toVersion: ShoppingSchemaV5.self),
+            .lightweight(fromVersion: ShoppingSchemaV5.self, toVersion: ShoppingSchemaV6.self)
         ]
     }
 }
 
 enum ShoppingLists {
-    static let currentSchema = ShoppingSchemaV5.self
+    static let currentSchema = ShoppingSchemaV6.self
     static var schema: Schema { Schema(versionedSchema: currentSchema) }
 
     // Items on one list, ordered by that list's own positions. Rows written

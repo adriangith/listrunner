@@ -1229,18 +1229,57 @@ struct StoreBrand: Identifiable {
 enum ListOwner: Hashable, Identifiable {
     case store(StoreID)
     case inbox
+    // Someone else's store list added as a separate list ("Coles · Sam",
+    // schema V6). `id` is the local alias derived by SyncListAlias; the
+    // remote list keeps its permanent ID in its owner's zone.
+    case sharedList(id: UUID, base: StoreID, ownerName: String, displayName: String)
 
     static let inboxRawValue = "inbox"
     // Permanent identity, distinct from every retailer list/website-data ID.
     static let inboxListID = UUID(uuidString: "50000000-0000-4000-8000-000000000001")!
 
-    // Every recognised owner. Retailers keep their registry order.
+    // Every recognised registry owner. Retailers keep their registry
+    // order. Shared lists are per-person and never listed here.
     static var all: [ListOwner] { StoreID.allCases.map(ListOwner.store) + [.inbox] }
+
+    private static let sharedPrefix = "sharedList:"
+
+    // The owner name travels percent-encoded (% first, then :) so the
+    // colon-delimited raw value round-trips any display name.
+    private static func encodeShared(ownerName: String) -> String {
+        ownerName.replacingOccurrences(of: "%", with: "%25")
+            .replacingOccurrences(of: ":", with: "%3A")
+    }
+
+    private static func decodeShared(_ value: String) -> String {
+        value.replacingOccurrences(of: "%3A", with: ":")
+            .replacingOccurrences(of: "%25", with: "%")
+    }
 
     init?(rawValue: String) {
         if rawValue == Self.inboxRawValue { self = .inbox }
         else if let store = StoreID(rawValue: rawValue) { self = .store(store) }
+        else if rawValue.hasPrefix(Self.sharedPrefix) {
+            let parts = rawValue.dropFirst(Self.sharedPrefix.count)
+                .split(separator: ":", maxSplits: 2).map(String.init)
+            guard parts.count == 3, let id = UUID(uuidString: parts[0]),
+                  let base = StoreID(rawValue: parts[1]) else { return nil }
+            let ownerName = Self.decodeShared(parts[2])
+            self = .sharedList(id: id, base: base, ownerName: ownerName,
+                               displayName: "\(base.displayName) · \(ownerName)")
+        }
         else { return nil }
+    }
+
+    // Resolve an owner from a stored list row (shared lists carry their
+    // base store and names on the row).
+    init?(list: GroceryList) {
+        if let displayName = list.displayName, let ownerName = list.ownerName,
+           let base = StoreID(rawValue: list.storeID) {
+            self = .sharedList(id: list.id, base: base, ownerName: ownerName, displayName: displayName)
+            return
+        }
+        self.init(listID: list.id)
     }
 
     init?(listID: UUID?) {
@@ -1254,6 +1293,8 @@ enum ListOwner: Hashable, Identifiable {
         switch self {
         case .store(let store): store.rawValue
         case .inbox: Self.inboxRawValue
+        case .sharedList(let id, let base, let ownerName, _):
+            Self.sharedPrefix + id.uuidString + ":" + base.rawValue + ":" + Self.encodeShared(ownerName: ownerName)
         }
     }
     var id: String { rawValue }
@@ -1261,16 +1302,36 @@ enum ListOwner: Hashable, Identifiable {
         switch self {
         case .store(let store): store.listID
         case .inbox: Self.inboxListID
+        case .sharedList(let id, _, _, _): id
         }
     }
+    // The retailer whose website/shopping flow this list uses. For a
+    // separate shared list this is its base store; the list itself is
+    // never a registry store (Manage Stores/diagnostics unchanged).
     var store: StoreID? {
-        if case .store(let store) = self { return store }
-        return nil
+        switch self {
+        case .store(let store): store
+        case .inbox: nil
+        case .sharedList(_, let base, _, _): base
+        }
+    }
+    var isSharedList: Bool {
+        if case .sharedList = self { return true }
+        return false
+    }
+
+    // Separate shared lists present in stored rows, in display order.
+    // These are the only shared owners; `all` stays registry-only.
+    static func shared(in lists: [GroceryList]) -> [ListOwner] {
+        lists.compactMap { ListOwner(list: $0) }
+            .filter { $0.isSharedList }
+            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
     }
     var displayName: String {
         switch self {
         case .store(let store): store.displayName
         case .inbox: String(localized: "Inbox", comment: "The built-in list that is not tied to any store.")
+        case .sharedList(_, _, _, let displayName): displayName
         }
     }
 }
@@ -1451,6 +1512,9 @@ final class StoreVisibilityPreferences: ObservableObject {
         switch owner {
         case .inbox: inboxEnabled
         case .store(let store): shoppingVisibleIDs(in: definitions).contains(store)
+        // Separate shared lists stay visible until the person leaves,
+        // even if the base store is off here (plan.md).
+        case .sharedList: true
         }
     }
 
@@ -1487,6 +1551,7 @@ final class StoreVisibilityPreferences: ObservableObject {
         switch current {
         case .inbox where inboxEnabled: return .inbox
         case .store(let store) where available.contains(store): return current
+        case .sharedList: return current
         default: break
         }
         if let first = StoreCatalogue.ordered(definitions, countryCode: nil, enabledIDs: available).first?.id {
