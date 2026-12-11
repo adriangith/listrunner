@@ -3451,11 +3451,11 @@ final class StoreBrowser: ObservableObject {
                                            sourceURL: sourceURL, now: now),
               replay.visit(url, store: store, context: loginReplayContext, now: now),
               let components = URLComponents(url: sourceURL, resolvingAgainstBaseURL: false),
-              let host = sourceURL.host,
-              let canonicalPath = replay.configuration.pathReplacements.reduce(components.path) { partial, pair in
-                  partial.replacingOccurrences(of: pair[0], with: pair[1])
-              },
-              let data = try? JSONSerialization.data(withJSONObject: [
+              let host = sourceURL.host else { return }
+        let canonicalPath = replay.configuration.pathReplacements.reduce(components.path) { partial, pair in
+            partial.replacingOccurrences(of: pair[0], with: pair[1])
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: [
                 "productID": replay.productID, "nonce": replay.nonce, "host": host,
                 "path": canonicalPath,
                 "search": components.percentEncodedQuery.map { "?" + $0 } ?? "",

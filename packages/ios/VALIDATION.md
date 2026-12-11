@@ -4754,3 +4754,37 @@ still OFF; no entitlement changes.
   deletions this person may not be permitted to make in a foreign zone),
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
+
+## Hardcoded-store audit refactor (11 December 2026)
+
+Branch `refactor/store-hardcoded-audit` from `main` (`c0abbcb`), head
+`7d8d18d51a1e2f11ad00ff1b427d750415985443`. Pure refactor, no behaviour
+change: store-specific values previously compiled into Swift/JS keyed by
+store ID now live in the bundled store JSON (see the classified audit
+table in `docs/adding-a-store.md`). Native capability ceilings, the
+snapshot-engine allowlist, schema-feature gates, ID/quantity bounds and
+legacy Coles session handling intentionally stay native.
+
+- **Moved to configuration:** `navigationHosts`, `requiredPathPrefix`,
+  `loginReplay` (Tesco routes/canonicalisation/Apollo names +
+  `identityPattern` for IKEA/Waitrose shapes), cart
+  `confirmationWindowMS`/`ancestorTileFallback`/`addControlAsZeroEvidence`
+  (Woolworths), `scopedProductIdentity`/`stickyContainerSelector`/
+  `headingSelector` (Bunnings/Kmart), `quantityFallbackSelector`/
+  `identityAttributes` (every cart store), snapshot contract fields
+  (article label, badge selector/count/empty label, profile identity
+  attribute and draft-label pattern). Dead `#if false` brand-discovery
+  JS deleted.
+- **Checks (Linux):** Python suites — store-categories 2, store-expansion
+  3, bundled-resources 9, store-onboarding 21, release-metadata 6,
+  cloud-ci 12 (53 total, all OK). Node DOM suites against the real
+  bundled JSON configs (coles-add-detection, bigw, tesco-quantity,
+  profiled-expansion-cart, walgreens, ikea-cart-snapshot,
+  store-product-selection, results-scroll, store-inspection,
+  nightly-beta, tesco-login-replay): 576 pass, 0 fail. Swift suites do
+  not run on Linux (no swiftc/xcrun).
+- **Checks (Mac):** MAC_RESULTS_PLACEHOLDER
+- **Not verified:** live retailer behaviour is unchanged by construction
+  (same values, same generic code) but no live retailer contact was made;
+  corrupt-JSON fallback colours/homepages remain the generated
+  registration mirrors documented as (b) in the audit.
