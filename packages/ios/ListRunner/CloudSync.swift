@@ -436,10 +436,10 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
         for zoneID in zoneIDs {
             var ids: [CKRecord.ID] = []
             for recordType in [SyncRecordType.list, SyncRecordType.item, SyncRecordType.membership] {
-                if let records = try? await database.records(
+                if let result = try? await database.records(
                     matching: CKQuery(recordType: recordType, predicate: NSPredicate(value: true)),
                     inZoneWith: zoneID, desiredKeys: nil, resultsLimit: 1000) {
-                    ids.append(contentsOf: records.map(\.recordID))
+                    ids.append(contentsOf: result.matchResults.map(\.0))
                 }
             }
             guard !ids.isEmpty else { continue }
