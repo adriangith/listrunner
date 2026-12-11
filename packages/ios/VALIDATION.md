@@ -1,3 +1,96 @@
+## Share-sheet Open button (11 December 2026)
+
+Branch `feat/share-open-list-button`, tested app revision
+`bc6d422b8a39c75abbd1c03c4e9ecd2eb6541e96` (this VALIDATION commit follows;
+docs/test-only changes after it do not change app sources). Request: after
+Add, offer a button that opens ListRunner on the destination list instead
+of only saying “Open ListRunner to see them.”
+
+**Supported-route check (done first, per brief).** No supported route was
+found for a share extension to open its containing app. Apple’s current
+docs for `NSExtensionContext.open(_:completionHandler:)` say each extension
+point determines support and that in iOS the Today and iMessage points
+support it (the App Extension Programming Guide: a Today widget “and no
+other app extension type” can ask to open its containing app); the iOS 27.2
+SDK header carries no stronger wording. An App Intents `OpenIntent` behind
+a SwiftUI `Button(intent:)` was considered (public API, documented to
+foreground the app) but is not documented for share-extension use and
+could not be proven from an extension in the time available, so it was
+not shipped. **User decision (11 December): if there is no supported
+route, use the workaround.**
+
+**What shipped.** The confirmation stays open with **Open ListRunner**
+(bordered-prominent) plus Done, replacing the 1.4-second auto-close. The
+share JSON is atomically queued first (`ShareImportQueue.enqueue`, as
+before); only then does the button call the single documented helper
+`ListRunnerShare/ShareAppOpening.swift`, which walks `UIResponder.next`
+to the host `UIApplication` and calls the public
+`open(_:options:completionHandler:)` (not the deprecated `openURL:`
+selector refused since iOS 18) with the already-registered
+`listrunner://lists/<destinationUUID>` route the widgets use. On failure
+(no `UIApplication` found) the sheet keeps the old “Added to … Open
+ListRunner to see them.” message. App side: `navigateFromWidget` now
+drains the share queue synchronously (and clears the ingestion notice)
+before showing a URL-opened list, so ingestion has happened by the time
+the destination appears. **Risks (also in `plan.md`):** App Review may
+flag reliance on the host `UIApplication` being reachable from an
+extension (undocumented behaviour); a future iOS can break the chain
+(iOS 18 already refused the old selector form) — symptom would be a dead
+button with the share safely queued; mitigation is deleting the one
+helper file and its call site. Re-test on each major iOS update.
+
+**Offline checks.** Linux Python suites: bundled-resources 9/9 and
+release-metadata 4/4 pass. Mac `run-recovery-tests.sh`: 2013 checks pass
+(unchanged; the earlier intent-based prototype’s two checks were removed
+with that route).
+
+**Mac simulator build.** `xcodebuild build` (generic iOS Simulator,
+derived data outside the checkout) succeeded with zero errors at
+`bc6d422`; `verify-bundled-resources.py` PASS (35 JSON + 1 JavaScript
+byte-identical). The responder-chain cast/`open` compiles in the share
+target under the iOS 27.2 SDK.
+
+**Simulator demonstration (real sheet, real extension).** New
+`ShareOpenButtonTests.testShareSheetOpenButtonOpensDestinationList`
+passed on a dedicated simulator (`ShareOpenSim`
+`736A6853-14A0-4EFF-88FF-75435C4D86DB`, created for this work because the
+shared iPhone 18 Pro simulator was in use by another session): the app
+launches normally (real App Group snapshot, Coles enabled via the real
+welcome flow), a DEBUG-only `--share-open-proof` presenter in the app
+presents the system share sheet for two token lines (Notes is absent
+from the simulator runtime; Reminders sharing needs iCloud; Safari page
+share does not offer this text-only extension — only the presenting
+host is synthetic), the test taps ListRunner in the real sheet, chooses
+Coles explicitly, taps Add, then taps **Open ListRunner** in the real
+extension, and asserts the app is on Coles (`store-picker` label Coles)
+with `shareopenmilk`/`shareopeneggs` already ingested. Screenshots are
+kept as test attachments in the xcresult. Adjacent suites also pass on
+the same simulator: `testPaprikaShareImportAddsItemsToColes`,
+`testNotesShareImportStripsMarkersAndAddsItemsToColes`, and
+`SiriIntentTests.testAddItemsReadListAndOpenListThroughAppIntents`.
+
+**Not verified / pending.** (1) Real Paprika/Notes shares on the physical
+iPhone with the new button — needs the in-place install below, then the
+user’s try (the review/Add/queue path itself is unchanged and was
+device-proven in the PR #19–#23 entries). (2) Physical-device
+accessibility beyond the sheet’s existing labels. (3) App Review
+behaviour for the workaround (see risks; no submission was made).
+(4) OpenPencil **Share-sheet import (proposal)** page update: the
+OpenPencil desktop app was not running (“not connected”) when checked,
+so the button is not yet drawn there; the implementation matches the
+existing confirmation design (native sheet, prominent button, Done).
+
+**Physical iPhone install — not performed.** Adrian’s iPhone 17e
+(`00008150-001402660A9BC01C`) shows `available (paired)` in `devicectl`,
+but installation was not done: the Xcode MCP route returned “Xcode is
+waiting for the user to approve this request” (approval must happen in
+the Mac GUI), and the Mac’s Xcode session has many windows from other
+worktrees, so an unguarded GUI run risked the wrong-workspace failure
+mode in `AGENTS.md`. Ready to install: open
+`/Users/adrianzafir/Projects/listrunner-share-open/packages/ios/ListRunner.xcodeproj`
+in desktop Xcode, select scheme ListRunner and Adrian’s iPhone, Run
+(in-place, data preserved), at revision `bc6d422` (plus this docs commit).
+
 ## Share-sheet import (10 December 2026)
 
 Branch `docs/share-sheet-import`, PR #19 against `main`, app revision
