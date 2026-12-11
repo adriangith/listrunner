@@ -5723,44 +5723,10 @@ final class ShareOpenButtonTests: XCTestCase {
             XCTAssertTrue(enable.waitForExistence(timeout: 5), app.debugDescription)
             enable.tap()
         }
+        // Either the welcome flow just enabled a store, or a previous
+        // setup already has one enabled: in both cases the published
+        // snapshot has a destination, and Open must land on it.
         XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
-        if app.buttons["store-picker"].label != "Coles" {
-            // Ensure Coles is enabled (a reused simulator may already have
-            // other stores on): Manage Stores -> Coles -> visibility on.
-            app.buttons["store-picker"].tap()
-            let manage = app.buttons["Manage Stores"].firstMatch
-            XCTAssertTrue(manage.waitForExistence(timeout: 5), app.debugDescription)
-            manage.tap()
-            let search = app.searchFields.firstMatch
-            XCTAssertTrue(search.waitForExistence(timeout: 5), app.debugDescription)
-            search.tap()
-            search.typeText("Coles")
-            let row = app.descendants(matching: .any)["manage-store-coles"].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
-            row.tap()
-            let visibilitySwitch = app.switches["store-visibility-coles"]
-            if visibilitySwitch.waitForExistence(timeout: 5) {
-                let isOn = (visibilitySwitch.value as? NSNumber)?.boolValue
-                    ?? (visibilitySwitch.value as? String == "1")
-                if !isOn { visibilitySwitch.tap() }
-            }
-            for _ in 0..<3 {
-                if app.buttons["store-picker"].waitForExistence(timeout: 2) { break }
-                let back = app.buttons["BackButton"].firstMatch
-                let close = app.buttons.matching(NSPredicate(format: "label == 'Close'")).firstMatch
-                if back.waitForExistence(timeout: 3) {
-                    back.tap()
-                } else {
-                    XCTAssertTrue(close.waitForExistence(timeout: 3), app.debugDescription)
-                    close.tap()
-                }
-            }
-            XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
-            app.buttons["store-picker"].tap()
-            let coles = app.buttons["Coles"].firstMatch
-            XCTAssertTrue(coles.waitForExistence(timeout: 5), app.debugDescription)
-            coles.tap()
-        }
         app.terminate()
 
         // Share two plain lines from Notes to ListRunner.
