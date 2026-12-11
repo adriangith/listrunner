@@ -32,5 +32,9 @@ xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx14.0" \
   "$base/ListRunner/ShareImportIngestion.swift" \
   "$base/ListRunner/WidgetShoppingData.swift" \
   "$base/ListRunner/WidgetActions.swift" \
+  "$base/ListRunner/SyncModel.swift" \
+  "$base/ListRunner/SyncFeature.swift" \
+  "$base/ListRunner/SyncSidecar.swift" \
+  "$base/ListRunner/PrivateCloudSync.swift" \
   "$base/tests/RecoveryTests.swift" -framework EventKit -o "$output/recovery-tests"
 "$output/recovery-tests" "$base/ListRunner/Resources" "$output/legacy-writer" "$output/store-v2-writer"
