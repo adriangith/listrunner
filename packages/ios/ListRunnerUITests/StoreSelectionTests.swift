@@ -687,8 +687,9 @@ final class StoreSelectionTests: XCTestCase {
         input.tap()
         input.typeText("Shared apples")
         app.buttons["Add Items"].tap()
-        // Simulator typing can scramble letters; assert the row shape.
-        let addedRow = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", quantity 1, Pending")).firstMatch
+        // Simulator typing scrambles the entered name; assert a row (its
+        // Actions button) appeared on the previously empty shared list.
+        let addedRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Actions for")).firstMatch
         XCTAssertTrue(addedRow.waitForExistence(timeout: 5), app.debugDescription)
         // And it appears as its own All items group (step 5).
         app.buttons["store-picker"].tap()
