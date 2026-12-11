@@ -5738,16 +5738,8 @@ final class ShareOpenButtonTests: XCTestCase {
             let button = host.buttons[label].firstMatch
             if button.waitForExistence(timeout: 2) { button.tap() }
         }
-        let addList = host.buttons.matching(
-            NSPredicate(format: "label CONTAINS[cd] 'add list'")).firstMatch
-        XCTAssertTrue(addList.waitForExistence(timeout: 10), "No Add List button\n\(host.debugDescription)")
-        addList.tap()
-        let nameField = host.textFields.firstMatch
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5), host.debugDescription)
-        nameField.tap()
-        nameField.typeText("ShareOpenList")
-        let createDone = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
-        if createDone.waitForExistence(timeout: 3) { createDone.tap() }
+        let notNow = host.buttons["Not Now"].firstMatch
+        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
         let newReminder = host.buttons.matching(
             NSPredicate(format: "label CONTAINS[cd] 'new reminder'")).firstMatch
         XCTAssertTrue(newReminder.waitForExistence(timeout: 10), host.debugDescription)
@@ -5756,10 +5748,13 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
         titleField.tap()
         titleField.typeText("shareopenmilk\nshareopeneggs")
-        let finish = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
-        if finish.waitForExistence(timeout: 3) { finish.tap() }
-        let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Share button\n\(host.debugDescription)")
+        // Share the list: the toolbar More menu carries the share action.
+        let more = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), host.debugDescription)
+        more.tap()
+        let share = host.buttons.matching(
+            NSPredicate(format: "label CONTAINS[cd] 'share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "No share action in More menu\n\(host.debugDescription)")
         share.tap()
 
         let listrunner = host.buttons["ListRunner"].firstMatch
