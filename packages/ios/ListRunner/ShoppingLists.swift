@@ -53,37 +53,45 @@ final class GroceryList {
     var storeID: String
     var selectedItemID: UUID?
     var lastActiveDay: String?
-    // Schema V6: separate shared lists ("Coles · Sam") carry the name to
-    // show and who shared them. Ordinary store/Inbox lists leave both nil.
-    var displayName: String?
-    var ownerName: String?
 
     init(store: StoreID) {
         id = store.listID
         storeID = store.rawValue
-        displayName = nil
-        ownerName = nil
     }
 
-    init(id: UUID, storeID: String, displayName: String? = nil, ownerName: String? = nil) {
+    init(id: UUID, storeID: String) {
         self.id = id
         self.storeID = storeID
-        self.displayName = displayName
-        self.ownerName = ownerName
     }
 
     // `storeID` keeps its stored name for schema compatibility; the Inbox
-    // record uses the reserved owner value "inbox".
+    // record uses the reserved owner value "inbox". A separate shared
+    // list stores its base store's raw value; its display/owner names
+    // live in SharedListMetadata (schema V6) so shipped V5 hashes and
+    // migrations are untouched.
     init(owner: ListOwner) {
         id = owner.listID
-        storeID = owner.rawValue
-        if case .sharedList(_, _, let sharedOwnerName, let sharedDisplayName) = owner {
-            displayName = sharedDisplayName
-            ownerName = sharedOwnerName
+        if case .sharedList(_, let base, _, _) = owner {
+            storeID = base.rawValue
         } else {
-            displayName = nil
-            ownerName = nil
+            storeID = owner.rawValue
         }
+    }
+}
+
+// Schema V6: naming for separate shared lists ("Coles · Sam"), keyed by
+// the local (alias) list ID. Standalone rows (no relationship on
+// GroceryList) so V5's shipped schema hash is preserved exactly.
+@Model
+final class SharedListMetadata {
+    @Attribute(.unique) var id: UUID
+    var displayName: String?
+    var ownerName: String?
+
+    init(listID: UUID, displayName: String? = nil, ownerName: String? = nil) {
+        self.id = listID
+        self.displayName = displayName
+        self.ownerName = ownerName
     }
 }
 
@@ -227,11 +235,12 @@ enum ShoppingSchemaV5: VersionedSchema {
     static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
 }
 
-// Version 6 adds the optional display/owner names for separate shared
-// lists. Additive only; existing rows upgrade in place.
+// Version 6 adds SharedListMetadata for separate shared lists. V5 above
+// stays exactly as shipped (live classes) so existing stores keep their
+// version hash; V6 differs only by the new entity.
 enum ShoppingSchemaV6: VersionedSchema {
     static var versionIdentifier = Schema.Version(6, 0, 0)
-    static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
+    static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self, SharedListMetadata.self] }
 }
 
 enum ShoppingMigration: SchemaMigrationPlan {

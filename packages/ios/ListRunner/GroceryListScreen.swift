@@ -17,6 +17,7 @@ struct ShoppingRootScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
+    @Query private var sharedMetadata: [SharedListMetadata]
     @StateObject private var sessions: StoreSessions
     @StateObject private var visibility: StoreVisibilityPreferences
     @ObservedObject var paprikaReminders: PaprikaReminders
@@ -71,7 +72,7 @@ struct ShoppingRootScreen: View {
     }
 
     private var shoppingVisibleIDs: Set<StoreID> { sessions.shoppingAvailability.visibleIDs(in: visibility.visibleIDs) }
-    private var sharedListOwners: [ListOwner] { ListOwner.shared(in: lists) }
+    private var sharedListOwners: [ListOwner] { ListOwner.shared(in: lists, metadata: sharedMetadata) }
 
     private var nonEmptyListIDs: Set<UUID> {
         let known = Set(ListOwner.all.map(\.listID)).union(sharedListOwners.map(\.listID))
@@ -1442,6 +1443,7 @@ private struct AllItemsScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
+    @Query private var sharedMetadata: [SharedListMetadata]
     @ObservedObject var sessions: StoreSessions
     @ObservedObject var visibility: StoreVisibilityPreferences
     @ObservedObject var paprikaReminders: PaprikaReminders
@@ -1514,7 +1516,7 @@ private struct AllItemsScreen: View {
     // then separate shared lists.
     private var availableOwners: [ListOwner] {
         (visibility.inboxEnabled ? [.inbox] : []) + visibleStores.map { .store($0.id) }
-            + ListOwner.shared(in: lists)
+            + ListOwner.shared(in: lists, metadata: sharedMetadata)
     }
     private var shoppingStores: [StoreDefinition] {
         let populatedListIDs = Set(allItems.flatMap(\.listIDs))
@@ -1536,7 +1538,7 @@ private struct AllItemsScreen: View {
         // store groups; an unknown or missing owner appears once as
         // Uncategorised, never silently dropped.
         let ownersByListID: [UUID: ListOwner] = Dictionary(
-            uniqueKeysWithValues: (ListOwner.all + ListOwner.shared(in: lists)).map { ($0.listID, $0) })
+            uniqueKeysWithValues: (ListOwner.all + ListOwner.shared(in: lists, metadata: sharedMetadata)).map { ($0.listID, $0) })
         let owned: [(ListOwner?, GroceryItem)] = allItems.flatMap { item in
             var pairs: [(ListOwner?, GroceryItem)] = []
             var orphaned = false
@@ -1569,7 +1571,7 @@ private struct AllItemsScreen: View {
         }
         if grouping == .store {
             var known: [AllItemsGroup] = []
-            for id in ListOwner.all + ListOwner.shared(in: lists) {
+            for id in ListOwner.all + ListOwner.shared(in: lists, metadata: sharedMetadata) {
                 let values = byListPosition(owned.filter { $0.0 == id }.map(\.1), in: id.listID)
                 if !values.isEmpty || (!editMode.isEditing && workingStoreID == id && isAvailable(id)) {
                     known.append(AllItemsGroup(id: "store-\(id.rawValue)", title: id.displayName, owners: [id], items: values))
@@ -1642,7 +1644,7 @@ private struct AllItemsScreen: View {
                 if let id = scrollTargetItemID { scrollToAddedItem(id, using: proxy) }
             }, scope: {
                 ListScopePicker(stores: visibleStores, includesInbox: visibility.inboxEnabled,
-                    sharedOwners: ListOwner.shared(in: lists),
+                    sharedOwners: ListOwner.shared(in: lists, metadata: sharedMetadata),
                     selectedOwner: nil, tint: .accentColor,
                     onChooseAllItems: {}, onChooseStore: onChooseStoreList,
                     onManageStores: { showingStoreManagement = true })
@@ -2551,6 +2553,7 @@ struct GroceryListScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \GroceryItem.position) private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
+    @Query private var sharedMetadata: [SharedListMetadata]
     // The Inbox has no retailer, so it never creates a browser or website session.
     @StateObject private var browserHolder: OptionalStoreBrowser
     @ObservedObject var visibility: StoreVisibilityPreferences
@@ -2778,7 +2781,7 @@ struct GroceryListScreen: View {
                     if !showingStoreWelcome && !hasNoLists {
                         VStack(alignment: .leading, spacing: 2) {
                             ListScopePicker(stores: orderedStores, includesInbox: visibility.inboxEnabled,
-                                sharedOwners: ListOwner.shared(in: lists),
+                                sharedOwners: ListOwner.shared(in: lists, metadata: sharedMetadata),
                                 selectedOwner: owner, tint: storePrimaryColor,
                                 onChooseAllItems: onSelectAllItems, onChooseStore: onSelectStore,
                                 onManageStores: { showingStoreManagement = true }, offersAllItems: offersAllItems)

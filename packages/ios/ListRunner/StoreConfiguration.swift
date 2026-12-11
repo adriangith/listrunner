@@ -1273,8 +1273,8 @@ enum ListOwner: Hashable, Identifiable {
 
     // Resolve an owner from a stored list row (shared lists carry their
     // base store and names on the row).
-    init?(list: GroceryList) {
-        if let displayName = list.displayName, let ownerName = list.ownerName,
+    init?(list: GroceryList, metadata: SharedListMetadata?) {
+        if let displayName = metadata?.displayName, let ownerName = metadata?.ownerName,
            let base = StoreID(rawValue: list.storeID) {
             self = .sharedList(id: list.id, base: base, ownerName: ownerName, displayName: displayName)
             return
@@ -1322,8 +1322,9 @@ enum ListOwner: Hashable, Identifiable {
 
     // Separate shared lists present in stored rows, in display order.
     // These are the only shared owners; `all` stays registry-only.
-    static func shared(in lists: [GroceryList]) -> [ListOwner] {
-        lists.compactMap { ListOwner(list: $0) }
+    static func shared(in lists: [GroceryList], metadata: [SharedListMetadata]) -> [ListOwner] {
+        let byID = Dictionary(uniqueKeysWithValues: metadata.map { ($0.id, $0) })
+        return lists.compactMap { ListOwner(list: $0, metadata: byID[$0.id]) }
             .filter { $0.isSharedList }
             .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
     }

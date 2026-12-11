@@ -545,9 +545,10 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
             let existing = (try? context.fetch(FetchDescriptor<GroceryList>(
                 predicate: #Predicate { $0.id == localID })))?.first
             if existing == nil {
-                context.insert(GroceryList(id: localID, storeID: base.rawValue,
-                                           displayName: "\(base.displayName) · \(ownerName)",
-                                           ownerName: ownerName))
+                context.insert(GroceryList(id: localID, storeID: base.rawValue))
+                context.insert(SharedListMetadata(listID: localID,
+                                                  displayName: "\(base.displayName) · \(ownerName)",
+                                                  ownerName: ownerName))
             }
         }
         state.zoneAssignments[localID.uuidString] = SyncZoneAssignment(
