@@ -165,7 +165,10 @@ enum SiriLists {
         let writes = removeReminders ? [] : promoted.filter { existingIDs.contains($0.id) }
             .compactMap { reminders.desiredWriteback(for: $0) }
         do {
-            try context.save()
+            // The canonical save, not a bare context save: it takes the App
+            // Group store lock, merges any widget tick committed since the
+            // last save, and reloads widget timelines for the change.
+            try LocalDataController.forApp().save(context)
         } catch {
             context.rollback()
             snapshot.restoreAfterRollback()
