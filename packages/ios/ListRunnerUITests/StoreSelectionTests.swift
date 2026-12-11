@@ -5771,12 +5771,14 @@ final class ShareOpenButtonTests: XCTestCase {
         listrunner.tap()
 
         func element(_ identifier: String) -> XCUIElement {
-            let inHost = host.descendants(matching: .any)[identifier].firstMatch
-            if inHost.waitForExistence(timeout: 3) { return inHost }
-            // The extension UI lives in the appex's own process tree.
+            // The extension UI lives in the appex's own process tree;
+            // query it first so taps never land on host-app elements
+            // that happen to share a label (e.g. the app's own Coles).
             let shareExt = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
             let inExt = shareExt.descendants(matching: .any)[identifier].firstMatch
             if inExt.waitForExistence(timeout: 15) { return inExt }
+            let inHost = host.descendants(matching: .any)[identifier].firstMatch
+            if inHost.waitForExistence(timeout: 3) { return inHost }
             return springboard.descendants(matching: .any)[identifier].firstMatch
         }
 
@@ -5785,7 +5787,8 @@ final class ShareOpenButtonTests: XCTestCase {
         let picker = element("share-destination-picker")
         XCTAssertTrue(picker.waitForExistence(timeout: 15), "Destination picker missing\n\(host.debugDescription)")
         picker.tap()
-        let colesOption = sheetElement(label: "Coles")
+        let colesOption = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+            .descendants(matching: .any).matching(NSPredicate(format: "label == 'Coles'")).firstMatch
         XCTAssertTrue(colesOption.waitForExistence(timeout: 5), "Coles destination option missing\n\(host.debugDescription)")
         colesOption.tap()
 
