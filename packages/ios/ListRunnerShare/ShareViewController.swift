@@ -142,7 +142,7 @@ final class ShareViewController: UIViewController {
                 let attributes = attributed.attributes(at: characterOffset, effectiveRange: nil)
                 let font = attributes[.font] as? UIFont
                 let traits = font?.fontDescriptor.object(forKey: .traits)
-                    as? [UIFontDescriptor.AttributeName: Any]
+                    as? [UIFontDescriptor.TraitKey: Any]
                 let weight = (traits?[.weight] as? NSNumber)?.doubleValue ?? 0
                 let bold = font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true
                     || weight >= UIFont.Weight.semibold.rawValue
