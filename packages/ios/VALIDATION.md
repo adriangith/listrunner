@@ -4771,9 +4771,25 @@ change. Behaviour in `plan.md` (11 December 2026).
   hardcoded per store in Swift.
 - **Checks (Linux):** `tests/search-field-focus.test.mjs` 5/5 (DOM
   fixtures using each store's bundled selector and the exact bundled
-  focus script), results-scroll suite 53/53, bundled-resources 9/9,
-  store-onboarding 21/21. NativeRecoveryTests and Mac build/UI results
-  recorded below after the Mac run.
+  focus script: Coles and Woolworths fields focused, hidden duplicates
+  skipped, absent/disabled/invalid selectors return false so native code
+  reloads); results-scroll 53/53, store-product-selection 73/73 (one
+  card-tap-control count updated 3→4 for the glyph),
+  coles-add-detection 63/63, bigw 34/34, profiled-expansion 194/194,
+  tesco-quantity 23/23, tesco-login-replay 25/25, walgreens 34/34,
+  ikea-cart-snapshot 31/31, nightly-beta 42/42, store-inspection 4/4 —
+  585 node checks. Python: bundled-resources 9/9, store-onboarding
+  21/21, store-expansion 3/3, store-categories 2/2, release-metadata
+  6/6 — 41 checks. NativeRecoveryTests additions cover the suggestion
+  engine, entry-history persistence/cap, and strict `fieldSelector`
+  decoding; they run on the Mac only.
+- **Mac:** pending at PR time — `192.168.4.94` accepts TCP but SSH sends
+  no banner (host asleep/hung; the old lease `192.168.4.182` has no
+  route). Retrying in the background; simulator build, bundled-resource
+  verifier, recovery tests and the focused UI tests
+  (`testProductEntrySuggestionsFillCurrentSegment`,
+  `testSearchFieldGlyphAppearsOnSelectedCard`,
+  `testSearchFieldFocusBrowserChecks`) still to run and record here.
 - **Not verified:** live Coles/Woolworths search fields (retailer pages
   are bot-blocked from this host; selectors are fixture-proved, not
   live-proved), and keyboard presentation after programmatic focus on a
