@@ -783,8 +783,13 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(caption.waitForExistence(timeout: 5), app.debugDescription)
         let shareButton = app.buttons["share-list-button"]
         XCTAssertTrue(shareButton.waitForExistence(timeout: 5), app.debugDescription)
-        shareButton.tap()
         let stop = app.buttons["Stop Sharing This List"]
+        // Toolbar taps can miss during the push transition (hit point
+        // -1,-1 in the log); retry until the dialog is up.
+        for _ in 0..<4 {
+            if stop.waitForExistence(timeout: 1) { break }
+            shareButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
         XCTAssertTrue(stop.waitForExistence(timeout: 5), app.debugDescription)
         stop.tap()
         XCTAssertFalse(caption.waitForExistence(timeout: 2), "Shared caption clears after stopping sharing")
