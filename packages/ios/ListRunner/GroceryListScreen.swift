@@ -2730,7 +2730,6 @@ struct GroceryListScreen: View {
     }
 
     private var sharedCaption: String? {
-        print("[diag] sharedCaption eval assignments:", syncCoordinator?.assignments.map(\.localListID.uuidString) ?? [], "owner:", owner.listID.uuidString, "avail:", SyncFeature.available, "zone:", syncCoordinator?.assignment(forLocalList: owner.listID)?.zone as Any, "isGroup:", syncCoordinator?.assignment(forLocalList: owner.listID)?.zone?.isShareGroup as Any)
         guard SyncFeature.available,
               let assignment = syncCoordinator?.assignment(forLocalList: owner.listID),
               assignment.zone?.isShareGroup == true else { return nil }
@@ -2827,18 +2826,11 @@ struct GroceryListScreen: View {
                     if let itemID = scrollTargetItemID { scrollToAddedItem(itemID, using: scrollProxy) }
                 }, scope: {
                     if !showingStoreWelcome && !hasNoLists {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ListScopePicker(stores: orderedStores, includesInbox: visibility.inboxEnabled,
-                                sharedOwners: ListOwner.shared(in: lists, metadata: sharedMetadata),
-                                selectedOwner: owner, tint: storePrimaryColor,
-                                onChooseAllItems: onSelectAllItems, onChooseStore: onSelectStore,
-                                onManageStores: { showingStoreManagement = true }, offersAllItems: offersAllItems)
-                            if let sharedCaption {
-                                Label(sharedCaption, systemImage: "person.2.fill")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("shared-list-caption")
-                            }
-                        }
+                        ListScopePicker(stores: orderedStores, includesInbox: visibility.inboxEnabled,
+                            sharedOwners: ListOwner.shared(in: lists, metadata: sharedMetadata),
+                            selectedOwner: owner, tint: storePrimaryColor,
+                            onChooseAllItems: onSelectAllItems, onChooseStore: onSelectStore,
+                            onManageStores: { showingStoreManagement = true }, offersAllItems: offersAllItems)
                     }
                 }, footer: {
                     if !showingStoreWelcome && !hasNoLists && storeID != nil && !items.isEmpty {
@@ -2881,6 +2873,13 @@ struct GroceryListScreen: View {
                     }
                     .listRowBackground(Color.clear)
                 } else {
+                    if let sharedCaption {
+                        Section {
+                            Label(sharedCaption, systemImage: "person.2.fill")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("shared-list-caption")
+                        }
+                    }
                     Section {
                         ListPageSummary(pending: pendingCount, added: addedCount, skipped: skippedCount, tint: storePrimaryColor)
                             // Keep the native separator farther below the totals;

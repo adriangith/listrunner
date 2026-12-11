@@ -792,13 +792,11 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
     // DEBUG/UI-test fixture: pretend my Woolworths list is in my own
     // share group, so Stop Sharing can be exercised offline.
     func injectFakeOwnSharedListForTesting() {
-        print("[diag] injectFakeOwnSharedListForTesting")
         let zone = SyncZone(.group(UUID()))
         state.zoneAssignments[StoreID.woolworths.listID.uuidString] = SyncZoneAssignment(
             localListID: StoreID.woolworths.listID, remoteListID: StoreID.woolworths.listID,
             zoneName: zone.name, ownerName: zone.ownerName)
         sidecarStore.save(state)
-        print("[diag] after inject keys:", state.zoneAssignments.keys.sorted())
     }
 
     // DEBUG/UI-test fixture: publish one fake acceptance so the sheet can
