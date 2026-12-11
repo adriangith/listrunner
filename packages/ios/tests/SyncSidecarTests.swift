@@ -155,6 +155,25 @@ struct SyncSidecarTests {
         check(assigned.pendingLists[coles.uuidString]?.sharedByName == "Sam",
               "pending shared lists keep who shared them for the acceptance sheet")
 
+        // Step 5 Lists… restrictions: an item in one share group cannot
+        // join lists in another group; private lists and its own group
+        // stay allowed; an ungrouped item may join any one group.
+        let otherGroup = SyncZone(.group(UUID()), ownerName: "_pat")
+        let aliasB = SyncListAlias.localID(forRemoteList: woolworths, in: otherGroup)
+        assigned.zoneAssignments[aliasB.uuidString] = SyncZoneAssignment(
+            localListID: aliasB, remoteListID: woolworths, zoneName: otherGroup.name, ownerName: otherGroup.ownerName)
+        let ownShared = StoreID.bunnings.listID
+        assigned.zoneAssignments[ownShared.uuidString] = SyncZoneAssignment(
+            localListID: ownShared, remoteListID: ownShared, zoneName: group.name, ownerName: group.ownerName)
+        check(assigned.blockedLocalListIDs(forItemOn: [alias], candidates: [alias, aliasB, woolworths, coles]) == [aliasB],
+              "item on Sam's separate list is blocked only from other groups' lists")
+        check(assigned.blockedLocalListIDs(forItemOn: [coles], candidates: [alias, aliasB, woolworths]).isEmpty,
+              "an ungrouped item may join any one group")
+        check(assigned.blockedLocalListIDs(forItemOn: [alias, ownShared], candidates: [aliasB, coles]) == [aliasB],
+              "private lists stay allowed beside one share group")
+        check(assigned.blockedLocalListIDs(forItemOn: [alias, aliasB], candidates: [alias, aliasB, coles]) == [alias, aliasB],
+              "an item spanning two groups is blocked from every grouped list")
+
         // Sidecar file round-trips through disk.
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("SyncSidecarTests-\(UUID().uuidString).json")

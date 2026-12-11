@@ -681,6 +681,21 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(shared.waitForExistence(timeout: 5), app.debugDescription)
         shared.tap()
         XCTAssertEqual(app.buttons["store-picker"].label, "Woolworths · Sam")
+        // The separate list is a working list: typed adds land on it.
+        let input = app.descendants(matching: .any)["grocery-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5), app.debugDescription)
+        input.tap()
+        input.typeText("Shared apples")
+        app.buttons["Add Items"].tap()
+        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Shared apples")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
+        // And it appears as its own All items group (step 5).
+        app.buttons["store-picker"].tap()
+        let allItems = app.buttons.matching(NSPredicate(format: "label == %@", "All items")).firstMatch
+        XCTAssertTrue(allItems.waitForExistence(timeout: 5), app.debugDescription)
+        allItems.tap()
+        let groupTitle = app.staticTexts.matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
+        XCTAssertTrue(groupTitle.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testFirstStoreWelcomeCompactLayoutFitsWithoutSteps() {

@@ -120,9 +120,16 @@ extension GroceryItem {
 
     // Display names of the item's other lists, for row captions.
     func otherListNames(excluding listID: UUID?) -> [String] {
+        otherListNames(excluding: listID, ownersByListID: Dictionary(
+            uniqueKeysWithValues: ListOwner.all.map { ($0.listID, $0) }))
+    }
+
+    // Row-aware variant: separate shared lists resolve through stored
+    // rows, so captions can name them ("Also in Woolworths · Sam").
+    func otherListNames(excluding listID: UUID?, ownersByListID: [UUID: ListOwner]) -> [String] {
         listIDs
             .filter { $0 != listID }
-            .compactMap { ListOwner(listID: $0)?.displayName }
+            .compactMap { ownersByListID[$0]?.displayName ?? ListOwner(listID: $0)?.displayName }
     }
 }
 

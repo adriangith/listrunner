@@ -125,6 +125,23 @@ struct SyncSidecarState: Codable, Equatable, Sendable {
         zoneAssignments.values.first { $0.remoteListID == id }
     }
 
+    // Local lists an item may not join because it already belongs to a
+    // different share group (plan.md: an item cannot span two groups).
+    // Private lists and lists in the item's own group stay allowed; an
+    // item with no group may join any one group.
+    func blockedLocalListIDs(forItemOn listIDs: [UUID], candidates: [UUID]) -> Set<UUID> {
+        let groups = Set(listIDs.compactMap { assignment(forLocalList: $0)?.zone })
+        if groups.isEmpty { return [] }
+        if groups.count > 1 {
+            return Set(candidates.filter { assignment(forLocalList: $0) != nil })
+        }
+        let own = groups.first
+        return Set(candidates.filter { candidate in
+            guard let zone = assignment(forLocalList: candidate)?.zone else { return false }
+            return zone != own
+        })
+    }
+
     // The planner-facing zone plan: keyed by remote list ID, because
     // records in a zone always carry the owner's permanent list ID.
     func zonePlan() -> SyncZonePlan {
