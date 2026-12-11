@@ -5729,43 +5729,25 @@ final class ShareOpenButtonTests: XCTestCase {
         XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
 
-        // Share a two-item Reminders list to ListRunner. (Notes is not
-        // installed in the simulator runtime; a shared Reminders list
-        // vends its items as plain text lines, like Notes/Paprika.)
-        let host = XCUIApplication(bundleIdentifier: "com.apple.reminders")
+        // Share Safari's page to ListRunner. (Notes is absent from the
+        // simulator runtime, and Reminders only shares iCloud lists.)
+        // Safari vends the page URL as text, which the extension parses
+        // as its item; the proof is that Open foregrounds ListRunner on
+        // the destination list showing that new item.
+        let host = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         host.launch()
-        for label in ["Get Started", "Continue", "Skip"] {
-            let button = host.buttons[label].firstMatch
-            if button.waitForExistence(timeout: 2) { button.tap() }
-        }
-        let notNow = host.buttons["Not Now"].firstMatch
-        if notNow.waitForExistence(timeout: 10) { notNow.tap() }
-        let newReminder = host.buttons.matching(
-            NSPredicate(format: "label CONTAINS[cd] 'new reminder'")).firstMatch
-        XCTAssertTrue(newReminder.waitForExistence(timeout: 10), host.debugDescription)
-        newReminder.tap()
-        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
-        for _ in 0..<3 where !host.textFields.firstMatch.exists {
-            newReminder.tap()
-            if notNow.waitForExistence(timeout: 2) { notNow.tap() }
-        }
-        let titleField = host.textFields.firstMatch
-        XCTAssertTrue(titleField.waitForExistence(timeout: 5), host.debugDescription)
-        titleField.tap()
-        titleField.typeText("shareopenmilk\nshareopeneggs")
-        let done = host.buttons.matching(NSPredicate(format: "label == 'Done'")).firstMatch
-        if done.waitForExistence(timeout: 5) { done.tap() }
-        // Share lives under Show List Info in the toolbar More menu.
-        let more = host.buttons.matching(NSPredicate(format: "label == 'More'")).firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 10), host.debugDescription)
-        more.tap()
-        let listInfo = host.buttons.matching(
-            NSPredicate(format: "label == 'Show List Info'")).firstMatch
-        XCTAssertTrue(listInfo.waitForExistence(timeout: 10), host.debugDescription)
-        listInfo.tap()
-        let share = host.buttons.matching(
-            NSPredicate(format: "label CONTAINS[cd] 'share'")).firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 10), "No share action in List Info\n\(host.debugDescription)")
+        let addressBar = host.comboBoxes.firstMatch
+        XCTAssertTrue(addressBar.waitForExistence(timeout: 10), host.debugDescription)
+        addressBar.tap()
+        let addressField = host.searchFields.firstMatch
+        XCTAssertTrue(addressField.waitForExistence(timeout: 5), host.debugDescription)
+        addressField.tap()
+        addressField.typeText("example.com\n")
+        let exampleText = host.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[cd] 'Example Domain'")).firstMatch
+        XCTAssertTrue(exampleText.waitForExistence(timeout: 20), host.debugDescription)
+        let share = host.buttons.matching(NSPredicate(format: "label == 'Share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "No Safari Share button\n\(host.debugDescription)")
         share.tap()
         let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         sheetShot.name = "After share tap"
@@ -5811,14 +5793,14 @@ final class ShareOpenButtonTests: XCTestCase {
         add(confirmation)
         open.tap()
 
-        // The app must be foregrounded on Coles showing the shared items.
-        let milk = app.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS[cd] 'shareopenmilk'")).firstMatch
-        XCTAssertTrue(milk.waitForExistence(timeout: 20),
-                      "App did not open on the destination list with the shared items\n\(app.debugDescription)")
-        let eggs = app.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS[cd] 'shareopeneggs'")).firstMatch
-        XCTAssertTrue(eggs.exists, "Second shared item missing on the opened list")
+        // The app must be foregrounded on the destination list showing
+        // the item ingested from the shared page URL.
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 20),
+                      "App did not come to the foreground after Open\n\(app.debugDescription)")
+        let item = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[cd] 'example.com'")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 20),
+                      "Opened list does not show the shared item\n\(app.debugDescription)")
         let opened = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         opened.name = "ListRunner opened on destination list"
         opened.lifetime = .keepAlways
