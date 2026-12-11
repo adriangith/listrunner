@@ -5761,8 +5761,14 @@ final class ShareOpenButtonTests: XCTestCase {
         }
         // Page sharing offers only URL destinations, not this text-only
         // extension. Sharing a text selection vends plain text instead.
-        exampleText.press(forDuration: 1.2)
-        let shareSelection = sheetElement(label: "Share")
+        var shareSelection = sheetElement(label: "Share")
+        for _ in 0..<2 where !shareSelection.exists {
+            host.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27)).press(forDuration: 1.5)
+            if sheetElement(label: "Share").waitForExistence(timeout: 3) { break }
+            exampleText.press(forDuration: 1.5)
+            shareSelection = sheetElement(label: "Share")
+        }
+        shareSelection = sheetElement(label: "Share")
         XCTAssertTrue(shareSelection.waitForExistence(timeout: 10), "No Share in selection menu\n\(host.debugDescription)\n\(springboard.debugDescription)")
         shareSelection.tap()
         let sheetShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
