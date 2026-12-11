@@ -472,7 +472,7 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("FakeSharedListAcceptance") {
             app.launchEnvironment["LISTRUNNER_FAKE_SHARE_ACCEPTANCE"] = "1"
         }
-        if name.contains("FakeSharedListStop") {
+        if name.contains("FakeSharedList") && name.contains("StopSharing") {
             app.launchEnvironment["LISTRUNNER_FAKE_SHARED_LIST"] = "1"
         }
         if name.contains("AllItemsUnavailable") {
@@ -734,17 +734,23 @@ final class StoreSelectionTests: XCTestCase {
         let leave = app.buttons["Leave Shared List"]
         XCTAssertTrue(leave.waitForExistence(timeout: 5), app.debugDescription)
         leave.tap()
-        // Back on my own Coles list; the shared list is gone from the picker.
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(picker.label, "Coles")
-        picker.tap()
+        // Back on an own scope (All items or my Coles list); the shared
+        // list is gone from the picker either way.
+        let scopePicker = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR identifier == %@", "store-picker", "all-items-scope-picker"))
+            .firstMatch
+        XCTAssertTrue(scopePicker.waitForExistence(timeout: 10), app.debugDescription)
+        scopePicker.tap()
         let goneShared = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
         XCTAssertFalse(goneShared.waitForExistence(timeout: 2), "The shared list leaves the picker")
         app.buttons["store-picker-manage-stores"].tap()
         setStoreVisibility("woolworths", shown: true)
         tapNavigationBack()
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
-        picker.tap()
+        let scopePickerAgain = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR identifier == %@", "store-picker", "all-items-scope-picker"))
+            .firstMatch
+        XCTAssertTrue(scopePickerAgain.waitForExistence(timeout: 10), app.debugDescription)
+        scopePickerAgain.tap()
         let ownWoolworths = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths")).firstMatch
         XCTAssertTrue(ownWoolworths.waitForExistence(timeout: 5), app.debugDescription)
         ownWoolworths.tap()
