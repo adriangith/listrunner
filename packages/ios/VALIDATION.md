@@ -4470,3 +4470,40 @@ entitlement, now also asserted by the metadata guard test).
   from a share link could not be exercised without a second account;
   the warm path is unit-shaped by the fake-acceptance fixture only.
   Step 7 remains the live proof.
+
+## Separate shared lists across list UI — step 5 (11 December 2026)
+
+Branch `feat/list-sharing-step5` from `main` (`1925de8`). V6 and the
+`ListOwner.sharedList` case landed in step 4; this step completes
+separate-list support across the list UI. Release switch still OFF; no
+entitlement changes.
+
+- **Lists… group restrictions:** an item may not span two share groups.
+  `SyncSidecarState.blockedLocalListIDs` (pure, offline-tested) computes
+  blocked candidates; `ListsSelectionRows` disables them in Lists… and
+  Edit Item with the footer `Items can only be on lists shared with the
+  same people.` Private lists beside one group stay allowed. Website-
+  product locking now prefers the owner's current list (a shared list
+  with the same base store no longer locks to the wrong list), and sheet
+  initial selections resolve through the offered options.
+- **Owner resolution through stored rows:** All-items groups (own
+  By-store group per separate list; base retailer's category in
+  By-category), scope picker entries, editor option lists, All-items
+  open/chooser (shared items open their shared list; shopping follows
+  base-store availability), share-import destination resolution, Siri
+  list sets, and "Also in …" row captions now resolve separate lists
+  via `GroceryList` + `SharedListMetadata` rows instead of falling into
+  Uncategorised. Single-store simplification counts separate lists.
+- **Checks (Mac):** offline — sync model 163, sidecar 32 (incl. blocked-
+  lists cases: other-group blocked, private beside one group allowed,
+  ungrouped may join any one group, spanning two groups blocked from
+  all grouped lists); native recovery suite covers V6 migration and
+  shared-owner round-trips from step 4. UI:
+  `testFakeSharedListAcceptanceSeparateJoinsList` extended — after
+  joining separately, a typed add lands on the shared list and
+  "Woolworths · Sam" appears as its own All-items group (simulator
+  typing scrambles names; assertions use row shape, not the typed text).
+  Clone/archive/audit/verifier results in the PR.
+- **Not verified:** Lists… disabling in the UI with a real second group
+  (only one fake group exists in fixtures; the pure helper is unit
+  tested), and all live sharing (step 7).

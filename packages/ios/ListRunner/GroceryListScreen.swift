@@ -74,6 +74,10 @@ struct ShoppingRootScreen: View {
     private var shoppingVisibleIDs: Set<StoreID> { sessions.shoppingAvailability.visibleIDs(in: visibility.visibleIDs) }
     private var sharedListOwners: [ListOwner] { ListOwner.shared(in: lists, metadata: sharedMetadata) }
 
+    private var ownersByListID: [UUID: ListOwner] {
+        Dictionary(uniqueKeysWithValues: (ListOwner.all + sharedListOwners).map { ($0.listID, $0) })
+    }
+
     private var nonEmptyListIDs: Set<UUID> {
         let known = Set(ListOwner.all.map(\.listID)).union(sharedListOwners.map(\.listID))
         return Set(allItems.flatMap { item in
@@ -266,7 +270,7 @@ struct ShoppingRootScreen: View {
                 queue.remove(id: request.id)
                 continue
             }
-            guard let owner = ListOwner(listID: request.destinationListID),
+            guard let owner = ownersByListID[request.destinationListID],
                   availableOwners.contains(owner) else {
                 unavailable.append(request)
                 continue
@@ -1504,6 +1508,9 @@ private struct AllItemsScreen: View {
         case .sharedList: true
         }
     }
+    private var ownersByListID: [UUID: ListOwner] {
+        Dictionary(uniqueKeysWithValues: (ListOwner.all + ListOwner.shared(in: lists, metadata: sharedMetadata)).map { ($0.listID, $0) })
+    }
     private var destinationOwners: [ListOwner] {
         destinationRawValue.split(separator: ",").compactMap { ListOwner(rawValue: String($0)) }.filter { isAvailable($0) }
     }
@@ -1918,7 +1925,7 @@ private struct AllItemsScreen: View {
                 })
         }
         .sheet(item: $editingItem) { item in
-            ItemEditorSheet(item: item, listOptions: editorListOptions(for: item)) { name, amount, unit, lists in
+            ItemEditorSheet(item: item, listOptions: editorListOptions(for: item), disabledOwners: LocalDataController.forApp().syncCoordinator?.blockedOwners(forItemListIDs: item.listIDs, candidates: editorListOptions(for: item)) ?? []) { name, amount, unit, lists in
                 item.name = name
                 item.searchTerm = name
                 item.quantityAmount = amount
@@ -1937,7 +1944,7 @@ private struct AllItemsScreen: View {
             .presentationDetents([.large])
         }
         .sheet(item: $editingListsItem) { item in
-            ListsEditorSheet(item: item, options: editorListOptions(for: item)) { lists in
+            ListsEditorSheet(item: item, options: editorListOptions(for: item), disabledOwners: LocalDataController.forApp().syncCoordinator?.blockedOwners(forItemListIDs: item.listIDs, candidates: editorListOptions(for: item)) ?? []) { lists in
                 applyLists(lists, to: item)
                 stageReminderWriteback(for: item)
                 if saveChanges() {
@@ -2229,7 +2236,7 @@ private struct AllItemsScreen: View {
     // "Also in Woolworths" / "Also in Woolworths and Bunnings" for the row's
     // secondary caption, in the ordinary grey colour of that caption.
     private func joinedAlsoIn(_ item: GroceryItem, excluding listID: UUID?) -> String? {
-        let names = item.otherListNames(excluding: listID)
+        let names = item.otherListNames(excluding: listID, ownersByListID: ownersByListID)
         guard !names.isEmpty else { return nil }
         return "Also in \(joinedNames(names))"
     }
@@ -2240,7 +2247,7 @@ private struct AllItemsScreen: View {
     private func editorListOptions(for item: GroceryItem) -> [ListOwner] {
         var options = availableOwners
         for listID in item.listIDs {
-            if let owner = ListOwner(listID: listID), !options.contains(owner) {
+            if let owner = ownersByListID[listID], !options.contains(owner) {
                 options.append(owner)
             }
         }
@@ -2250,7 +2257,7 @@ private struct AllItemsScreen: View {
     private func applyLists(_ lists: [ListOwner], to item: GroceryItem) {
         let previous = Set(item.listIDs)
         for listID in previous.subtracting(Set(lists.map(\.listID))) {
-            if let store = ListOwner(listID: listID)?.store { sessions.browser(for: store).endInteraction() }
+            if let store = ownersByListID[listID]?.store { sessions.browser(for: store).endInteraction() }
             repairSelection(afterRemoving: item.id, from: listID)
         }
         ShoppingLists.setLists(item, to: lists, allItems: allItems, context: modelContext)
@@ -2277,14 +2284,23 @@ private struct AllItemsScreen: View {
     }
 
     private func shoppingChoices(for item: GroceryItem) -> [ListOwner] {
-        item.listIDs.compactMap { ListOwner(listID: $0) }.filter { owner in
-            guard case .store(let store) = owner else { return false }
-            return shoppingVisibleIDs.contains(store)
+        item.listIDs.compactMap { ownersByListID[$0] }.filter { owner in
+            switch owner {
+            case .inbox: return false
+            case .store(let store): return shoppingVisibleIDs.contains(store)
+            case .sharedList: return true
+            }
         }
     }
 
     private func openAllItem(_ item: GroceryItem, at owner: ListOwner?) {
         guard !editMode.isEditing else { editingItem = item; return }
+        if case .sharedList = owner {
+            let list = lists.first { $0.id == owner?.listID }
+            list?.selectedItemID = item.id
+            if saveChanges(), let owner { onChooseStoreList(owner) }
+            return
+        }
         guard case .store(let storeOwner) = owner else {
             if owner == .inbox { editingItem = item; return }
             notice = "This saved item has no recognized store list. It remains visible and has not been moved or deleted."
@@ -3069,7 +3085,7 @@ struct GroceryListScreen: View {
                 }
             }
             .sheet(item: $editingItem) { item in
-                ItemEditorSheet(item: item, listOptions: editorListOptions()) { name, amount, unit, lists in
+                ItemEditorSheet(item: item, listOptions: editorListOptions(), disabledOwners: LocalDataController.forApp().syncCoordinator?.blockedOwners(forItemListIDs: item.listIDs, candidates: editorListOptions()) ?? []) { name, amount, unit, lists in
                     item.name = name
                     item.searchTerm = name
                     item.quantityAmount = amount
@@ -3082,7 +3098,7 @@ struct GroceryListScreen: View {
                 .presentationDetents([.large])
             }
             .sheet(item: $editingListsItem) { item in
-                ListsEditorSheet(item: item, options: editorListOptions()) { lists in
+                ListsEditorSheet(item: item, options: editorListOptions(), disabledOwners: LocalDataController.forApp().syncCoordinator?.blockedOwners(forItemListIDs: item.listIDs, candidates: editorListOptions()) ?? []) { lists in
                     applyLists(lists, to: item)
                     stageReminderWriteback(for: item)
                     if saveChanges() {
@@ -3560,19 +3576,23 @@ struct GroceryListScreen: View {
 
     // "Also in Woolworths" for this list's rows, in the ordinary caption grey.
     private func joinedAlsoIn(_ item: GroceryItem) -> String? {
-        let names = item.otherListNames(excluding: owner.listID)
+        let names = item.otherListNames(excluding: owner.listID, ownersByListID: ownersByListID)
         guard !names.isEmpty else { return nil }
         return "Also in \(joinedNames(names))"
     }
 
     // Inbox when on, then available stores; a current owner that is not
     // currently available stays in the list so items can be moved off it.
+    private var ownersByListID: [UUID: ListOwner] {
+        Dictionary(uniqueKeysWithValues: (ListOwner.all + ListOwner.shared(in: lists, metadata: sharedMetadata)).map { ($0.listID, $0) })
+    }
+
     private func editorListOptions() -> [ListOwner] {
         var options = (visibility.inboxEnabled ? [.inbox] : [])
             + orderedStores.map { ListOwner.store($0.id) }
         for item in [editingItem, editingListsItem].compactMap({ $0 }) {
             for listID in item.listIDs {
-                if let current = ListOwner(listID: listID), !options.contains(current) {
+                if let current = ownersByListID[listID], !options.contains(current) {
                     options.append(current)
                 }
             }
@@ -4258,6 +4278,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
 private struct ListsSelectionRows: View {
     let options: [ListOwner]
     var lockedTo: ListOwner? = nil
+    var disabledOwners: Set<ListOwner> = []
     @Binding var selection: Set<String>
 
     var body: some View {
@@ -4282,7 +4303,7 @@ private struct ListsSelectionRows: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(lockedTo != nil && option != lockedTo)
+            .disabled((lockedTo != nil && option != lockedTo) || disabledOwners.contains(option))
             .accessibilityIdentifier("lists-row-\(option.rawValue)")
             .accessibilityAddTraits(selected ? [.isSelected] : [])
         }
@@ -4350,22 +4371,28 @@ private struct ListsEditorSheet: View {
     let item: GroceryItem
     let options: [ListOwner]
     let inboxAvailable: Bool
+    var disabledOwners: Set<ListOwner> = []
     let onSave: ([ListOwner]) -> Void
     @State private var selection: Set<String>
 
     private var lockedTo: ListOwner? {
-        guard let origin = item.originStoreID, let store = StoreID(rawValue: origin) else { return nil }
-        return .store(store)
+        guard let origin = item.originStoreID else { return nil }
+        return options.first { $0.store?.rawValue == origin && item.listIDs.contains($0.listID) }
+            ?? options.first { $0.store?.rawValue == origin }
     }
 
-    init(item: GroceryItem, options: [ListOwner], onSave: @escaping ([ListOwner]) -> Void) {
+    init(item: GroceryItem, options: [ListOwner], disabledOwners: Set<ListOwner> = [], onSave: @escaping ([ListOwner]) -> Void) {
         self.item = item
         self.options = options
+        self.disabledOwners = disabledOwners
         self.inboxAvailable = options.contains(.inbox)
         self.onSave = onSave
-        let locked = item.originStoreID.flatMap { origin in options.first { $0.store?.rawValue == origin } }
+        let locked = item.originStoreID.flatMap { origin in
+            options.first { $0.store?.rawValue == origin && item.listIDs.contains($0.listID) }
+                ?? options.first { $0.store?.rawValue == origin }
+        }
         _selection = State(initialValue: locked.map { Set([$0.rawValue]) }
-            ?? Set(item.listIDs.compactMap { ListOwner(listID: $0)?.rawValue }))
+            ?? Set(item.listIDs.compactMap { id in options.first { $0.listID == id }?.rawValue }))
     }
 
     private var chosen: [ListOwner] { options.filter { selection.contains($0.rawValue) } }
@@ -4374,9 +4401,12 @@ private struct ListsEditorSheet: View {
         NavigationStack {
             Form {
                 Section("Lists") {
-                    ListsSelectionRows(options: options, lockedTo: lockedTo, selection: $selection)
+                    ListsSelectionRows(options: options, lockedTo: lockedTo, disabledOwners: disabledOwners, selection: $selection)
                     if selection.isEmpty {
                         Text("Choose at least one list.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if !disabledOwners.isEmpty {
+                        Text("Items can only be on lists shared with the same people.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else if let lockedTo {
                         Text("Products chosen on \(lockedTo.displayName)'s website stay on its list.")
@@ -4414,6 +4444,7 @@ private struct ItemEditorSheet: View {
     let item: GroceryItem
     // List options shown in the Lists section; empty hides the section.
     let listOptions: [ListOwner]
+    var disabledOwners: Set<ListOwner> = []
     let onSave: (String, Double?, String?, [ListOwner]) -> Void
     @State private var name: String
     @State private var amount: String
@@ -4422,21 +4453,26 @@ private struct ItemEditorSheet: View {
     @State private var validationMessage: String?
 
     private var lockedTo: ListOwner? {
-        guard let origin = item.originStoreID, let store = StoreID(rawValue: origin) else { return nil }
-        return .store(store)
+        guard let origin = item.originStoreID else { return nil }
+        return listOptions.first { $0.store?.rawValue == origin && item.listIDs.contains($0.listID) }
+            ?? listOptions.first { $0.store?.rawValue == origin }
     }
 
-    init(item: GroceryItem, listOptions: [ListOwner],
+    init(item: GroceryItem, listOptions: [ListOwner], disabledOwners: Set<ListOwner> = [],
          onSave: @escaping (String, Double?, String?, [ListOwner]) -> Void) {
         self.item = item
         self.listOptions = listOptions
+        self.disabledOwners = disabledOwners
         self.onSave = onSave
         _name = State(initialValue: item.name)
         _amount = State(initialValue: item.quantityAmount.map { String($0) } ?? "")
         _unit = State(initialValue: item.quantityUnit ?? "")
-        let locked = item.originStoreID.flatMap { origin in listOptions.first { $0.store?.rawValue == origin } }
+        let locked = item.originStoreID.flatMap { origin in
+            listOptions.first { $0.store?.rawValue == origin && item.listIDs.contains($0.listID) }
+                ?? listOptions.first { $0.store?.rawValue == origin }
+        }
         _listSelection = State(initialValue: locked.map { Set([$0.rawValue]) }
-            ?? Set(item.listIDs.compactMap { ListOwner(listID: $0)?.rawValue }))
+            ?? Set(item.listIDs.compactMap { id in listOptions.first { $0.listID == id }?.rawValue }))
     }
 
     private var chosenLists: [ListOwner] { listOptions.filter { listSelection.contains($0.rawValue) } }
@@ -4458,8 +4494,11 @@ private struct ItemEditorSheet: View {
                 }
                 if !listOptions.isEmpty {
                     Section("Lists") {
-                        ListsSelectionRows(options: listOptions, lockedTo: lockedTo, selection: $listSelection)
-                        if let lockedTo {
+                        ListsSelectionRows(options: listOptions, lockedTo: lockedTo, disabledOwners: disabledOwners, selection: $listSelection)
+                        if !disabledOwners.isEmpty {
+                            Text("Items can only be on lists shared with the same people.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        } else if let lockedTo {
                             Text("Products chosen on \(lockedTo.displayName)'s website stay on its list.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         } else if listSelection.isEmpty {

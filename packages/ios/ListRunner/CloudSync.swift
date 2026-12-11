@@ -579,6 +579,14 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
         return true
     }
 
+    // Lists… restrictions (step 5): candidates in a different share
+    // group than the item's current one (or any group when the item
+    // somehow spans two) are blocked.
+    func blockedOwners(forItemListIDs listIDs: [UUID], candidates: [ListOwner]) -> Set<ListOwner> {
+        let blocked = state.blockedLocalListIDs(forItemOn: listIDs, candidates: candidates.map(\.listID))
+        return Set(candidates.filter { blocked.contains($0.listID) })
+    }
+
     // Items on `listID` that must be copied because they are also on a
     // list in a different share group (plan.md copy warning).
     func itemsNeedingCopies(beforeSharing listID: UUID, into zone: SyncZone) -> [UUID] {
