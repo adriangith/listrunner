@@ -5657,11 +5657,11 @@ final class SiriIntentTests: XCTestCase {
     func testAddItemsReadListAndOpenListThroughAppIntents() async throws {
         let listEntity = definitions.entities["ShoppingListEntity"]
         let suggested = try await listEntity.suggestedEntities()
-        let names = try suggested.map { try $0.name }
+        let names: [String] = try suggested.map { try $0.name }
         XCTAssertTrue(names.contains("Coles"), "Suggested lists were \(names)")
         XCTAssertFalse(names.contains("Inbox"), "Inbox starts off in this fixture")
 
-        let coles = try XCTUnwrap(suggested.first { (try? $0.name) == "Coles" })
+        let coles = try XCTUnwrap(suggested.first(where: { (try? $0.name) == "Coles" }))
 
         // Add to a named list: spoken splitting ("and") applies.
         let added = try await definitions.intents["AddItemsIntent"]
