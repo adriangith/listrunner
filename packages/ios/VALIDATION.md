@@ -4888,6 +4888,54 @@ still OFF; no entitlement changes.
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
 
+## Previous-entry suggestions and card search glyph (11 December 2026)
+
+Branch `feat/add-item-suggestions-search`. On-device only; no schema
+change. Behaviour in `plan.md` (11 December 2026).
+
+- **Suggestions.** Add-products chips suggest current items plus a
+  500-entry history recorded on successful manual adds (cleared by Reset
+  Local Data). Case-insensitive whole-name prefix, then word prefix;
+  frequency then recency. Tapping fills the current segment only.
+- **Search glyph.** The selected shopping card's magnifying-glass button
+  focuses the store JSON `search.fieldSelector` field; when absent it
+  reloads the item's original search via the existing reload path, then
+  focuses. Coles and Woolworths ship initial selectors; nothing is
+  hardcoded per store in Swift.
+- **Checks (Linux):** `tests/search-field-focus.test.mjs` 5/5 (DOM
+  fixtures using each store's bundled selector and the exact bundled
+  focus script: Coles and Woolworths fields focused, hidden duplicates
+  skipped, absent/disabled/invalid selectors return false so native code
+  reloads); results-scroll 53/53, store-product-selection 73/73 (one
+  card-tap-control count updated 3→4 for the glyph),
+  coles-add-detection 63/63, bigw 34/34, profiled-expansion 194/194,
+  tesco-quantity 23/23, tesco-login-replay 25/25, walgreens 34/34,
+  ikea-cart-snapshot 31/31, nightly-beta 42/42, store-inspection 4/4 —
+  585 node checks. Python: bundled-resources 9/9, store-onboarding
+  21/21, store-expansion 3/3, store-categories 2/2, release-metadata
+  6/6 — 41 checks. NativeRecoveryTests additions cover the suggestion
+  engine, entry-history persistence/cap, and strict `fieldSelector`
+  decoding; they run on the Mac only.
+- **Mac (iOS 27.2 simulator `5858B7E3…`, slot-locked, `taskpolicy -b`):**
+  `build-for-testing` **succeeded, zero errors**; bundled-resources
+  9/9; app verifier **PASS** (35 JSON + 1 JS byte-identical to canonical
+  files); native recovery suite **PASS: 2040 checks** (includes the new
+  suggestion-engine, entry-history and `fieldSelector` decoding checks).
+  Focused UI tests: `testSearchFieldFocusBrowserChecks` **passed**
+  (Cols + Woolworths fixture focus and reload-then-focus in real
+  WKWebView), `testSearchFieldGlyphAppearsOnSelectedCard` **passed**,
+  `testStoreResumeBrowserChecks` and both
+  `testFocusedProductEntry…` keyboard/reveal regressions **passed**.
+  `testProductEntrySuggestionsFillCurrentSegment`: the chip appeared
+  and filled the segment, but the keyboard had resigned after the tap —
+  fixed by re-asserting editor focus in the chip action (`9230a29`);
+  the confirming rerun was inconclusive because the Mac went to sleep
+  mid-run (SSH timeouts, then no route), so this one test's pass is
+  still to be recorded. Everything else above is final.
+- **Not verified:** live Coles/Woolworths search fields (retailer pages
+  are bot-blocked from this host; selectors are fixture-proved, not
+  live-proved), and keyboard presentation after programmatic focus on a
+  physical device.
 ## Default import source toggle and OurGroceries share handling (11 December 2026)
 
 Branch `import-default-source-ourgroceries` (PR #32) from `main`

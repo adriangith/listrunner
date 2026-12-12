@@ -240,6 +240,174 @@ enum GroceryParser {
     }
 }
 
+// Previous-entry suggestions for the add-products field. Pure and
+// on-device: candidates come from items currently on the device plus the
+// entry history below, so cleared or deleted items can still be suggested.
+// Matching is a case-insensitive prefix of the whole name first, then a
+// prefix of any word in the name. Ranking is match tier, then frequency,
+// then recency (entry-history sequence, else addition-promotion rank).
+enum ItemSuggestions {
+    struct Candidate: Equatable {
+        let name: String
+        let useCount: Int
+        let historySequence: Int?
+        let promotionRank: Int?
+    }
+
+    struct ExistingItem {
+        let name: String
+        let promotionRank: Int?
+    }
+
+    static let defaultLimit = 6
+
+    // Merge history and current items by normalized name. History keeps its
+    // own count/sequence; current items add one use per list occurrence and
+    // their best (lowest) promotion rank.
+    static func candidates(history: [ItemEntryHistory.Entry],
+                           existing: [ExistingItem]) -> [Candidate] {
+        var byKey: [String: Candidate] = [:]
+        var order: [String] = []
+        func add(name: String, count: Int, sequence: Int?, rank: Int?) {
+            let key = GroceryParser.normalizedName(name)
+            guard !key.isEmpty else { return }
+            if var current = byKey[key] {
+                current = Candidate(name: current.name,
+                                    useCount: current.useCount + count,
+                                    historySequence: sequence ?? current.historySequence,
+                                    promotionRank: rank.map { min($0, current.promotionRank ?? Int.max) }
+                                        ?? current.promotionRank)
+                byKey[key] = current
+            } else {
+                byKey[key] = Candidate(name: name, useCount: count,
+                                       historySequence: sequence, promotionRank: rank)
+                order.append(key)
+            }
+        }
+        for entry in history {
+            add(name: entry.name, count: entry.count, sequence: entry.sequence, rank: nil)
+        }
+        for item in existing {
+            add(name: item.name, count: 1, sequence: nil, rank: item.promotionRank)
+        }
+        return order.compactMap { byKey[$0] }
+    }
+
+    // The text after the last product separator (comma, semicolon, tab or
+    // newline), trimmed. This is the segment suggestions match and replace;
+    // earlier segments in a multi-product draft are left untouched.
+    static func currentSegment(in text: String) -> String {
+        segmentRange(in: text).map { String(text[$0]).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+    }
+
+    static func applying(suggestion: String, to text: String) -> String {
+        guard let range = segmentRange(in: text) else { return suggestion }
+        let prefix = text[..<range.lowerBound]
+        return "\(prefix)\(suggestion)"
+    }
+
+    private static func segmentRange(in text: String) -> Range<String.Index>? {
+        let separators: Set<Character> = [",", ";", "\t", "\n"]
+        var start = text.startIndex
+        var index = text.startIndex
+        while index < text.endIndex {
+            if separators.contains(text[index]) {
+                start = text.index(after: index)
+            }
+            index = text.index(after: index)
+        }
+        // Preserve whitespace before the typed segment when replacing, so
+        // "milk,   bu" becomes "milk,   Butter" rather than losing the gap.
+        while start < text.endIndex, text[start] == " " {
+            start = text.index(after: start)
+        }
+        return start..<text.endIndex
+    }
+
+    static func suggestions(query: String, candidates: [Candidate], limit: Int = defaultLimit) -> [String] {
+        let needle = GroceryParser.normalizedName(query)
+        guard !needle.isEmpty, limit > 0 else { return [] }
+        var ranked: [(tier: Int, candidate: Candidate)] = []
+        for candidate in candidates {
+            let name = GroceryParser.normalizedName(candidate.name)
+            guard !name.isEmpty, name != needle else { continue }
+            let tier: Int
+            if name.hasPrefix(needle) {
+                tier = 0
+            } else if name.split(separator: " ").contains(where: { $0.hasPrefix(needle) }) {
+                tier = 1
+            } else {
+                continue
+            }
+            ranked.append((tier, candidate))
+        }
+        ranked.sort { left, right in
+            if left.tier != right.tier { return left.tier < right.tier }
+            if left.candidate.useCount != right.candidate.useCount {
+                return left.candidate.useCount > right.candidate.useCount
+            }
+            switch (left.candidate.historySequence, right.candidate.historySequence) {
+            case let (l?, r?) where l != r: return l > r
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: break
+            }
+            switch (left.candidate.promotionRank, right.candidate.promotionRank) {
+            case let (l?, r?) where l != r: return l < r
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: break
+            }
+            return left.candidate.name.localizedStandardCompare(right.candidate.name) == .orderedAscending
+        }
+        return Array(ranked.prefix(limit)).map(\.candidate.name)
+    }
+}
+
+// Counts and recency for manually entered names, kept on-device in the
+// same defaults suite as other preferences (so Reset Local Data clears it
+// and UI-test sessions stay isolated). Only successful manual adds are
+// recorded; imports and website products suggest through current items.
+struct ItemEntryHistory {
+    static let storageKey = "itemEntryHistory.v1"
+    static let maximumEntries = 500
+
+    struct Entry: Codable, Equatable {
+        var name: String
+        var count: Int
+        var sequence: Int
+    }
+
+    static func load(defaults: UserDefaults = .standard) -> [Entry] {
+        guard let data = defaults.data(forKey: storageKey),
+              let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
+        return entries
+    }
+
+    static func record(names: [String], defaults: UserDefaults = .standard) {
+        var entries = load(defaults: defaults)
+        var nextSequence = (entries.map(\.sequence).max() ?? 0) + 1
+        for rawName in names {
+            let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = GroceryParser.normalizedName(name)
+            guard !key.isEmpty else { continue }
+            if let index = entries.firstIndex(where: { GroceryParser.normalizedName($0.name) == key }) {
+                entries[index].count += 1
+                entries[index].sequence = nextSequence
+            } else {
+                entries.append(Entry(name: name, count: 1, sequence: nextSequence))
+            }
+            nextSequence += 1
+        }
+        if entries.count > maximumEntries {
+            entries = Array(entries.sorted { $0.sequence > $1.sequence }.prefix(maximumEntries))
+        }
+        if let data = try? JSONEncoder().encode(entries) {
+            defaults.set(data, forKey: storageKey)
+        }
+    }
+}
+
 func sentenceCase(_ value: String) -> String {
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let first = trimmed.first else { return trimmed }
