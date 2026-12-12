@@ -5749,6 +5749,34 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(removal.value as? String, "0")
     }
 
+    func testPaprikaDefaultImportSourceCanBeSetAndCleared() {
+        // Fixture only: no Reminders import runs in this test.
+        XCTAssertTrue(app.buttons["set-import-source"].waitForExistence(timeout: 5))
+        app.buttons["set-import-source"].tap()
+        XCTAssertTrue(app.navigationBars["Import items"].waitForExistence(timeout: 5))
+        let toggle = app.switches["import-default-source-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "0", "No default source is set on a fresh install")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let turnedOn = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [turnedOn], timeout: 5), .completed)
+        tapNavigationBack()
+        XCTAssertTrue(app.buttons["import-from-paprika"].waitForExistence(timeout: 5),
+                      "Setting a default makes Import trigger that source straight away, without importing yet")
+
+        app.buttons["Settings"].tap()
+        let picker = app.buttons["import-default-source-setting"]
+        for _ in 0..<6 where !picker.exists { app.swipeUp() }
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+        picker.tap()
+        let chooseEachTime = app.buttons["Choose each time"]
+        XCTAssertTrue(chooseEachTime.waitForExistence(timeout: 5), app.debugDescription)
+        chooseEachTime.tap()
+        tapNavigationBack()
+        XCTAssertTrue(app.buttons["set-import-source"].waitForExistence(timeout: 5),
+                      "Clearing the default in Settings returns Import to choosing a source each time")
+    }
+
     func testPaprikaNamedRemindersListSelectionPersistsAndCanChange() {
         app.buttons["set-import-source"].tap()
         app.buttons["import-source-paprika"].tap()

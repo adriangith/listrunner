@@ -4837,3 +4837,104 @@ still OFF; no entitlement changes.
   deletions this person may not be permitted to make in a foreign zone),
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
+
+## Default import source toggle and OurGroceries share handling (11 December 2026)
+
+Branch `import-default-source-ourgroceries` (PR #32) from `main`
+(`c0abbcb`); code reviewed at `b876b02`. No merge yet.
+
+- **Default import source.** The `Import items` chooser and the Reminders
+  instructions gain a **Use Apple Reminders as my default import source**
+  toggle (footer: it can be changed later in Settings). On sets the
+  existing remembered-source preference (`groceryImportSource.v1`)
+  immediately; off clears it. A successful committed import still
+  remembers the source, and a failed import without the toggle still
+  remembers nothing. Settings → Importing gains a **Default import
+  source** picker (**Choose each time** / **Apple Reminders**) to change
+  or clear the default. With a default set, pressing Import triggers
+  Apple Reminders straight away via the existing immediate-import path.
+  The non-importing share-sheet help row can never be the default.
+- **OurGroceries.** Research (vendor user guide/FAQ): on iOS a list is
+  sent from the app's Share button as text (email/message), grouped by
+  category with crossed-off items in their own section; the website
+  export is a ZIP/XLSX/JSON download, which ListRunner cannot ingest
+  (no file import), so no exporter was added and no OurGroceries
+  account or network access is used. `ShareTextParser` now starts
+  category headings (known names and short `Heading:` lines), a
+  `Crossed off` heading and its items, checked lines
+  (`☑`/`✓`/`- [x]`) and strikethrough-styled lines unticked in the
+  share review; ordinary Paprika/Notes lists are unchanged. The
+  chooser help names OurGroceries.
+- **Checks (Mac, own worktree at `b876b02`, own cloned simulator
+  `import-default-source-ourgroceries`, shut down after each run):**
+  parser suite — all 162 parser fixtures, 884 dictionary aliases and
+  focused parser regressions passed, including new OurGroceries-style
+  fixtures (fixture text only); recovery suite — PASS 2024 native
+  checks, 0 failures (run twice), including new default set/clear
+  checks; simulator build — **BUILD SUCCEEDED**, 0 `error:` lines;
+  bundled-resource verifier — PASS, all 35 JSON and 1 JavaScript
+  resources match canonical files, no legacy `-v2` resources.
+  Focused UI tests: `testPaprikaDefaultImportSourceCanBeSetAndCleared`
+  passed (817s under heavy Mac load) and
+  `testPaprikaGuidedImportReturnsWithGroceriesAndPersists` passed
+  (677s). Earlier combined-run failures were load flakes in shared
+  setup, not the change: one run never started the test runner
+  (AX-loaded timeout after 824s at load ~950 with seven booted
+  simulators), and in the next run the new test failed at `setUp`'s
+  `setStoreVisibility` 3-second waiter (StoreSelectionTests:1114 at
+  t=185.69s, before the test body) while
+  `testPaprikaSourceSetupCanBeCancelledAndReopenedFromSettings` failed
+  on a scrambled typed draft (`Driesft groce`). Linux offline suites:
+  `test-bundled-resources.py` 9 OK, `test-release-metadata.py` 6 OK,
+  `test-store-expansion.py` 3 OK.
+- **Not verified:** the exact live OurGroceries share text on a device
+  (fixtures model the documented category/crossed-off layout; a device
+  check may require wording adjustments); OpenPencil was not connected
+  this session, so the UI follows `plan.md` text rather than the design
+  document. No live Reminders list, retailer site, account, physical
+  device, TestFlight or App Store surface was touched. The cloned
+  simulator is left shut down under the branch name.
+## Hardcoded-store audit refactor (11 December 2026)
+
+Branch `refactor/store-hardcoded-audit` from `main` (`c0abbcb`); code
+tested at `e4a663f8b8bb9c5608fd574eeab58ad0eb71e964` (this VALIDATION-only
+commit sits on top). Pure refactor, no behaviour
+change: store-specific values previously compiled into Swift/JS keyed by
+store ID now live in the bundled store JSON (see the classified audit
+table in `docs/adding-a-store.md`). Native capability ceilings, the
+snapshot-engine allowlist, schema-feature gates, ID/quantity bounds and
+legacy Coles session handling intentionally stay native.
+
+- **Moved to configuration:** `navigationHosts`, `requiredPathPrefix`,
+  `loginReplay` (Tesco routes/canonicalisation/Apollo names +
+  `identityPattern` for IKEA/Waitrose shapes), cart
+  `confirmationWindowMS`/`ancestorTileFallback`/`addControlAsZeroEvidence`
+  (Woolworths), `scopedProductIdentity`/`stickyContainerSelector`/
+  `headingSelector` (Bunnings/Kmart), `quantityFallbackSelector`/
+  `identityAttributes` (every cart store), snapshot contract fields
+  (article label, badge selector/count/empty label, profile identity
+  attribute and draft-label pattern). Dead `#if false` brand-discovery
+  JS deleted.
+- **Checks (Linux):** Python suites — store-categories 2, store-expansion
+  3, bundled-resources 9, store-onboarding 21, release-metadata 6,
+  cloud-ci 12 (53 total, all OK). Node DOM suites against the real
+  bundled JSON configs (coles-add-detection, bigw, tesco-quantity,
+  profiled-expansion-cart, walgreens, ikea-cart-snapshot,
+  store-product-selection, results-scroll, store-inspection,
+  nightly-beta, tesco-login-replay): 576 pass, 0 fail. Swift suites do
+  not run on Linux (no swiftc/xcrun).
+- **Checks (Mac, dedicated cloned simulator booted only inside the
+  slot lock and shut down by the same command):** simulator build
+  `** BUILD SUCCEEDED **` (0 errors); bundled-resource verifier `PASS:
+  all 35 JSON and 1 JavaScript resources match canonical files; no
+  legacy -v2 resources`; native recovery suite `PASS: 2021 native
+  recovery, reset-boundary and diagnostics checks` (this suite caught
+  and now pins the full-string `identityPattern` match: ICU `$` also
+  matches before a trailing newline, which the old digit checks
+  rejected); parser suites (162 fixtures, 884 dictionary aliases),
+  regional search (195 checks), sync model (163) + sidecar (32) and
+  store-proof all PASS
+- **Not verified:** live retailer behaviour is unchanged by construction
+  (same values, same generic code) but no live retailer contact was made;
+  corrupt-JSON fallback colours/homepages remain the generated
+  registration mirrors documented as (b) in the audit.
