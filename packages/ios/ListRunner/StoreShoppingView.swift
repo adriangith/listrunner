@@ -1621,7 +1621,7 @@ final class StoreBrowser: ObservableObject {
         }
         let result = try? await view.callAsyncJavaScript(StoreProductSelection.script,
             arguments: ["config": object, "hosts": store.allowedHosts,
-                        "pathPrefix": store.id == .ikeaAU ? "/au/en/" : "",
+                        "pathPrefix": store.requiredPathPrefix ?? "",
                         "allowGrid": !UIAccessibility.isVoiceOverRunning && !UIAccessibility.isSwitchControlRunning,
                         "chooseLabel": String(localized: "Choose product"), "requestID": request.uuidString],
             in: nil, contentWorld: automationWorld)
@@ -2037,7 +2037,8 @@ final class StoreBrowser: ObservableObject {
         if let profiles = store.cart?.profiles, let window = profiles.map(\.confirmationWindowMS).max() {
             return Double(window) / 1_000
         }
-        return store.id == .woolworths ? 8 : 3
+        if let window = store.cart?.confirmationWindowMS { return Double(window) / 1_000 }
+        return 3
     }
 
     // The isolated detector remains the authority for the original trusted tap.
@@ -2048,9 +2049,12 @@ final class StoreBrowser: ObservableObject {
       'use strict';
       const rule = window.__listRunnerReplayRule;
       if (!rule || window.__listRunnerReplayObserver || location.protocol !== 'https:' ||
-          location.hostname !== rule.host || !/^\d{1,32}$/.test(rule.productID)) return;
+          location.hostname !== rule.host || !/^\d{1,32}$/.test(rule.productID) ||
+          !rule.operationName || !rule.resultField) return;
       window.__listRunnerReplayObserver = true;
-      const canonicalPath = path => path.replace('/groceries/en-GB/', '/shop/en-GB/');
+      const replacements = Array.isArray(rule.pathReplacements) ? rule.pathReplacements : [];
+      const canonicalPath = path => replacements.reduce((value, pair) =>
+        Array.isArray(pair) && pair.length === 2 ? value.replace(pair[0], pair[1]) : value, path);
       if (canonicalPath(location.pathname) !== rule.path || location.search !== rule.search) return;
       const target = value => value === rule.productID ||
         (typeof value === 'number' && Number.isSafeInteger(value) && String(value) === rule.productID);
@@ -2064,8 +2068,8 @@ final class StoreBrowser: ObservableObject {
         const document = options?.mutation;
         if (document?.kind !== 'Document' || !Array.isArray(document.definitions) || document.definitions.length > 20) return null;
         const operations = document.definitions.filter(value => value.kind === 'OperationDefinition');
-        if (operations.length !== 1 || operations[0].operation !== 'mutation' || operations[0].name?.value !== 'UpdateBasket' ||
-            !operations[0].selectionSet?.selections?.some(value => value.kind === 'Field' && value.name?.value === 'basket')) return null;
+        if (operations.length !== 1 || operations[0].operation !== 'mutation' || operations[0].name?.value !== rule.operationName ||
+            !operations[0].selectionSet?.selections?.some(value => value.kind === 'Field' && value.name?.value === rule.resultField)) return null;
         const items = options.variables?.items;
         if (!Array.isArray(items) || items.length > 200) return null;
         const matches = items.filter(value => target(value?.id));
@@ -2073,7 +2077,7 @@ final class StoreBrowser: ObservableObject {
       };
       const receive = (result, requested) => {
         if (!valid() || result?.error || (Array.isArray(result?.errors) && result.errors.length)) return;
-        const basket = result?.data?.basket;
+        const basket = result?.data?.[rule.resultField];
         const updates = basket?.updates?.items;
         if (!Array.isArray(updates) || updates.length > 1000) return;
         const matches = updates.filter(value => target(value?.id));
@@ -2139,9 +2143,10 @@ final class StoreBrowser: ObservableObject {
       const automationSchemaVersion = Number.isInteger(config.automationSchemaVersion)
         ? config.automationSchemaVersion : config.schemaVersion;
       const supportsSchema4Features = automationSchemaVersion === 4;
-      // Woolworths' web components settle more slowly after their asynchronous
-      // cart request. This only widens observation; it never clicks controls.
-      const confirmationWindow = config.id === 'woolworths' ? 8000 : 3000;
+      // A store whose web components settle slowly may declare a wider
+      // confirmation window in its configuration. This only widens
+      // observation; it never clicks controls.
+      const confirmationWindow = rules.confirmationWindowMS || 3000;
       const bridge = window.webkit?.messageHandlers?.listRunner;
       if (!bridge) return;
       let context = null;
@@ -2155,7 +2160,8 @@ final class StoreBrowser: ObservableObject {
       const productLinkPattern = new RegExp(rules.productURLPattern, 'i');
       const normalize = value => (value || '').replace(/\s+/g, ' ').trim().toLowerCase();
       const profiles = rules.strategy === 'profiled' ? rules.profiles : null;
-       const usesScopedProductIdentity = config.id === 'bunnings' || config.id === 'kmart';
+       const usesScopedProductIdentity = rules.scopedProductIdentity === true;
+       const headingSelector = rules.headingSelector || 'h1';
        const isAddControl = element => {
          if (!usesScopedProductIdentity) {
           return element.matches(rules.addSelector) || rules.addLabelPatterns.some(pattern =>
@@ -2192,7 +2198,9 @@ final class StoreBrowser: ObservableObject {
         return null;
       };
       const validProductIdentity = value => typeof value === 'string' &&
-        (supportsSchema4Features && rules.identityStrategy === 'capturedURLComponent'
+        (rules.identityPattern
+          ? new RegExp(rules.identityPattern).test(value)
+          : supportsSchema4Features && rules.identityStrategy === 'capturedURLComponent'
           ? value.length <= 256 && /^[A-Za-z0-9]/.test(value) && !/[^A-Za-z0-9_-]/.test(value)
           : value.length >= 1 && value.length <= 32 && !/[^0-9]/.test(value));
       const linkedProductIDs = root => {
@@ -2210,7 +2218,7 @@ final class StoreBrowser: ObservableObject {
         }
         return ids;
       };
-      const bunningsPageProductID = () => {
+      const pageProductID = () => {
         const match = location.pathname.match(productLinkPattern);
         return match && validProductIdentity(match[1]) ? match[1] : null;
       };
@@ -2218,20 +2226,21 @@ final class StoreBrowser: ObservableObject {
         String(element.tagName || '').toLowerCase() === 'main';
       const productTile = element => {
          if (usesScopedProductIdentity) {
-          const heading = deepQueryAll(document, 'h1')[0];
-          const pageID = bunningsPageProductID();
+          const heading = deepQueryAll(document, headingSelector)[0];
+          const pageID = pageProductID();
           // Grid/recommendation controls belong to their own smallest container
           // with an exact product link and Add/increment control. Never use the
           // search term, a page-wide link, or another card's quantity as identity.
           for (let current = element; current && !isPageBoundary(current);
                current = current.parentElement || current.getRootNode?.().host || null) {
-            if (pageID && heading && deepQueryAll(current, 'h1').includes(heading)) break;
+            if (pageID && heading && deepQueryAll(current, headingSelector).includes(heading)) break;
             const ids = linkedProductIDs(current);
             if (ids.size > 1) return null;
             if (ids.size === 1 && deepQueryAll(current, 'button').some(isAddControl)) return current;
           }
           if (!heading || !pageID) return null;
-          const stickyProductControls = deepClosest(element, '#pdp-footer-container');
+          const stickyProductControls = rules.stickyContainerSelector
+            ? deepClosest(element, rules.stickyContainerSelector) : null;
           if (stickyProductControls) {
             const ids = linkedProductIDs(stickyProductControls);
             return [...ids].every(id => id === pageID) ? stickyProductControls : null;
@@ -2248,13 +2257,13 @@ final class StoreBrowser: ObservableObject {
           }
           return null;
         }
-        // Woolworths renders product identity, cart controls and quantity in nested
-        // open shadow roots. Prefer the semantic tile. Some responsive Woolworths
-        // layouts render that tile as ordinary divs, so fall back to the nearest
-        // composed ancestor whose product links identify exactly one product.
+        // Stores that render identity and controls in nested open shadow roots
+        // may opt into a composed-ancestor fallback. Prefer the semantic tile;
+        // some responsive layouts render it as ordinary divs, so fall back to
+        // the nearest ancestor whose product links identify exactly one product.
         const semanticTile = element.closest?.(rules.tileSelector) || deepClosest(element, rules.tileSelector);
         if (semanticTile) return semanticTile;
-        if (config.id !== 'woolworths') return null;
+        if (!rules.ancestorTileFallback) return null;
         let current = element;
         while (current) {
           if (linkedProductIDs(current).size === 1) return current;
@@ -2267,10 +2276,10 @@ final class StoreBrowser: ObservableObject {
          if (usesScopedProductIdentity) {
           if (isPageBoundary(tile)) return null;
           const ids = linkedProductIDs(tile);
-          const heading = deepQueryAll(document, 'h1')[0];
-          if (bunningsPageProductID() && heading &&
-              (tile.matches?.('#pdp-footer-container') || deepQueryAll(tile, 'h1').includes(heading))) {
-            const pageID = bunningsPageProductID();
+          const heading = deepQueryAll(document, headingSelector)[0];
+          if (pageProductID() && heading &&
+              ((rules.stickyContainerSelector && tile.matches?.(rules.stickyContainerSelector)) || deepQueryAll(tile, headingSelector).includes(heading))) {
+            const pageID = pageProductID();
             return [...ids].every(id => id === pageID) ? pageID : null;
           }
           return ids.size === 1 ? [...ids][0] : null;
@@ -2285,7 +2294,7 @@ final class StoreBrowser: ObservableObject {
           const text = String(value || '').trim();
           return /^\d{1,32}$/.test(text) ? text : null;
         };
-        const identityAttributes = ['data-product-id', 'data-productid', 'product-id', 'productid'];
+        const identityAttributes = rules.identityAttributes || [];
         const candidates = [tile, ...deepQueryAll(tile, '*')];
         for (const element of candidates) {
           for (const attribute of identityAttributes) {
@@ -2311,8 +2320,8 @@ final class StoreBrowser: ObservableObject {
             const tile = productTile(link);
             if (tile && productID(tile) === id && deepQueryAll(tile, rules.quantitySelector).length) return tile;
           }
-          if (bunningsPageProductID() !== id) return null;
-          const heading = deepQueryAll(document, 'h1')[0];
+          if (pageProductID() !== id) return null;
+          const heading = deepQueryAll(document, headingSelector)[0];
           if (!heading) return null;
           for (let current = heading; current; current = current.parentElement || current.getRootNode?.().host || null) {
             if (isPageBoundary(current)) break;
@@ -2329,12 +2338,13 @@ final class StoreBrowser: ObservableObject {
       const quantity = tile => {
         if (!tile) return null;
         const configured = deepQueryAll(tile, rules.quantitySelector);
-        // Woolworths mobile can render an unadorned numeric stepper input instead
-        // of desktop's quantity-input/aria-valuenow markup. This fallback stays
-        // inside the uniquely product-identified card, never at page scope.
+        // Some mobile layouts render an unadorned numeric stepper input instead
+        // of desktop's quantity-input/aria-valuenow markup. The configured
+        // fallback stays inside the uniquely product-identified card, never
+        // at page scope.
         const candidates = [...new Set([
           ...configured,
-          ...deepQueryAll(tile, 'input[type="number"],[role="spinbutton"]')
+          ...(rules.quantityFallbackSelector ? deepQueryAll(tile, rules.quantityFallbackSelector) : [])
         ])];
         for (const input of candidates) {
           const rawValue = input.value || input.getAttribute('aria-valuenow');
@@ -2375,7 +2385,7 @@ final class StoreBrowser: ObservableObject {
               break;
             }
           } else if (profile.identity === 'pageURL') {
-            const id = bunningsPageProductID();
+            const id = pageProductID();
             const tile = deepClosest(control, profile.containerSelector);
             const name = profileName(document, profile);
             // Page identity is permitted only for an explicitly scoped detail
@@ -2806,12 +2816,12 @@ final class StoreBrowser: ObservableObject {
         const observedBefore = quantity(tile);
         const explicitEmptyStatus = tile && deepQueryAll(tile, rules.emptyStatusSelector)
           .some(status => normalize(status.textContent) === normalize(rules.emptyStatusText));
-        // The trusted click is captured before Woolworths handles it. Its
-        // dedicated Add control is explicit evidence of the zero-quantity state,
-        // even when the mobile button's visible text differs from its accessible
-        // label (or is rendered inside another shadow root).
-        const notInTrolley = explicitEmptyStatus || (config.id === 'woolworths' && isAddControl(control)) ||
-           (usesScopedProductIdentity && isAddControl(control));
+        // The trusted click is captured before the store handles it. For
+        // stores that configure it, the dedicated Add control is explicit
+        // evidence of the zero-quantity state, even when the mobile button's
+        // visible text differs from its accessible label (or is rendered
+        // inside another shadow root).
+        const notInTrolley = explicitEmptyStatus || ((rules.addControlAsZeroEvidence || usesScopedProductIdentity) && isAddControl(control));
         const before = observedBefore === null && notInTrolley ? 0 : observedBefore;
         if (!id || before === null) {
           post('automationUnavailable', { capability: 'cartDetection', reason: !id ? 'productIdUnavailable' : 'quantityUnavailable', scope: 'interaction' });
@@ -3116,7 +3126,7 @@ final class StoreBrowser: ObservableObject {
                 injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         }
         configuration.userContentController.add(coordinator, contentWorld: world, name: "listRunner")
-        if store.id == .tesco, store.capabilities.cartDetection {
+        if store.loginReplay != nil, store.capabilities.cartDetection {
             configuration.userContentController.add(coordinator, contentWorld: .page, name: "listRunnerLoginReplay")
         }
         if store.capabilities.cartDetection, let data = try? JSONEncoder().encode(store), let json = String(data: data, encoding: .utf8) {
@@ -3432,22 +3442,31 @@ final class StoreBrowser: ObservableObject {
                 return
             }
             loginReplay = replay
-            loginReplayState = StoreLoginReplay.isAuthentication(url) ? .awaitingReturn : .awaitingReceipt
+            loginReplayState = replay.isAuthentication(url) ? .awaitingReturn : .awaitingReceipt
             return
         }
         guard interactionEnabled, !siteVerificationRequired, storeRecovery == nil,
-              StoreLoginReplay.isAuthentication(url), let activeCandidate,
+              let replayConfiguration = store.loginReplay,
+              replayConfiguration.authPathPrefixes.contains(where: { prefix in
+                  url.path == prefix || url.path.hasPrefix(prefix + "/")
+              }), let activeCandidate,
               now <= activeCandidate.deadline, let sourceURL = candidatePageURL,
               var replay = StoreLoginReplay(store: store, productID: activeCandidate.productID,
                                            context: loginReplayContext, nonce: UUID().uuidString,
                                            sourceURL: sourceURL, now: now),
               replay.visit(url, store: store, context: loginReplayContext, now: now),
               let components = URLComponents(url: sourceURL, resolvingAgainstBaseURL: false),
-              let host = sourceURL.host,
-              let data = try? JSONSerialization.data(withJSONObject: [
+              let host = sourceURL.host else { return }
+        let canonicalPath = replay.configuration.pathReplacements.reduce(components.path) { partial, pair in
+            partial.replacingOccurrences(of: pair[0], with: pair[1])
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: [
                 "productID": replay.productID, "nonce": replay.nonce, "host": host,
-                "path": components.path.replacingOccurrences(of: "/groceries/en-GB/", with: "/shop/en-GB/"),
-                "search": components.percentEncodedQuery.map { "?" + $0 } ?? ""
+                "path": canonicalPath,
+                "search": components.percentEncodedQuery.map { "?" + $0 } ?? "",
+                "operationName": replay.configuration.operationName,
+                "resultField": replay.configuration.resultField,
+                "pathReplacements": replay.configuration.pathReplacements
               ]), let json = String(data: data, encoding: .utf8) else { return }
         let script = WKUserScript(source: "window.__listRunnerReplayRule = \(json);\n" + Self.loginReplayObserver,
                                   injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
@@ -3468,7 +3487,7 @@ final class StoreBrowser: ObservableObject {
     }
 
     private func receiveLoginReplay(_ message: WKScriptMessage) {
-        guard store.id == .tesco, store.capabilities.cartDetection, interactionEnabled,
+        guard store.loginReplay != nil, store.capabilities.cartDetection, interactionEnabled,
               canPresentStore, storeRecovery == nil, !siteVerificationRequired,
               message.frameInfo.isMainFrame, message.webView === webView,
               message.frameInfo.securityOrigin.protocol == "https",
@@ -3609,132 +3628,6 @@ final class StoreBrowser: ObservableObject {
         loadStoreURL(latestRequestedSearchURL ?? store.homepage, scrollResults: latestRequestedSearchURL != nil)
     }
 
-    #if false // Replaced by StoreDefinition.addedColor; retained temporarily for source-history clarity.
-    private func discoverStoreBrand(from pageURL: URL) {
-        // Never inspect or fetch visual assets while on the separately trusted
-        // Coles identity provider; branding is derived only from the storefront.
-        guard store.allows(pageURL), !uiTestMode else { return }
-        // Do not retain a colour derived from a previous storefront page when the
-        // current page cannot provide a trustworthy logo.
-        // A cached gradient appears immediately on later runs. Recalculate only
-        // when the store has no cached, logo-derived colour yet.
-        guard addedStatusGradient == nil else { return }
-        let script = #"""
-        (() => {
-          const labelPattern = /logo|coles|woolworths/i;
-          const header = document.querySelector('header, [role="banner"]');
-          if (!header) return null;
-          const image = Array.from(header.querySelectorAll('img')).find(image => {
-            // Do not use the image URL as a signal: product and promotional
-            // image CDN URLs often contain the retailer name too.
-            const label = `${image.alt || ''} ${image.getAttribute('aria-label') || ''} ${image.className || ''} ${image.id || ''}`;
-            return labelPattern.test(label) && image.naturalWidth > 0 && image.naturalHeight > 0;
-          });
-          if (image) return { imageURL: image.currentSrc || image.src };
-          const logo = header.querySelector('[aria-label*="logo" i], [class*="logo" i], [id*="logo" i], [aria-label*="coles" i], [aria-label*="woolworths" i]');
-          const coloured = logo?.querySelector?.('[fill]:not([fill="none"])') || logo?.querySelector?.('svg *') || logo;
-          const fill = coloured ? getComputedStyle(coloured).fill : null;
-          return fill && fill !== 'none' ? { cssColor: fill } : null;
-        })()
-        """#
-        webView.evaluateJavaScript(script) { [weak self] result, _ in
-            guard let self, let candidate = result as? [String: Any] else { return }
-            if let cssColor = candidate["cssColor"] as? String, let color = Self.color(css: cssColor) {
-                self.setAddedStatusGradient(from: color)
-                return
-            }
-            guard let source = candidate["imageURL"] as? String,
-                  let imageURL = URL(string: source, relativeTo: pageURL)?.absoluteURL,
-                  imageURL.scheme?.lowercased() == "https", imageURL.user == nil,
-                  imageURL.password == nil, imageURL.port == nil || imageURL.port == 443 else { return }
-            self.brandColorTask?.cancel()
-            self.brandColorTask = Task { [weak self] in
-                guard let self else { return }
-                do {
-                    let (data, response) = try await URLSession.shared.data(from: imageURL)
-                    guard !Task.isCancelled, data.count <= 2_000_000,
-                          let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                          let color = Self.dominantLogoColor(in: data) else { return }
-                    guard self.webView.url?.host?.lowercased() == pageURL.host?.lowercased() else { return }
-                    self.setAddedStatusGradient(from: color)
-                } catch is CancellationError {
-                    return
-                } catch {
-                    return
-                }
-            }
-        }
-    }
-
-    private static func dominantLogoColor(in data: Data) -> UIColor? {
-        guard let image = UIImage(data: data)?.cgImage else { return nil }
-        let width = 48, height = 48, bytesPerPixel = 4
-        var pixels = [UInt8](repeating: 0, count: width * height * bytesPerPixel)
-        guard let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8,
-                                      bytesPerRow: width * bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.interpolationQuality = .medium
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        var buckets: [Int: (count: Int, red: Int, green: Int, blue: Int)] = [:]
-        for offset in stride(from: 0, to: pixels.count, by: bytesPerPixel) {
-            let red = Int(pixels[offset]), green = Int(pixels[offset + 1]), blue = Int(pixels[offset + 2]), alpha = Int(pixels[offset + 3])
-            let maximum = max(red, green, blue), minimum = min(red, green, blue)
-            // Exclude transparent, black/white and low-saturation background pixels.
-            guard alpha > 220, maximum > 55, maximum - minimum > 45 else { continue }
-            let key = ((red >> 4) << 8) | ((green >> 4) << 4) | (blue >> 4)
-            var bucket = buckets[key] ?? (0, 0, 0, 0)
-            bucket.count += 1; bucket.red += red; bucket.green += green; bucket.blue += blue
-            buckets[key] = bucket
-        }
-        guard let winner = buckets.values.max(by: { $0.count < $1.count }), winner.count >= 4 else { return nil }
-        return UIColor(red: CGFloat(winner.red) / CGFloat(winner.count * 255),
-                       green: CGFloat(winner.green) / CGFloat(winner.count * 255),
-                       blue: CGFloat(winner.blue) / CGFloat(winner.count * 255), alpha: 1)
-    }
-
-    private static func color(css: String) -> UIColor? {
-        let numbers = css.components(separatedBy: CharacterSet.decimalDigits.inverted)
-            .compactMap { Int($0) }
-        guard numbers.count >= 3 else { return nil }
-        return UIColor(red: CGFloat(numbers[0]) / 255, green: CGFloat(numbers[1]) / 255,
-                       blue: CGFloat(numbers[2]) / 255, alpha: 1)
-    }
-
-    private static func addedGradient(from color: UIColor) -> [Color] {
-        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-        guard color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
-            return [Color(uiColor: color), Color(uiColor: color)]
-        }
-        let rich = UIColor(hue: hue, saturation: max(0.55, saturation), brightness: max(0.42, brightness * 0.76), alpha: 1)
-        let light = UIColor(hue: hue, saturation: min(1, max(0.45, saturation * 0.82)), brightness: min(0.90, max(0.58, brightness * 1.08)), alpha: 1)
-        return [Color(uiColor: rich), Color(uiColor: light)]
-    }
-
-    private func setAddedStatusGradient(from color: UIColor) {
-        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-        guard color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
-            addedStatusGradient = [Color(uiColor: color), Color(uiColor: color)]
-            cacheBrandGradient([color, color])
-            return
-        }
-        let rich = UIColor(hue: hue, saturation: max(0.55, saturation), brightness: max(0.42, brightness * 0.76), alpha: 1)
-        let light = UIColor(hue: hue, saturation: min(1, max(0.45, saturation * 0.82)), brightness: min(0.90, max(0.58, brightness * 1.08)), alpha: 1)
-        addedStatusGradient = [Color(uiColor: rich), Color(uiColor: light)]
-        cacheBrandGradient([rich, light])
-    }
-
-    private func cacheBrandGradient(_ colors: [UIColor]) {
-        guard colors.count == 2 else { return }
-        func components(of color: UIColor) -> [CGFloat]? {
-            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-            return color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) ? [red, green, blue] : nil
-        }
-        guard let primary = components(of: colors[0]), let secondary = components(of: colors[1]),
-              let data = try? JSONEncoder().encode(StoredBrandGradient(primary: primary, secondary: secondary)) else { return }
-        UserDefaults.standard.set(data, forKey: brandGradientDefaultsKey)
-    }
-    #endif
 
     private static func addedGradient(for color: StoreDefinition.AddedColor) -> [Color] {
         let base = UIColor(red: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255,
@@ -3977,7 +3870,7 @@ final class StoreBrowser: ObservableObject {
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "listRunner", contentWorld: automationWorld)
-        if store.id == .tesco {
+        if store.loginReplay != nil {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "listRunnerLoginReplay", contentWorld: .page)
         }
         webView.configuration.userContentController.removeAllUserScripts()

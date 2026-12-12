@@ -68,7 +68,7 @@ def validate(config):
         automation = config.get('automationSchemaVersion')
         if type(automation) is not int or automation not in (2, 3, 4, 5):
             errors.append('Unsupported automation schema version')
-    optional = {'brandColors'} | ({'productSelection'} if version == 8 else set())
+    optional = {'brandColors', 'navigationHosts', 'requiredPathPrefix', 'loginReplay'} | ({'productSelection'} if version == 8 else set())
     if not required.issubset(config) or set(config) - required - optional:
         errors.append('Missing or unknown store configuration fields')
     if 'productSelection' in config:
@@ -90,6 +90,35 @@ def validate(config):
                         raise ValueError('selectors')
             except (ValueError, TypeError, re.error):
                 errors.append('Product selection needs bounded selectors and a one-capture product URL pattern')
+    nav_hosts = config.get('navigationHosts')
+    declared_hosts = config.get('allowedHosts') if isinstance(config.get('allowedHosts'), list) else []
+    if nav_hosts is not None and (not isinstance(nav_hosts, list) or not nav_hosts or
+            any(not isinstance(h, str) or not re.fullmatch(r'[a-z0-9]+(?:[.-][a-z0-9]+)+', h) for h in nav_hosts) or
+            len(nav_hosts) != len(set(nav_hosts)) or set(nav_hosts) & set(declared_hosts)):
+        errors.append('navigationHosts must be distinct exact browsing-only hosts disjoint from allowedHosts')
+    prefix = config.get('requiredPathPrefix')
+    if prefix is not None and (not isinstance(prefix, str) or not prefix.startswith('/') or
+            not prefix.endswith('/') or len(prefix.encode('utf-8')) > 128 or '\\' in prefix or '%' in prefix):
+        errors.append('requiredPathPrefix must be a bounded slash-delimited path prefix')
+    replay = config.get('loginReplay')
+    if replay is not None:
+        def _prefixes(value):
+            return (isinstance(value, list) and len(value) > 0 and len(set(value)) == len(value) and
+                    all(isinstance(p, str) and p.startswith('/') and len(p.encode('utf-8')) <= 256 for p in value))
+        def _name(value):
+            return isinstance(value, str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', value)
+        caps = config.get('capabilities') or {}
+        if (not isinstance(replay, dict) or
+                set(replay) != {'authPathPrefixes', 'storefrontPathPrefixes', 'pathReplacements', 'operationName', 'resultField'} or
+                not _prefixes(replay.get('authPathPrefixes')) or
+                not _prefixes(replay.get('storefrontPathPrefixes')) or
+                not isinstance(replay.get('pathReplacements'), list) or
+                any(not isinstance(pair, list) or len(pair) != 2 or not pair[0] or not pair[1] or
+                    any(not isinstance(s, str) or len(s.encode('utf-8')) > 256 for s in pair)
+                    for pair in replay.get('pathReplacements') or []) or
+                not _name(replay.get('operationName')) or not _name(replay.get('resultField')) or
+                caps.get('cartDetection') is not True):
+            errors.append('loginReplay needs bounded route prefixes, path replacement pairs and GraphQL names, with cart detection on')
     if not isinstance(config.get('displayName'), str) or not config['displayName'].strip():
         errors.append('Display name must be nonempty text')
     color = config.get('addedColor')

@@ -10,6 +10,8 @@
   "capabilities": {"search": true, "cartDetection": true, "cartUndo": false},
   "cart": {
     "strategy": "profiled", "identityStrategy": "capturedURLComponent",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "[data-testid='product-card-content']", "linkSelector": "a[href*='/products/']",
     "productURLPattern": "^/products/([A-Za-z0-9_-]{1,256})/?$",
     "addSelector": "button[data-testid='product-card-actions']", "addLabelPatterns": ["^add to cart(?:\\s*added)?$"],

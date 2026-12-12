@@ -18,7 +18,8 @@ function fixture({ auth = false, delayedClient = false } = {}) {
   const client = { mutate(...args) { calls.push({ receiver: this, args }); return promise; } };
   const orchestrator = { resolveProps() { return { client }; } };
   const location = { protocol: 'https:', hostname: 'www.tesco.com', pathname: auth ? '/account/auth/en-GB/login' : '/shop/en-GB/search', search: '?query=milk' };
-  const window = { __listRunnerReplayRule: { productID: id, nonce: 'intent-nonce', host: 'www.tesco.com', path: '/shop/en-GB/search', search: '?query=milk' },
+  const window = { __listRunnerReplayRule: { productID: id, nonce: 'intent-nonce', host: 'www.tesco.com', path: '/shop/en-GB/search', search: '?query=milk',
+    operationName: 'UpdateBasket', resultField: 'basket', pathReplacements: [['/groceries/en-GB/', '/shop/en-GB/']] },
     webkit: { messageHandlers: { listRunnerLoginReplay: { postMessage: value => messages.push(JSON.parse(JSON.stringify(value))) } } } };
   if (!delayedClient) window.Orchestrator = orchestrator;
   const context = vm.createContext({ window, location, Date: { now: () => now } });

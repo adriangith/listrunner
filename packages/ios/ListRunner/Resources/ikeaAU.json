@@ -7,6 +7,7 @@
   "serviceArea": {"countryCodes": ["AU"]},
   "homepage": "https://www.ikea.com/au/en/",
   "allowedHosts": ["www.ikea.com", "ikea.com"],
+  "requiredPathPrefix": "/au/en/",
   "search": {"strategy": "urlTemplate", "template": "https://www.ikea.com/au/en/search/?q={query}", "resultsSelector": "[data-testid='plp-product-card']", "resultsTopOffset": 120},
   "addedColor": {"red": 0, "green": 88, "blue": 163},
   "brandColors": {"primary": {"red": 0, "green": 88, "blue": 163}, "highlight": {"red": 255, "green": 219, "blue": 0}},
@@ -25,6 +26,9 @@
   },
   "cart": {
     "strategy": "verifiedCartSnapshot", "identityStrategy": "numericURLSuffix",
+    "identityPattern": "^\\d{8}$",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "[data-testid='plp-product-card'],[data-testid='listing-product-card']",
     "linkSelector": "a[href*='/au/en/p/']",
     "productURLPattern": "^/au/en/p/[a-z0-9-]*-(\\d{8})/?$",
@@ -37,11 +41,11 @@
       {"id": "product-card", "scope": "productCard", "identity": "cardLink",
        "containerSelector": "[data-testid='plp-product-card'],[data-testid='listing-product-card']",
        "titleSelector": "a[aria-label]", "addSelector": "button[aria-label^='Add '][aria-label$=' to cart']",
-       "addLabelPatterns": ["^add \".+\" to cart$"], "confirmation": "cartSnapshot", "confirmationWindowMS": 15000},
+       "addLabelPatterns": ["^add \".+\" to cart$"], "confirmation": "cartSnapshot", "confirmationWindowMS": 15000, "identityAttribute": "data-product-number", "draftQuantityLabelPattern": "quantity"},
       {"id": "product-page", "scope": "productPage", "identity": "pageURL",
        "containerSelector": ".js-add-to-cart-section", "titleSelector": "h1",
        "addSelector": "button[aria-label='Add to bag']", "addLabelPatterns": ["^add to bag$"],
-       "confirmation": "cartSnapshot", "confirmationWindowMS": 15000}
+       "confirmation": "cartSnapshot", "confirmationWindowMS": 15000, "identityAttribute": "data-product-number", "draftQuantityLabelPattern": "quantity"}
     ],
     "snapshot": {
       "path": "/au/en/shoppingcart/", "rowSelector": "main [itemtype='http://schema.org/Product']",
@@ -49,7 +53,11 @@
       "quantitySelector": "input[aria-label^='Enter quantity of ']",
       "emptySelector": "main h1", "emptyText": "Your shopping bag is empty",
       "decrementSelector": "button[aria-label^='Decrease quantity of ']",
-      "removeSelector": "button[aria-label^='Remove ']"
+      "removeSelector": "button[aria-label^='Remove ']",
+      "articleLabelPattern": "^Product article number (\\d{3})\\.(\\d{3})\\.(\\d{2})$",
+      "badgeSelector": "a[data-tracking-label=\"shopping-cart\"]",
+      "badgeCountPattern": "^Shopping bag, (\\d+) items?$",
+      "badgeEmptyLabel": "Shopping bag"
     }
   }
 }
