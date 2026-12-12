@@ -83,6 +83,57 @@ struct RecoveryTests {
               "dragging across store boundaries cannot transfer or lose items")
         check(ShoppingLists.reorderedIDs(reorderInput, moving: [reorderA], before: reorderA) == nil,
               "dropping onto a moving item is ignored")
+        // Arrange by aisle: item classification is offline phrase matching,
+        // longest match wins, and unknowns fall to Other.
+        check(ItemAisleClassifier.aisle(forItemNamed: "milk") == .dairyEggs
+              && ItemAisleClassifier.aisle(forItemNamed: "2L milk") == .dairyEggs
+              && ItemAisleClassifier.aisle(forItemNamed: "eggs") == .dairyEggs
+              && ItemAisleClassifier.aisle(forItemNamed: "bread") == .bakery
+              && ItemAisleClassifier.aisle(forItemNamed: "apples") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "banana bread") == .bakery,
+              "aisle classifier recognises everyday items and quantities")
+        check(ItemAisleClassifier.aisle(forItemNamed: "frozen peas") == .frozen
+              && ItemAisleClassifier.aisle(forItemNamed: "peas") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "tomato sauce") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "tomato") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "canned tuna") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "tuna") == .meatSeafood
+              && ItemAisleClassifier.aisle(forItemNamed: "smoked salmon") == .deli
+              && ItemAisleClassifier.aisle(forItemNamed: "ice cream") == .frozen
+              && ItemAisleClassifier.aisle(forItemNamed: "chicken nuggets") == .frozen,
+              "longest aisle phrase wins over shorter generic matches")
+        check(ItemAisleClassifier.aisle(forItemNamed: "500 g penne pasta") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "egg noodles") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "eggplant") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "hamburger buns") == .bakery
+              && ItemAisleClassifier.aisle(forItemNamed: "orange juice") == .drinks
+              && ItemAisleClassifier.aisle(forItemNamed: "toilet rolls") == .household
+              && ItemAisleClassifier.aisle(forItemNamed: "dog food") == .petSupplies
+              && ItemAisleClassifier.aisle(forItemNamed: "screws") == .hardwareGarden
+              && ItemAisleClassifier.aisle(forItemNamed: "something unrecognised") == .other
+              && ItemAisleClassifier.aisle(forItemNamed: "") == .other,
+              "aisle classifier handles packaged names and unknowns safely")
+        check(ItemAisleOrder.resolvedOrder(savedRawValue: "") == ItemAisle.reorderableOrder
+              && ItemAisleOrder.resolvedOrder(savedRawValue: "dairyEggs,produce") ==
+                  [.dairyEggs, .produce] + ItemAisle.reorderableOrder.filter { $0 != .dairyEggs && $0 != .produce }
+              && ItemAisleOrder.resolvedOrder(savedRawValue: "bogus,produce,produce,other,notanaisle").first == .produce
+              && !ItemAisleOrder.resolvedOrder(savedRawValue: "other,produce").contains(.other),
+              "saved aisle order resolves defensively with Other pinned out")
+        check(ItemAisleOrder.encode([.dairyEggs, .other, .produce]) == "dairyEggs,produce"
+              && ItemAisleOrder.moved([.produce, .bakery, .dairyEggs], from: IndexSet(integer: 2), to: 0)
+                  == [.dairyEggs, .produce, .bakery]
+              && ItemAisleOrder.moved([.produce], from: IndexSet(integer: 9), to: 0) == [.produce],
+              "aisle order encodes without Other and moves safely")
+        check(ListArrangeMode(rawValue: "mine") == .myOrder && ListArrangeMode(rawValue: "aisle") == .byAisle
+              && ListArrangeMode(rawValue: "bogus") == nil
+              && ItemAisleOrder.modeKey(listID: reorderA) == "aisleSortMode.v1." + reorderA.uuidString
+              && ItemAisleOrder.orderKey(listID: reorderA) == "aisleOrder.v1." + reorderA.uuidString,
+              "per-list arrangement modes and preference keys are stable")
+        check(ShoppingLists.refilledOrder([reorderA, reorderB, reorderC], groupOrder: [reorderC, reorderA])
+              == [reorderC, reorderB, reorderA]
+              && ShoppingLists.refilledOrder([reorderA, reorderB], groupOrder: [foreignID]) == nil
+              && ShoppingLists.refilledOrder([reorderA, reorderB], groupOrder: [reorderA, reorderA]) == nil,
+              "within-aisle drags refill only that aisle's saved-order slots")
         let addData = try ShoppingLists.open(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
         let addContext = addData.mainContext
         addContext.autosaveEnabled = false

@@ -18,6 +18,7 @@ xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx14.0" \
 xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx14.0" \
   "$base/ListRunner/ShoppingModels.swift" \
   "$base/ListRunner/ShoppingLists.swift" \
+  "$base/ListRunner/ItemAisle.swift" \
   "$base/ListRunner/PaprikaReminders.swift" \
   "$base/ListRunner/IngredientQuantity.swift" \
   "$base/ListRunner/IngredientParseResult.swift" \
