@@ -151,8 +151,13 @@ final class ShareViewController: UIViewController {
                 let bold = font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true
                     || weight >= UIFont.Weight.semibold.rawValue
                 let spacing = (attributes[.paragraphStyle] as? NSParagraphStyle)?.paragraphSpacingBefore ?? 0
+                // Apps that share formatted text (for example an
+                // OurGroceries list sent by email) can show crossed-off
+                // items with strikethrough instead of a checkbox marker.
+                let struckThrough = (attributes[.strikethroughStyle] as? NSNumber)?.intValue ?? 0
                 styles.append(ShareTextDecoding.ParagraphStyle(
-                    fontSize: font.map { Double($0.pointSize) }, isBold: bold, spacingBefore: spacing))
+                    fontSize: font.map { Double($0.pointSize) }, isBold: bold, spacingBefore: spacing,
+                    isStruckThrough: struckThrough != 0))
             }
             characterOffset += line.utf16.count
             if index < lines.count - 1 { characterOffset += 1 }

@@ -48,6 +48,88 @@ the unsigned run: 4 failed / 0 passed, crash reports on the Mac).
 rerun, any on-device behaviour, and every proposal\u2019s usability. No
 TestFlight, signing-identity, App Store Connect, retailer-login or
 iPhone-install action was taken.
+## Arrange by aisle (11 December 2026)
+
+Branch `arrange-by-aisle`. Implementation commit
+`c7f49e51d81df99218f0fe242b7999bc1aace53c`; this entry follows in a validation
+commit. Todo: “Add ability to arrange by isle”. Specification in `plan.md` →
+Arrange by aisle (written before implementation); behaviour summary in
+`packages/ios/README.md` → Arrange by aisle.
+
+**What changed.** Every individual list (store, Inbox, separate shared list)
+gains a Sort menu in the trailing toolbar group (before Settings) with `My
+order` (default, unchanged flat list under `Items`) and `By aisle` (items
+grouped under aisle headers). Thirteen item aisles (`ItemAisle.swift`):
+Produce, Bakery, Meat & Seafood, Deli, Dairy & Eggs, Frozen, Pantry, Snacks &
+Sweets, Drinks, Health & Beauty, Household, Pet Supplies, Hardware & Garden,
+and Other pinned last. `ItemAisleClassifier` assigns an aisle from the item
+name by longest word-boundary phrase match over curated per-aisle phrase
+tables (1,113 phrases before plural variants; case/diacritic-insensitive),
+computed at display time — no stored aisle field, no SwiftData schema change,
+no retailer aisle numbers, no network. `Order Aisles…` opens a sheet with
+native drag handles for every reorderable aisle (Other is not listed),
+Move up/down accessibility actions, immediate per-list saving, and Reset to
+Default Order. Dragging an item inside its aisle refills only that aisle's
+slots in My order (`ShoppingLists.refilledOrder`). Mode and order persist per
+list ID in app preferences (`aisleSortMode.v1.<listID>`,
+`aisleOrder.v1.<listID>`), resolve defensively, never sync, and are swept by
+prefix on confirmed Reset Local Data. All items grouping, the shopping
+queue, widgets and Siri read-back still use My order. Old behaviour with the
+default arrangement is byte-for-byte the previous list presentation.
+
+**Evidence.**
+
+- Linux offline: `test-bundled-resources.py` 9 tests OK,
+  `test-store-categories.py` 2 OK, `test-store-expansion.py` 3 OK. A Python
+  port of the classifier matching over the extracted Swift phrase tables
+  (development check only, not shipped) classified 78/78 spot cases after
+  adding bare `corn`/`bleach` phrases.
+- Mac build: `build-for-testing` (generic iOS Simulator destination,
+  derived data outside the checkout, dedicated `arrange-by-aisle`
+  iPhone 18 Pro / iOS 27.2 simulator) — **TEST BUILD SUCCEEDED, 0 errors**.
+  The first build started before the lead note that macOS has no `flock(1)`,
+  so it ran unlocked; every later Xcode job used the Python `fcntl` slot
+  lock (same `~/listrunner-locks/slot{1,2}.lock` files), with the simulator
+  booted only inside the locked command and shut down as its last step.
+- Bundled resources: `verify-bundled-resources.py` — PASS, all 35 JSON and 1
+  JavaScript resources byte-match canonical files, no legacy `-v2` copies.
+- Native checks: `bash tests/run-recovery-tests.sh` — **PASS: 2028 native
+  recovery, reset-boundary and diagnostics checks** (includes new checks for
+  classification, longest-match wins, defensive saved-order resolution,
+  encoding/moves, preference keys, and within-aisle slot refill; in-memory
+  stores only).
+- UI tests (sharded runner, single dedicated simulator): the first combined
+  run crashed in test-runner preparation under extreme parallel load
+  (xcresult: 0 passed, 1 failed, no test executed — infrastructure, verified
+  from the xcresult rather than the shard counter). Rerun of the new test
+  alone: **PASS 1/1** — `testStoreProductAisleOrderGroupsItemsAndPersists`
+  (136.85 s). It proves default My order, grouping under Produce/Bakery/
+  Dairy & Eggs/Other in default order, the Order Aisles sheet (reorderable
+  rows only, Other absent, Reset, Done), return to My order, and persistence
+  across relaunch. Seeded DEBUG fixture items only (`milk`, `apples`,
+  `bread`, `eggs` via `LISTRUNNER_UI_TEST_AISLE_ITEMS`, plus the standard
+  Coles fixture item as Other); no typing, no retailer contact.
+  Toolbar regression (same locked setup):
+  `testAllItemsFilterToolbarHasAccessibleTargetsAndSelection` **passed**;
+  `testAllItemsFilterToolbarAtAccessibilityTextSize` failed before running
+  assertions — “Failed to get background assertion … Timed out while
+  acquiring” under the same extreme load — so that variant is unverified
+  here, not a product assertion failure.
+
+**Outstanding / unverified.**
+
+- OpenPencil proposal page: the desktop app was not connected when built
+  (`list_documents` reported no open document), so no page was added; the
+  brief made it conditional on reachability. The sheet follows the native
+  grouped-list style of the existing proposal pages. Add the page when the
+  app is available.
+- The Order Aisles drag gesture itself is not driven by UI test (sheet
+  open/reset/done and the underlying move logic are covered; Move up/down
+  accessibility actions are provided for VoiceOver). Physical-device and
+  VoiceOver pass outstanding.
+- Classification is a curated heuristic by design: unrecognised or ambiguous
+  names land in Other rather than guessing. No live-store aisle data exists
+  or is fetched.
 
 ## Paprika export copy removal; stale import notice on share open (11 December 2026)
 
@@ -4805,3 +4887,104 @@ still OFF; no entitlement changes.
   deletions this person may not be permitted to make in a foreign zone),
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
+
+## Default import source toggle and OurGroceries share handling (11 December 2026)
+
+Branch `import-default-source-ourgroceries` (PR #32) from `main`
+(`c0abbcb`); code reviewed at `b876b02`. No merge yet.
+
+- **Default import source.** The `Import items` chooser and the Reminders
+  instructions gain a **Use Apple Reminders as my default import source**
+  toggle (footer: it can be changed later in Settings). On sets the
+  existing remembered-source preference (`groceryImportSource.v1`)
+  immediately; off clears it. A successful committed import still
+  remembers the source, and a failed import without the toggle still
+  remembers nothing. Settings → Importing gains a **Default import
+  source** picker (**Choose each time** / **Apple Reminders**) to change
+  or clear the default. With a default set, pressing Import triggers
+  Apple Reminders straight away via the existing immediate-import path.
+  The non-importing share-sheet help row can never be the default.
+- **OurGroceries.** Research (vendor user guide/FAQ): on iOS a list is
+  sent from the app's Share button as text (email/message), grouped by
+  category with crossed-off items in their own section; the website
+  export is a ZIP/XLSX/JSON download, which ListRunner cannot ingest
+  (no file import), so no exporter was added and no OurGroceries
+  account or network access is used. `ShareTextParser` now starts
+  category headings (known names and short `Heading:` lines), a
+  `Crossed off` heading and its items, checked lines
+  (`☑`/`✓`/`- [x]`) and strikethrough-styled lines unticked in the
+  share review; ordinary Paprika/Notes lists are unchanged. The
+  chooser help names OurGroceries.
+- **Checks (Mac, own worktree at `b876b02`, own cloned simulator
+  `import-default-source-ourgroceries`, shut down after each run):**
+  parser suite — all 162 parser fixtures, 884 dictionary aliases and
+  focused parser regressions passed, including new OurGroceries-style
+  fixtures (fixture text only); recovery suite — PASS 2024 native
+  checks, 0 failures (run twice), including new default set/clear
+  checks; simulator build — **BUILD SUCCEEDED**, 0 `error:` lines;
+  bundled-resource verifier — PASS, all 35 JSON and 1 JavaScript
+  resources match canonical files, no legacy `-v2` resources.
+  Focused UI tests: `testPaprikaDefaultImportSourceCanBeSetAndCleared`
+  passed (817s under heavy Mac load) and
+  `testPaprikaGuidedImportReturnsWithGroceriesAndPersists` passed
+  (677s). Earlier combined-run failures were load flakes in shared
+  setup, not the change: one run never started the test runner
+  (AX-loaded timeout after 824s at load ~950 with seven booted
+  simulators), and in the next run the new test failed at `setUp`'s
+  `setStoreVisibility` 3-second waiter (StoreSelectionTests:1114 at
+  t=185.69s, before the test body) while
+  `testPaprikaSourceSetupCanBeCancelledAndReopenedFromSettings` failed
+  on a scrambled typed draft (`Driesft groce`). Linux offline suites:
+  `test-bundled-resources.py` 9 OK, `test-release-metadata.py` 6 OK,
+  `test-store-expansion.py` 3 OK.
+- **Not verified:** the exact live OurGroceries share text on a device
+  (fixtures model the documented category/crossed-off layout; a device
+  check may require wording adjustments); OpenPencil was not connected
+  this session, so the UI follows `plan.md` text rather than the design
+  document. No live Reminders list, retailer site, account, physical
+  device, TestFlight or App Store surface was touched. The cloned
+  simulator is left shut down under the branch name.
+## Hardcoded-store audit refactor (11 December 2026)
+
+Branch `refactor/store-hardcoded-audit` from `main` (`c0abbcb`); code
+tested at `e4a663f8b8bb9c5608fd574eeab58ad0eb71e964` (this VALIDATION-only
+commit sits on top). Pure refactor, no behaviour
+change: store-specific values previously compiled into Swift/JS keyed by
+store ID now live in the bundled store JSON (see the classified audit
+table in `docs/adding-a-store.md`). Native capability ceilings, the
+snapshot-engine allowlist, schema-feature gates, ID/quantity bounds and
+legacy Coles session handling intentionally stay native.
+
+- **Moved to configuration:** `navigationHosts`, `requiredPathPrefix`,
+  `loginReplay` (Tesco routes/canonicalisation/Apollo names +
+  `identityPattern` for IKEA/Waitrose shapes), cart
+  `confirmationWindowMS`/`ancestorTileFallback`/`addControlAsZeroEvidence`
+  (Woolworths), `scopedProductIdentity`/`stickyContainerSelector`/
+  `headingSelector` (Bunnings/Kmart), `quantityFallbackSelector`/
+  `identityAttributes` (every cart store), snapshot contract fields
+  (article label, badge selector/count/empty label, profile identity
+  attribute and draft-label pattern). Dead `#if false` brand-discovery
+  JS deleted.
+- **Checks (Linux):** Python suites — store-categories 2, store-expansion
+  3, bundled-resources 9, store-onboarding 21, release-metadata 6,
+  cloud-ci 12 (53 total, all OK). Node DOM suites against the real
+  bundled JSON configs (coles-add-detection, bigw, tesco-quantity,
+  profiled-expansion-cart, walgreens, ikea-cart-snapshot,
+  store-product-selection, results-scroll, store-inspection,
+  nightly-beta, tesco-login-replay): 576 pass, 0 fail. Swift suites do
+  not run on Linux (no swiftc/xcrun).
+- **Checks (Mac, dedicated cloned simulator booted only inside the
+  slot lock and shut down by the same command):** simulator build
+  `** BUILD SUCCEEDED **` (0 errors); bundled-resource verifier `PASS:
+  all 35 JSON and 1 JavaScript resources match canonical files; no
+  legacy -v2 resources`; native recovery suite `PASS: 2021 native
+  recovery, reset-boundary and diagnostics checks` (this suite caught
+  and now pins the full-string `identityPattern` match: ICU `$` also
+  matches before a trailing newline, which the old digit checks
+  rejected); parser suites (162 fixtures, 884 dictionary aliases),
+  regional search (195 checks), sync model (163) + sidecar (32) and
+  store-proof all PASS
+- **Not verified:** live retailer behaviour is unchanged by construction
+  (same values, same generic code) but no live retailer contact was made;
+  corrupt-JSON fallback colours/homepages remain the generated
+  registration mirrors documented as (b) in the audit.

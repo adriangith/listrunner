@@ -309,6 +309,17 @@ enum ShoppingLists {
         return remaining
     }
 
+    // By-aisle drag within one aisle: the group's slots in the list's saved
+    // order are refilled with the group's new order, so every other item
+    // keeps its relative position in My order.
+    static func refilledOrder(_ current: [UUID], groupOrder: [UUID]) -> [UUID]? {
+        let groupSet = Set(groupOrder)
+        guard groupSet.count == groupOrder.count,
+              current.filter({ groupSet.contains($0) }).count == groupOrder.count else { return nil }
+        var remaining = groupOrder[...]
+        return current.map { groupSet.contains($0) ? remaining.removeFirst() : $0 }
+    }
+
     enum AdditionPosition: Equatable, Sendable { case start, end }
 
     // SwiftData rollback can leave already-held @Model references showing their

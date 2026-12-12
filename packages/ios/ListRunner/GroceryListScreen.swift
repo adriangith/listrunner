@@ -802,6 +802,8 @@ private struct ListPageToolbar: ToolbarContent {
     var showSettings = true
     var grouping: Binding<AllItemsGrouping>?
     var groupingDisabled = false
+    var arrange: Binding<ListArrangeMode>?
+    var onOrderAisles: (() -> Void)? = nil
     var onShare: (() -> Void)? = nil
     let onSettings: () -> Void
 
@@ -810,6 +812,9 @@ private struct ListPageToolbar: ToolbarContent {
         // iOS 26+. Earlier versions retain their standard toolbar appearance.
         ToolbarItemGroup(placement: .topBarTrailing) {
             if showSettings {
+                if let arrange, let onOrderAisles {
+                    ListArrangeMenu(selection: arrange, onOrderAisles: onOrderAisles)
+                }
                 if let grouping {
                     AllItemsGroupingMenu(selection: grouping)
                         .disabled(groupingDisabled)
@@ -1210,6 +1215,35 @@ private struct AllItemsGroupingMenu: View {
             ? Text("Filter, grouped by store") : Text("Filter, grouped by category"))
         .accessibilityHint("Choose how to group all items")
         .accessibilityIdentifier("all-items-filter")
+    }
+}
+
+// Per-list arrangement (My order / By aisle), mirroring the All items Filter:
+// the current arrangement stays in the accessible label because native
+// toolbar menus may not forward accessibilityValue.
+private struct ListArrangeMenu: View {
+    @Binding var selection: ListArrangeMode
+    let onOrderAisles: () -> Void
+
+    var body: some View {
+        Menu {
+            Picker("Arrange list", selection: $selection) {
+                Text("My order").tag(ListArrangeMode.myOrder)
+                    .accessibilityIdentifier("list-arrange-my-order")
+                Text("By aisle").tag(ListArrangeMode.byAisle)
+                    .accessibilityIdentifier("list-arrange-by-aisle")
+            }
+            Divider()
+            Button("Order Aisles…", action: onOrderAisles)
+                .accessibilityIdentifier("list-order-aisles")
+        } label: {
+            Label("Sort", systemImage: "arrow.up.arrow.down")
+        }
+        .labelStyle(.iconOnly)
+        .accessibilityLabel(selection == .myOrder
+            ? Text("Sort, my order") : Text("Sort, by aisle"))
+        .accessibilityHint("Choose how this list is arranged")
+        .accessibilityIdentifier("list-arrange-filter")
     }
 }
 
@@ -2671,6 +2705,11 @@ struct GroceryListScreen: View {
     @AppStorage(GroceryImportSource.removeRemindersKey) private var removeRemindersAfterImport = true
     @AppStorage(GroceryImportSource.remindersListIDKey) private var remindersListID = ""
     @AppStorage(GroceryImportSource.remindersListNameKey) private var remindersListName = ""
+    // Per-list arrangement: the keys embed this list's ID (set in init below,
+    // one screen instance per list), so each list remembers its own choice.
+    @AppStorage("") private var arrangeModeRawValue = ListArrangeMode.myOrder.rawValue
+    @AppStorage("") private var aisleOrderRawValue = ""
+    @State private var showingAisleOrder = false
     @State private var showingRemindersListPicker = false
     // List sharing (step 4): confirmation dialog, copy warning, controller.
     @State private var shareOptionsPresented = false
@@ -2734,6 +2773,10 @@ struct GroceryListScreen: View {
         self.ownsNavigationStack = ownsNavigationStack
         self.offersAllItems = offersAllItems
         self.onListVisibilityChange = onListVisibilityChange
+        _arrangeModeRawValue = AppStorage(wrappedValue: ListArrangeMode.myOrder.rawValue,
+                                          ItemAisleOrder.modeKey(listID: owner.listID))
+        _aisleOrderRawValue = AppStorage(wrappedValue: "",
+                                         ItemAisleOrder.orderKey(listID: owner.listID))
         _browserHolder = StateObject(wrappedValue: OptionalStoreBrowser(owner.store.map { sessions.browser(for: $0) }))
     }
 
@@ -2741,6 +2784,27 @@ struct GroceryListScreen: View {
     private var storeID: StoreID? { owner.store }
     private var diagnostics: DiagnosticStore { browser?.diagnostics ?? sessions.diagnostics }
     private var items: [GroceryItem] { ShoppingLists.orderedItems(in: owner.listID, from: allItems) }
+    private var arrangeMode: ListArrangeMode {
+        ListArrangeMode(rawValue: arrangeModeRawValue) ?? .myOrder
+    }
+    private var aisleOrder: [ItemAisle] {
+        ItemAisleOrder.resolvedOrder(savedRawValue: aisleOrderRawValue)
+    }
+    // Non-empty aisles in saved order (Other pinned last), items inside each
+    // aisle keeping My order.
+    private var aisleSections: [(aisle: ItemAisle, items: [GroceryItem])] {
+        let grouped = Dictionary(grouping: items) { ItemAisleClassifier.aisle(forItemNamed: $0.name) }
+        var order = aisleOrder
+        if grouped[.other] != nil { order.append(.other) }
+        return order.compactMap { aisle in
+            grouped[aisle].map { aisleItems in
+                (aisle, aisleItems.sorted {
+                    let left = $0.sortPosition(in: owner.listID), right = $1.sortPosition(in: owner.listID)
+                    return left == right ? $0.id.uuidString < $1.id.uuidString : left < right
+                })
+            }
+        }
+    }
     private var selectedList: GroceryList? { lists.first { $0.id == owner.listID } }
     private var shoppingVisibleIDs: Set<StoreID> { sessions.shoppingAvailability.visibleIDs(in: visibility.visibleIDs) }
     private var orderedStores: [StoreDefinition] {
@@ -3014,29 +3078,31 @@ struct GroceryListScreen: View {
                                 }
                     }
 
-                    Section {
-                        if items.isEmpty {
+                    if items.isEmpty {
+                        Section {
                             ContentUnavailableView("Your list is empty", systemImage: owner == .inbox ? "tray" : "basket",
                                                    description: owner == .inbox
                                                     ? Text("Add items above. Move them to a store list when you know where to buy them.")
                                                     : Text("Add products above, then shop though them with ListRunner"))
                                 .padding(.vertical, 12)
-                        } else {
-                            groceryList(using: scrollProxy)
-                            ClearListButton(action: clearList)
-                             .confirmationDialog("Clear your list?", isPresented: $showingClearConfirmation,
-                                                 titleVisibility: .visible) {
-                                if addedCount > 0 {
-                                    Button("Clear Added", role: .destructive) { clearItems(addedOnly: true) }
-                                }
-                                Button("Clear All", role: .destructive) { clearItems(addedOnly: false) }
-                                Button("Cancel", role: .cancel) { }
-                            } message: {
-                                Text(storeClearConfirmationMessage)
+                        }
+                    } else if arrangeMode == .byAisle {
+                        ForEach(aisleSections, id: \.aisle) { section in
+                            Section {
+                                aisleItemRows(section.items, aisle: section.aisle, using: scrollProxy)
+                            } header: {
+                                Text(section.aisle.displayName)
+                                    .accessibilityIdentifier("aisle-header-\(section.aisle.rawValue)")
                             }
                         }
-                    } header: {
-                        if !items.isEmpty {
+                        Section {
+                            clearListButton()
+                        }
+                    } else {
+                        Section {
+                            groceryList(using: scrollProxy)
+                            clearListButton()
+                        } header: {
                             Text("Items", comment: "Section heading for shopping-list items at any retailer, not only groceries.")
                                 .accessibilityIdentifier("store-list-items-heading")
                         }
@@ -3139,10 +3205,22 @@ struct GroceryListScreen: View {
             }
             .toolbar {
                 ListPageToolbar(showSettings: !showingStoreWelcome,
+                                arrange: Binding(get: { arrangeMode },
+                                                 set: { arrangeModeRawValue = $0.rawValue }),
+                                onOrderAisles: {
+                                    arrangeModeRawValue = ListArrangeMode.byAisle.rawValue
+                                    showingAisleOrder = true
+                                },
                                 onShare: canShareList ? { shareOptionsPresented = true } : nil) {
                     groceryInputFocused = false
                     showingSettings = true
                 }
+            }
+            .sheet(isPresented: $showingAisleOrder) {
+                AisleOrderSheet(order: aisleOrder) { newOrder in
+                    aisleOrderRawValue = ItemAisleOrder.encode(newOrder)
+                }
+                .presentationDetents([.large])
             }
             .listSharingDialogs(
                 isOptionsPresented: $shareOptionsPresented,
@@ -3324,8 +3402,53 @@ struct GroceryListScreen: View {
         }
     }
 
+    @ViewBuilder private func clearListButton() -> some View {
+        ClearListButton(action: clearList)
+         .confirmationDialog("Clear your list?", isPresented: $showingClearConfirmation,
+                             titleVisibility: .visible) {
+            if addedCount > 0 {
+                Button("Clear Added", role: .destructive) { clearItems(addedOnly: true) }
+            }
+            Button("Clear All", role: .destructive) { clearItems(addedOnly: false) }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text(storeClearConfirmationMessage)
+        }
+    }
+
     private func groceryList(using scrollProxy: ScrollViewProxy) -> some View {
         ForEach(items) { item in
+            listRow(for: item, using: scrollProxy)
+        }
+        .onMove(perform: moveItems)
+    }
+
+    // By-aisle rows: dragging reorders only within this aisle (see moveAisleItems).
+    private func aisleItemRows(_ aisleItems: [GroceryItem], aisle: ItemAisle,
+                               using scrollProxy: ScrollViewProxy) -> some View {
+        ForEach(aisleItems) { item in
+            listRow(for: item, using: scrollProxy)
+        }
+        .onMove { source, destination in
+            moveAisleItems(aisle, from: source, to: destination)
+        }
+    }
+
+    private func moveAisleItems(_ aisle: ItemAisle, from source: IndexSet, to destination: Int) {
+        guard let section = aisleSections.first(where: { $0.aisle == aisle }) else { return }
+        var reordered = section.items
+        reordered.move(fromOffsets: source, toOffset: destination)
+        guard let newOrder = ShoppingLists.refilledOrder(items.map(\.id), groupOrder: reordered.map(\.id)) else { return }
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        for (position, id) in newOrder.enumerated() {
+            guard let item = byID[id] else { continue }
+            if let membership = item.membership(in: owner.listID) { membership.position = position }
+            if item.listID == owner.listID { item.position = position }
+        }
+        saveChanges()
+    }
+
+    private func listRow(for item: GroceryItem, using scrollProxy: ScrollViewProxy) -> some View {
             ShoppingListItemRow(name: item.name, quantity: item.displayQuantity,
                 alsoIn: joinedAlsoIn(item),
                 status: item.status, tint: storePrimaryColor,
@@ -3387,8 +3510,6 @@ struct GroceryListScreen: View {
                     : Color(uiColor: .secondarySystemGroupedBackground)
             )
             .listRowInsets(ListItemRowLayout.insets)
-        }
-        .onMove(perform: moveItems)
     }
 
     private func messageBanner(_ message: String) -> some View {
@@ -4477,6 +4598,70 @@ private struct AddDestinationSheet: View {
                 }
             }
         }
+    }
+}
+
+// Order Aisles… : arrange the aisles the way this list's store is walked.
+// Every move saves at once for this list only; Other always stays last.
+private struct AisleOrderSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var order: [ItemAisle]
+    @State private var editMode: EditMode = .active
+    let onChange: ([ItemAisle]) -> Void
+
+    init(order: [ItemAisle], onChange: @escaping ([ItemAisle]) -> Void) {
+        _order = State(initialValue: order)
+        self.onChange = onChange
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(order, id: \.self) { aisle in
+                        Text(aisle.displayName)
+                            .accessibilityIdentifier("aisle-order-row-\(aisle.rawValue)")
+                            .accessibilityAction(named: "Move up") { move(aisle, by: -1) }
+                            .accessibilityAction(named: "Move down") { move(aisle, by: 1) }
+                    }
+                    .onMove { source, destination in
+                        let updated = ItemAisleOrder.moved(order, from: source, to: destination)
+                        order = updated
+                        onChange(updated)
+                    }
+                } header: {
+                    Text("Aisles")
+                } footer: {
+                    Text("Drag the handles to arrange by aisle. Items that don't fit an aisle stay under Other at the end.")
+                }
+                Section {
+                    Button("Reset to Default Order", role: .destructive) {
+                        order = ItemAisle.reorderableOrder
+                        onChange(order)
+                    }
+                    .accessibilityIdentifier("aisle-order-reset")
+                }
+            }
+            .environment(\.editMode, $editMode)
+            .navigationTitle("Order Aisles")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("aisle-order-done")
+                }
+            }
+        }
+    }
+
+    private func move(_ aisle: ItemAisle, by offset: Int) {
+        guard let index = order.firstIndex(of: aisle) else { return }
+        let target = index + offset
+        guard order.indices.contains(target) else { return }
+        var updated = order
+        updated.swapAt(index, target)
+        order = updated
+        onChange(updated)
     }
 }
 

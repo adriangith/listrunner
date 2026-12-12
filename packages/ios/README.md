@@ -76,6 +76,48 @@ dismisses entry focus without clearing its draft or changing the add destination
 Grouping is disabled during editing; Settings remains available. Individual
 store lists, the leading chooser and native Back controls are unchanged.
 
+### Arrange by aisle (11 December 2026)
+
+Individual lists (a store list, Inbox, or a separate shared list) gain a Sort
+menu in the trailing toolbar group, before Settings, with two arrangements:
+**My order** (the default: saved list order under the `Items` heading, exactly
+as before) and **By aisle** (items grouped under aisle headers). The menu
+announces the current arrangement in its accessible label, like the All items
+Filter. All items grouping (By store / By category, which are retailer
+identity/category) is unchanged and has no aisle arrangement.
+
+By aisle groups items under the thirteen item aisles in `ItemAisle.swift` —
+Produce, Bakery, Meat & Seafood, Deli, Dairy & Eggs, Frozen, Pantry, Snacks &
+Sweets, Drinks, Health & Beauty, Household, Pet Supplies, Hardware & Garden,
+then Other pinned last. Only aisles containing items are shown. Items inside
+an aisle keep My order, and dragging within an aisle refills only that
+aisle's slots in the saved My order. `Order Aisles…` in the Sort menu opens a
+sheet (switching the list to By aisle if needed) with drag handles for every
+reorderable aisle, Move up/down accessibility actions, immediate saving, and
+Reset to Default Order; Other cannot be moved. Neither arrangement opens a
+retailer website or changes any cart.
+
+Classification is on-device only: `ItemAisleClassifier.aisle(forItemNamed:)`
+takes the longest word-boundary phrase match over curated per-aisle phrase
+tables (case/diacritic-insensitive, common plural variants), so `frozen peas`
+is Frozen, `tomato sauce` is Pantry, and unrecognised names fall to Other. It
+is computed from the current name at display time — no stored aisle field, no
+SwiftData schema change, no retailer aisle numbers or network calls. Renaming
+reclassifies; a multi-store item has the same aisle on every list; the manual
+ingredient parser and dictionary are untouched (manual entry still bypasses
+the parser).
+
+The arrangement mode and aisle order are app preferences keyed by list ID
+(`aisleSortMode.v1.<listID>`, `aisleOrder.v1.<listID>`), resolved defensively
+(unknown/duplicate entries dropped, missing aisles appended in default order).
+They never sync (app preferences rule), so each device arranges a shared list
+for itself. Confirmed Reset Local Data sweeps both key prefixes; diagnostics
+clearing and retailer-session resets preserve them. The shopping queue,
+widgets and Siri read-back still use My order. Native checks are in
+`tests/RecoveryTests.swift`; the UI case is
+`testStoreProductAisleOrderGroupsItemsAndPersists` (seeded Coles items via
+`LISTRUNNER_UI_TEST_AISLE_ITEMS`). See `plan.md` → Arrange by aisle.
+
 ### Adaptive list navigation
 
 Store lists share the root `NavigationStack` with All items. With multiple
@@ -377,13 +419,15 @@ The list initially offers **Import items...**, which opens **Import items**. Kee
 
 Once remembered, **Import from Paprika** invokes the immediate, store-scoped EventKit import: no preview, selection step or automatic store presentation. There is no nearby Change source button. The preference persists across relaunch/store changes. Settings → **Import source** reopens the chooser/instructions; backing out changes nothing. Instructions include permission purpose and a **How updates work** disclosure explaining snapshot imports and best-effort linked-reminder updates, not Paprika sync. No other sources or speculative integrations are offered.
 
+**Default import source (11 December 2026):** the **Import items** chooser and the Reminders instructions carry a **Use Apple Reminders as my default import source** toggle, with a footer saying it can be changed later in Settings. Turning it on sets the same remembered-source preference straight away (so pressing Import triggers Apple Reminders immediately, before any successful import); turning it off clears it. Settings → Importing → **Default import source** (**Choose each time** / **Apple Reminders**) changes or clears the default; **Choose each time** restores the chooser. A successful committed import still remembers the source, and a failed import without the toggle still remembers nothing. The share-sheet help row can never be the default because it imports nothing by itself. No Reminders access is requested by toggling, and confirmed Reset Local Data still clears the preference.
+
 Success announces the added count and store destination, plus already-imported reminders where applicable. Empty outcomes distinguish no unchecked items, already-imported reminder IDs, and unreadable new titles. Recovery offers **View instructions** and **Try again**; denied/write-only Reminders permission also offers **Open Settings**. Generic access failures do not claim that changing permission will fix them. All outcomes preserve existing rows/drafts and do not open the retailer.
 
 Existing grocery rows, statuses, quantities, drafts, reminder links and retailer sessions are unaffected by source setup. There is no database migration: existing installations show setup once unless this new preference is already saved. Unknown source values return to setup rather than silently importing Paprika. Confirmed Reset Local Data clears the source preference; diagnostics clearing, list clearing and retailer session resets do not. Reminders permission and transactional import/deduplication/writeback behaviour remain unchanged.
 
 ### Share-sheet import (10 December 2026)
 
-The `ListRunnerShare` extension appears as **ListRunner** in the iOS share sheet for plain text. Sharing a Paprika grocery list, a note, or any text with one item per line opens the **Add to ListRunner** review: ticked lines are parsed with the same `IngredientParser` the Paprika Reminders import uses (commas never split a line; common list markers are stripped), duplicates merge as manual adds do, and a destination is chosen each time (Inbox when on, then available enabled stores, starting from the last share choice or the last Add destination). Add queues one JSON file per share in the existing App Group container, beside — never inside — the SwiftData store, and the confirmation offers **Open ListRunner** to jump straight to the destination list (the queue file is written atomically first; if opening fails the sheet keeps the old “Open ListRunner to see them” message). Opening uses a single documented responder-chain helper (`ShareAppOpening.swift`) because Apple provides no supported share-extension route to the containing app — see the risk note in `plan.md`. The app drains the queue at launch and on becoming active through `ShoppingLists.stageAdd`, deleting each file only after its save succeeds; a destination that is no longer available keeps its file and offers another list or Discard. The `Import items` chooser also carries a non-importing explanation row. The Reminders import is now labelled **Apple Reminders** / **Import from Reminders** in display text only; preference keys and the stored `paprika` source value are unchanged. No Reminders-import text tells people to export from Paprika (removed 11 December 2026): Paprika appears only via the share-sheet route. Opening the app by URL (share-sheet Open button or widget) never runs a Reminders import, and the destination list clears any stale import notice left from an earlier attempt. Confirmed Reset Local Data clears the queue, the destination snapshot and the recorded ingested share IDs. Design: **Share-sheet import (proposal)** in the OpenPencil **List Runner — iOS 27** document.
+The `ListRunnerShare` extension appears as **ListRunner** in the iOS share sheet for plain text. Sharing a Paprika grocery list, a note, an OurGroceries list, or any text with one item per line opens the **Add to ListRunner** review: ticked lines are parsed with the same `IngredientParser` the Paprika Reminders import uses (commas never split a line; common list markers are stripped), duplicates merge as manual adds do, and a destination is chosen each time (Inbox when on, then available enabled stores, starting from the last share choice or the last Add destination). OurGroceries sends a list from its iOS Share button as text and groups items by category with crossed-off items in their own section: category headings, the crossed-off heading and its items, checked lines (`☑`/`✓`/`- [x]`) and strikethrough-styled lines start unticked in the review, so only still-needed items are added unless ticked. There is no OurGroceries login or network access; its website ZIP/XLSX/JSON export is not imported (ListRunner has no file import). The chooser help row names OurGroceries alongside Paprika and Notes. Add queues one JSON file per share in the existing App Group container, beside — never inside — the SwiftData store, and the confirmation offers **Open ListRunner** to jump straight to the destination list (the queue file is written atomically first; if opening fails the sheet keeps the old “Open ListRunner to see them” message). Opening uses a single documented responder-chain helper (`ShareAppOpening.swift`) because Apple provides no supported share-extension route to the containing app — see the risk note in `plan.md`. The app drains the queue at launch and on becoming active through `ShoppingLists.stageAdd`, deleting each file only after its save succeeds; a destination that is no longer available keeps its file and offers another list or Discard. The `Import items` chooser also carries a non-importing explanation row. The Reminders import is now labelled **Apple Reminders** / **Import from Reminders** in display text only; preference keys and the stored `paprika` source value are unchanged. No Reminders-import text tells people to export from Paprika (removed 11 December 2026): Paprika appears only via the share-sheet route. Opening the app by URL (share-sheet Open button or widget) never runs a Reminders import, and the destination list clears any stale import notice left from an earlier attempt. Confirmed Reset Local Data clears the queue, the destination snapshot and the recorded ingested share IDs. Design: **Share-sheet import (proposal)** in the OpenPencil **List Runner — iOS 27** document.
 
 ### Alternate Settings navigation (29 October 2026)
 
