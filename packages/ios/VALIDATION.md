@@ -4888,6 +4888,79 @@ still OFF; no entitlement changes.
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
 
+## Store-sheet hit area and product-entry typing (11–12 December 2026)
+
+Branch `fix/sheet-hit-area-entry-typing` (PR to `main`; not merged).
+Two tracked bugs; detector behaviour unchanged (no automation script,
+store JSON, WebView frame/insets or navigation code touched).
+
+**Bug 1 — retailer Close swallowed by the native Dismiss strip.**
+`StoreShoppingView` layered a transparent full-width × 24pt rectangle
+(`.frame(maxWidth: .infinity)` + `.contentShape(Rectangle())`) over the
+web view around the 42pt handle capsule, so Kmart's bag Close at the
+top-right dismissed the whole store sheet (seen at `970d7ac`). The hit,
+drag and accessibility area is now a centred 120pt-wide zone at the
+same height/position (prototype precedent); the capsule visuals are
+unchanged and taps/drags starting in web content no longer dismiss.
+New fixture test `testDismissStripLetsRetailerCloseWorkIndependently`
+(store-resume fixture page with a fixed top-right "Bag close" button
+inside the old strip band) asserts the handle frame stays clear of the
+retailer corner, the web button receives its tap without dismissing
+the sheet, and the native handle then dismisses it on its own.
+**Passed** at `161fc4c` (774s under extreme Mac load). The two existing
+StoreResume handle tests (tap and swipe-from-centre dismissal with
+page/form/scroll preservation) never reached the handle in the final
+batch: both timed out on the pre-existing 8-second settled-frame
+waiter (line 1837) under load — a load flake, not a handle failure;
+the DismissStrip test's own handle tap/swipe-free dismissal passed.
+
+**Bug 2 — product-entry scramble before navigation.** Baseline check
+with plain XCTest typing on unchanged `main` (`c0abbcb`, iPhone 18 Pro
+/iOS 27.2): `testAllItemsSwipeBackPreservesDraftDestinationAndGrouping`
+passed; `testManualScrollingDoesNotTrackIdleRowFrames` passed its exact
+chunked typing asserts then timed out in its later scroll phase; the
+edge-swipe draft test failed in setup (store-row snapshot, load). The
+November scramble did not reproduce in that run. Code inspection found
+three real hazards in `ProductEntryEditor`, all fixed:
+`textViewDidChange` had no dismantled/replaced-editor guard (its
+begin/end-editing siblings do), so a recycled editor could publish
+frozen text over the live draft; `updateUIView` applied changed text
+with no selection handling, resetting the cursor; and `makeUIView`
+never seeded text, leaving a remade editor empty until its first
+update. Fixes: mirror the identity/dismantled guard in
+`textViewDidChange`, seed text (cursor at end) in `makeUIView`, and in
+`updateUIView` skip applying while marked text composes and restore
+the selection — a cursor at the end of the old text stays at the end
+of the new text, a mid-text cursor is preserved clamped. The
+end-stays-at-end rule is proven by the first fixed-code run, which
+reproduced a scramble with the initial clamp-only restore
+("scroll Navigation" became "scrol Navigationl" — cursor stranded
+between the two l's after a remake seeded the shorter prefix), and
+passed all chunked exact-text asserts after the correction. Remaining
+gap, stated plainly: in the final batch at `ffc22d8` the new
+`testFocusedProductEntryRapidTypingPreservesExactText` passed all
+chunked asserts but its single long one-burst assert dropped three
+characters ("Keep navigation…" → "Keep naation…") while the shared
+Mac was at load average ~950 (individual tests took 100–870s and
+pre-existing 3s/8s waiters timed out across the suite, including in
+setup). Character loss at full-speed synthetic typing into a starved
+simulator is consistent with a harness/load artefact; it is **not**
+claimed fixed or disproven. The regression test pins the exact-text
+contract and should be rerun on an idle Mac; if the one-burst drop
+reproduces there, treat the entry focus/remake path as still suspect.
+
+**Checks:** Mac `build-for-testing` succeeded with zero errors at
+`161fc4c` and `ffc22d8`; bundled-resource verifier PASS (35 JSON + 1
+JavaScript, no legacy `-v2`) on the `ffc22d8` build. Linux offline:
+530 DOM/cart fixture tests, 9 bundled-resource tests, 3
+store-expansion tests, 6 release-metadata, 2 store-category, 21
+store-onboarding and 12 cloud-CI tests pass. Mac recovery/parser/
+regional suites were not rerun (Mac overloaded for the whole batch;
+no shared code paths changed — entry editor and sheet overlay only).
+**Not verified:** live Kmart bag Close on a device (fixture only; no
+live retailer contact was made), StoreResume handle swipe/tap
+preservation rerun on an idle Mac, rapid-typing one-burst under
+normal load, and any physical-device install (none performed).
 ## Default import source toggle and OurGroceries share handling (11 December 2026)
 
 Branch `import-default-source-ourgroceries` (PR #32) from `main`
