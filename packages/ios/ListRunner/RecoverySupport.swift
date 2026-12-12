@@ -15,6 +15,21 @@ enum GroceryImportSource: String {
             defaults.removeObject(forKey: key)
         }
     }
+
+    /// The source pressing Import triggers straight away, or nil when the
+    /// person must choose a source each time. Only an importing source can
+    /// be a default; the share-sheet help row never is.
+    static func defaultSource(in defaults: UserDefaults) -> GroceryImportSource? {
+        GroceryImportSource(rawValue: defaults.string(forKey: preferenceKey) ?? "")
+    }
+
+    static func setDefault(_ source: GroceryImportSource?, in defaults: UserDefaults) {
+        if let source {
+            defaults.set(source.rawValue, forKey: preferenceKey)
+        } else {
+            defaults.removeObject(forKey: preferenceKey)
+        }
+    }
 }
 
 enum SessionResetPhase: Equatable { case ready, resetting, failed }

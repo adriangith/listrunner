@@ -123,18 +123,25 @@ enum ShareTextDecoding {
         var fontSize: Double?
         var isBold: Bool
         var spacingBefore: Double
+        /// Strikethrough formatting: an app sharing an already-crossed-off
+        /// item as formatted text (for example OurGroceries lists sent by
+        /// email). Such lines start unticked, like headings.
+        var isStruckThrough: Bool
 
-        init(fontSize: Double? = nil, isBold: Bool = false, spacingBefore: Double = 0) {
+        init(fontSize: Double? = nil, isBold: Bool = false, spacingBefore: Double = 0,
+             isStruckThrough: Bool = false) {
             self.fontSize = fontSize
             self.isBold = isBold
             self.spacingBefore = spacingBefore
+            self.isStruckThrough = isStruckThrough
         }
     }
 
     /// Heading-styled lines (Title/Heading/Subheading) from paragraph
     /// formatting: clearly larger than the body size (the smallest font in
     /// the text), large in absolute terms, or larger and bold/spaced. A
-    /// bold line at body size stays ordinary text.
+    /// bold line at body size stays ordinary text. Strikethrough lines are
+    /// included too: they are already crossed off in the source app.
     static func headingLines(lines: [String], styles: [ParagraphStyle]) -> Set<Int> {
         guard lines.count == styles.count else { return [] }
         let nonblank = lines.indices.filter {
@@ -145,7 +152,8 @@ enum ShareTextDecoding {
         for index in nonblank {
             let style = styles[index]
             let size = style.fontSize ?? bodySize
-            let heading = size >= 20
+            let heading = style.isStruckThrough
+                || size >= 20
                 || (size > bodySize && size >= bodySize * 1.3)
                 || (size > bodySize && (style.isBold || style.spacingBefore >= 8))
                 || (style.isBold && size >= bodySize * 1.15)
@@ -236,6 +244,8 @@ enum ShareTextParser {
     /// way ShoppingLists.stageAdd would merge them into an empty list.
     /// `headingLines` indexes the text's newline-separated lines (blanks
     /// included): an item built only from heading lines starts unticked.
+    /// Category/section headings, checked lines and items under a
+    /// crossed-off heading also start unticked (see sectionHeader).
     static func items(in text: String, parser: IngredientParser,
                       headingLines: Set<Int> = []) -> [ShareTextItem] {
         guard ShareTextDecoding.readableText(text) != nil else { return [] }
@@ -249,13 +259,78 @@ enum ShareTextParser {
               parser: parser, headingLines: headingLines)
     }
 
+    // A checkbox marker that means the line is already checked/crossed off
+    // in the source app (OurGroceries, Notes checklist, markdown lists):
+    // "- [x] milk", "☑ milk", "✓ milk". Unchecked markers (☐, "- [ ]")
+    // stay ordinary ticked lines; cleanedLine strips either kind.
+    private static let checkedLinePattern =
+        #"^\s*(?:[-*•◦–—]\s*)?(?:☑|✓|✔|\[\s*[xX]\s*\])"#
+
+    static func isCheckedLine(_ raw: String) -> Bool {
+        guard let regex = try? NSRegularExpression(pattern: checkedLinePattern) else { return false }
+        let range = NSRange(raw.startIndex..., in: raw)
+        return regex.firstMatch(in: raw, range: range) != nil
+    }
+
+    private enum SectionHeader {
+        case category
+        case crossedOff
+    }
+
+    // Section headings a source app puts in shared text. OurGroceries
+    // groups a shared list by category and puts crossed-off items in their
+    // own section; both kinds of line start unticked in the review (the
+    // header itself, and every item under a crossed-off heading), so only
+    // still-needed items are added unless the person ticks more.
+    private static let crossedOffHeaders: Set<String> = [
+        "crossed off", "crossed-off", "crossed off items", "checked off",
+        "checked-off", "completed", "already bought",
+    ]
+    private static let categoryHeaders: Set<String> = [
+        "produce", "dairy", "meat", "seafood", "bakery", "deli", "frozen",
+        "pantry", "beverages", "drinks", "snacks", "household",
+        "health & beauty", "health and beauty", "pets", "baby",
+        "international", "other", "uncategorised", "uncategorized",
+    ]
+
+    private static func sectionHeader(for cleanedLine: String,
+                                      hasFollowingContent: Bool) -> SectionHeader? {
+        var normalized = cleanedLine.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalized.hasSuffix(":") {
+            normalized = String(normalized.dropLast()).trimmingCharacters(in: .whitespaces)
+        }
+        if crossedOffHeaders.contains(normalized) { return .crossedOff }
+        if hasFollowingContent, categoryHeaders.contains(normalized) { return .category }
+        // Any short "Heading:" line is a section heading in shared text.
+        if cleanedLine.hasSuffix(":"), normalized.count <= 40,
+           normalized.split(separator: " ").count <= 4,
+           normalized.contains(where: { $0.isLetter }) {
+            return .category
+        }
+        return nil
+    }
+
     private static func items(indexedLines: [(index: Int, line: String)], parser: IngredientParser,
                               headingLines: Set<Int>) -> [ShareTextItem] {
         var items: [ShareTextItem] = []
-        for (lineIndex, rawLine) in indexedLines {
-            let line = cleanedLine(rawLine)
-            guard !line.isEmpty, ShareTextDecoding.readableText(line) != nil,
-                  let grocery = parser.parseRecord(line)?.grocery else { continue }
+        var inCrossedOffSection = false
+        for position in indexedLines.indices {
+            let (lineIndex, rawLine) = indexedLines[position]
+            var line = cleanedLine(rawLine)
+            guard !line.isEmpty, ShareTextDecoding.readableText(line) != nil else { continue }
+            let hasFollowingContent = indexedLines[position...].contains { pair in
+                pair.0 > position && !pair.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            let header = sectionHeader(for: line, hasFollowingContent: hasFollowingContent)
+            if let header {
+                inCrossedOffSection = header == .crossedOff
+                if line.hasSuffix(":") {
+                    line = String(line.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            }
+            let startsTickedLine = !headingLines.contains(lineIndex)
+                && !isCheckedLine(rawLine) && !inCrossedOffSection && header == nil
+            guard let grocery = parser.parseRecord(line)?.grocery else { continue }
             // Same duplicate rule ShoppingLists.stageAdd applies: matching
             // names merge when units match or either side has no amount.
             if let index = items.firstIndex(where: { item in
@@ -264,7 +339,7 @@ enum ShareTextParser {
                         || item.amount == nil || grocery.amount == nil)
             }) {
                 items[index].rawLines.append(line)
-                if !headingLines.contains(lineIndex) { items[index].startsTicked = true }
+                if startsTickedLine { items[index].startsTicked = true }
                 if let amount = grocery.amount {
                     if items[index].amount == nil { items[index].unit = grocery.unit ?? items[index].unit }
                     items[index].amount = (items[index].amount ?? 0) + amount
@@ -272,7 +347,7 @@ enum ShareTextParser {
             } else {
                 items.append(ShareTextItem(rawLines: [line], name: grocery.name,
                                            amount: grocery.amount, unit: grocery.unit,
-                                           startsTicked: !headingLines.contains(lineIndex)))
+                                           startsTicked: startsTickedLine))
             }
         }
         return items

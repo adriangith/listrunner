@@ -61,6 +61,7 @@
 		A10000000000000000000020 /* IngredientParseResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000020 /* IngredientParseResult.swift */; };
 		A10000000000000000000021 /* IngredientDictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000021 /* IngredientDictionary.swift */; };
 		A10000000000000000000022 /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* IngredientParser.swift */; };
+		A10000000000000000000096 /* ItemAisle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000096 /* ItemAisle.swift */; };
 		A10000000000000000000023 /* Resources/ingredients.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000023 /* Resources/ingredients.json */; };
 		A10000000000000000000024 /* Resources/costco.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000024 /* Resources/costco.json */; };
 		A10000000000000000000025 /* Resources/tesco.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000025 /* Resources/tesco.json */; };
@@ -183,6 +184,7 @@
 		B10000000000000000000020 /* IngredientParseResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IngredientParseResult.swift; sourceTree = "<group>"; };
 		B10000000000000000000021 /* IngredientDictionary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IngredientDictionary.swift; sourceTree = "<group>"; };
 		B10000000000000000000022 /* IngredientParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IngredientParser.swift; sourceTree = "<group>"; };
+		B10000000000000000000096 /* ItemAisle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemAisle.swift; sourceTree = "<group>"; };
 		B10000000000000000000023 /* Resources/ingredients.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/ingredients.json; sourceTree = "<group>"; };
 		B10000000000000000000024 /* Resources/costco.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/costco.json; sourceTree = "<group>"; };
 		B10000000000000000000025 /* Resources/tesco.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/tesco.json; sourceTree = "<group>"; };
@@ -328,6 +330,7 @@
 				B10000000000000000000020 /* IngredientParseResult.swift */,
 				B10000000000000000000021 /* IngredientDictionary.swift */,
 				B10000000000000000000022 /* IngredientParser.swift */,
+				B10000000000000000000096 /* ItemAisle.swift */,
 				B10000000000000000000023 /* Resources/ingredients.json */,
 				B10000000000000000000024 /* Resources/costco.json */,
 				B10000000000000000000025 /* Resources/tesco.json */,
@@ -587,6 +590,7 @@
 				A10000000000000000000020 /* IngredientParseResult.swift in Sources */,
 				A10000000000000000000021 /* IngredientDictionary.swift in Sources */,
 				A10000000000000000000022 /* IngredientParser.swift in Sources */,
+				A10000000000000000000096 /* ItemAisle.swift in Sources */,
 				A10000000000000000000031 /* ListRunner/RegionalIngredientSearchResolver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

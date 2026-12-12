@@ -380,7 +380,14 @@ struct SettingsOverviewScreen: View {
             } footer: {
                 Text("Move to the product results when searching for a list item. Available for supported stores.")
             }
-            Section("Importing") {
+            Section {
+                Picker("Default import source", selection: $importSourceID) {
+                    Text("Choose each time").tag("")
+                    Text("Apple Reminders").tag(GroceryImportSource.paprika.rawValue)
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("import-default-source-setting")
+                .disabled(importInProgress)
                 NavigationLink {
                     ImportSourceSelectionScreen(selectedSourceID: importSourceID, destinationName: importDestinationName) { _ in
                         onImportSourceSelected()
@@ -390,6 +397,10 @@ struct SettingsOverviewScreen: View {
                 }
                 .accessibilityIdentifier("import-source-setting")
                 .disabled(importInProgress)
+            } header: {
+                Text("Importing")
+            } footer: {
+                Text("When Apple Reminders is the default, pressing Import starts that import straight away. You can also set this from Import items. Sharing text from Paprika, Notes, OurGroceries or other apps can’t be the default, because it doesn’t import by itself.")
             }
             Section("Diagnostics") {
                 Button("Clear All Diagnostics") {
@@ -422,6 +433,7 @@ struct ImportSourceSelectionScreen: View {
     let selectedSourceID: String
     let destinationName: String
     let onUseSource: (GroceryImportSource) -> Void
+    @AppStorage(GroceryImportSource.preferenceKey) private var storedImportSourceID = ""
 
     var body: some View {
         List {
@@ -472,6 +484,15 @@ struct ImportSourceSelectionScreen: View {
                 }
                 .accessibilityIdentifier("import-source-share")
             }
+            Section {
+                Toggle("Use Apple Reminders as my default import source", isOn: Binding(
+                    get: { GroceryImportSource(rawValue: storedImportSourceID) == .paprika },
+                    set: { storedImportSourceID = $0 ? GroceryImportSource.paprika.rawValue : "" }
+                ))
+                .accessibilityIdentifier("import-default-source-toggle")
+            } footer: {
+                Text("When this is on, pressing Import starts the Apple Reminders import straight away. You can change this later in Settings. Sharing text from Paprika, Notes, OurGroceries or other apps can’t be the default, because it doesn’t import by itself.")
+            }
         }
         .navigationTitle("Import items")
         .navigationBarTitleDisplayMode(.large)
@@ -482,8 +503,9 @@ struct ShareImportInstructionsScreen: View {
     var body: some View {
         List {
             Section {
-                Text("In Paprika or Notes, tap Share, then choose ListRunner.")
+                Text("In Paprika, Notes or OurGroceries, tap Share, then choose ListRunner.")
                 Text("You will see the items in a review list — untick anything you do not want, choose a list, then tap Add. This stays separate from your Reminders import choice above.")
+                Text("In OurGroceries, category headings and crossed-off items start unticked, so only the items you still need are added unless you tick them.")
             }
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -494,6 +516,7 @@ struct ShareImportInstructionsScreen: View {
 }
 
 struct PaprikaImportInstructionsScreen: View {
+    @AppStorage(GroceryImportSource.preferenceKey) private var importSourceID = ""
     @AppStorage(GroceryImportSource.remindersListIDKey) private var remindersListID = ""
     @AppStorage(GroceryImportSource.remindersListNameKey) private var remindersListName = ""
     @AppStorage(GroceryImportSource.removeRemindersKey) private var removeRemindersAfterImport = true
@@ -529,6 +552,15 @@ struct PaprikaImportInstructionsScreen: View {
                 } else {
                     Text("Reminders are kept and updated as you shop.")
                 }
+            }
+            Section {
+                Toggle("Use Apple Reminders as my default import source", isOn: Binding(
+                    get: { GroceryImportSource(rawValue: importSourceID) == .paprika },
+                    set: { importSourceID = $0 ? GroceryImportSource.paprika.rawValue : "" }
+                ))
+                .accessibilityIdentifier("import-default-source-toggle")
+            } footer: {
+                Text("When this is on, pressing Import starts this import straight away next time. You can change this later in Settings.")
             }
             Section {
                 Button(action: onUse) {

@@ -10,6 +10,8 @@
   "capabilities": {"search": true, "cartDetection": true, "cartUndo": false},
   "cart": {
     "strategy": "profiled", "identityStrategy": "numericURLSuffix",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": ".card", "linkSelector": "a[href*='/product/']",
     "productURLPattern": "^/product/(\\d{1,32})/[^/]+/?$",
     "addSelector": "api-add-to-cart button[type='submit']", "addLabelPatterns": ["^add to cart$"],

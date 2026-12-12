@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1120" role="img" aria-labelledby="title desc">
+  <title id="title">ListRunner — All items colour and grouping proposals</title>
+  <desc id="desc">Four labelled concepts: Forest and paper, Store signals, System segment and Quiet underline. The first two keep the current toolbar filter, and the last two show alternative grouping controls near the list heading.</desc>
+  <defs>
+    <style>
+      text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+      .kicker{font-size:11px;font-weight:700;letter-spacing:2px}
+      .headline{font-size:34px;font-weight:750}
+      .subtitle{font-size:17px}
+      .panelTitle{font-size:21px;font-weight:700}
+      .small{font-size:14px}
+      .screenTitle{font-size:28px;font-weight:750}
+      .label{font-size:15px;font-weight:650}
+      .rowText{font-size:16px;font-weight:600}
+      .caption{font-size:12px}
+    </style>
+    <g id="filter">
+      <rect width="70" height="31" rx="15.5" fill="currentColor" opacity=".09"/>
+      <path d="M13 11h15m-12 5h9m-6 5h3m21-5h14m-7-7v14m-5-12 10 10m0-10-10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="50" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    </g>
+    <g id="rowControls" fill="currentColor">
+      <circle cx="0" cy="0" r="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <circle cx="302" cy="0" r="1.6"/><circle cx="308" cy="0" r="1.6"/><circle cx="314" cy="0" r="1.6"/>
+    </g>
+  </defs>
+  <rect width="900" height="1120" rx="26" fill="#ecece7"/>
+  <g fill="#1b2823">
+    <text x="34" y="38" class="kicker">LISTRUNNER / DESIGN PROPOSAL / DEC 2026</text>
+    <text x="34" y="79" class="headline">A calmer All items screen</text>
+    <text x="34" y="107" class="subtitle">Colour and grouping are separate decisions. Shown at a compact iPhone width.</text>
+  </g>
+
+  <g transform="translate(28 139)">
+    <rect width="414" height="443" rx="20" fill="#fcfcf8"/>
+    <text x="19" y="28" class="kicker" fill="#28604d">COLOUR A / RECOMMENDED</text>
+    <text x="19" y="55" class="panelTitle" fill="#192622">Forest and paper</text>
+    <g transform="translate(19 73)">
+      <rect width="376" height="314" rx="22" fill="#f2f4ee"/>
+      <rect x="17" y="12" width="56" height="31" rx="15" fill="#e2ece3"/>
+      <text x="45" y="33" text-anchor="middle" class="small" fill="#215541">Edit</text>
+      <use href="#filter" x="288" y="12" color="#254238"/>
+      <text x="17" y="76" class="screenTitle" fill="#182720">All items</text>
+      <text x="18" y="96" class="caption" fill="#536459">3 Pending · 1 Added</text>
+      <rect x="17" y="110" width="342" height="60" rx="15" fill="#fff"/>
+      <text x="31" y="145" class="small" fill="#536459">Tap to add products</text>
+      <rect x="244" y="124" width="102" height="32" rx="16" fill="#28604d"/>
+      <text x="295" y="145" text-anchor="middle" class="caption" fill="#fff">Add to Coles ▾</text>
+      <rect x="17" y="182" width="342" height="115" rx="16" fill="#fff"/>
+      <circle cx="34" cy="203" r="4" fill="#b53937"/>
+      <text x="45" y="208" class="label" fill="#182720">Coles</text>
+      <text x="344" y="208" text-anchor="end" class="small" fill="#28604d">＋ 2</text>
+      <path d="M29 217h318m-318 38h318" stroke="#e7ebe4"/>
+      <use href="#rowControls" x="35" y="236" color="#536459"/>
+      <use href="#rowControls" x="35" y="274" color="#536459"/>
+      <text x="52" y="241" class="rowText" fill="#182720">Sourdough</text>
+      <text x="52" y="279" class="rowText" fill="#182720">Milk</text>
+      <text x="329" y="241" text-anchor="end" class="caption" fill="#536459">Pending</text>
+      <text x="329" y="279" text-anchor="end" class="caption" fill="#28604d">Added</text>
+    </g>
+    <rect x="19" y="399" width="376" height="28" rx="10" fill="#202c27"/>
+    <text x="29" y="418" class="caption" fill="#e7ece7">Dark surface</text>
+    <circle cx="120" cy="413" r="5" fill="#a3ddbb"/>
+    <text x="132" y="418" class="caption" fill="#a3ddbb">Forest accent</text>
+    <circle cx="241" cy="413" r="4" fill="#f29b95"/>
+    <text x="252" y="418" class="caption" fill="#e7ece7">Store identifier</text>
+  </g>
+
+  <g transform="translate(458 139)">
+    <rect width="414" height="443" rx="20" fill="#fcfcf8"/>
+    <text x="19" y="28" class="kicker" fill="#604c95">COLOUR B / ALTERNATIVE</text>
+    <text x="19" y="55" class="panelTitle" fill="#192622">Store signals</text>
+    <g transform="translate(19 73)">
+      <rect width="376" height="314" rx="22" fill="#f1f2f5"/>
+      <rect x="17" y="12" width="56" height="31" rx="15" fill="#e8e4f6"/>
+      <text x="45" y="33" text-anchor="middle" class="small" fill="#574087">Edit</text>
+      <use href="#filter" x="288" y="12" color="#383143"/>
+      <text x="17" y="76" class="screenTitle" fill="#24212e">All items</text>
+      <text x="18" y="96" class="caption" fill="#5c5864">3 Pending · 1 Added</text>
+      <rect x="17" y="110" width="342" height="60" rx="15" fill="#fff"/>
+      <text x="31" y="145" class="small" fill="#5c5864">Tap to add products</text>
+      <rect x="244" y="124" width="102" height="32" rx="16" fill="#604c95"/>
+      <text x="295" y="145" text-anchor="middle" class="caption" fill="#fff">Add to Coles ▾</text>
+      <rect x="17" y="182" width="342" height="115" rx="16" fill="#fff"/>
+      <path d="M17 198a16 16 0 0 1 16-16h310a16 16 0 0 1 16 16v19H17z" fill="#f8e6e4"/>
+      <text x="31" y="205" class="label" fill="#8f302c">Coles</text>
+      <text x="344" y="205" text-anchor="end" class="small" fill="#8f302c">＋ 2</text>
+      <path d="M29 255h318" stroke="#e9e7ec"/>
+      <use href="#rowControls" x="35" y="236" color="#5c5864"/>
+      <use href="#rowControls" x="35" y="274" color="#5c5864"/>
+      <text x="52" y="241" class="rowText" fill="#24212e">Sourdough</text>
+      <text x="52" y="279" class="rowText" fill="#24212e">Milk</text>
+      <text x="329" y="241" text-anchor="end" class="caption" fill="#5c5864">Pending</text>
+      <text x="329" y="279" text-anchor="end" class="caption" fill="#28604d">Added</text>
+    </g>
+    <rect x="19" y="399" width="376" height="28" rx="10" fill="#252331"/>
+    <text x="29" y="418" class="caption" fill="#efedf4">Dark surface</text>
+    <circle cx="120" cy="413" r="5" fill="#d0bdf7"/>
+    <text x="132" y="418" class="caption" fill="#d0bdf7">Iris accent</text>
+    <rect x="223" y="407" width="26" height="12" rx="4" fill="#763c3b"/>
+    <text x="255" y="418" class="caption" fill="#efedf4">Store header</text>
+  </g>
+
+  <g transform="translate(28 598)">
+    <rect width="414" height="382" rx="20" fill="#fcfcf8"/>
+    <text x="19" y="29" class="kicker" fill="#28604d">GROUPING A / PREFERRED IF INLINE</text>
+    <text x="19" y="56" class="panelTitle" fill="#192622">System segment</text>
+    <g transform="translate(19 74)">
+      <rect width="376" height="246" rx="22" fill="#f2f4ee"/>
+      <text x="17" y="39" class="screenTitle" fill="#182720">All items</text>
+      <rect x="17" y="57" width="342" height="57" rx="15" fill="#fff"/>
+      <text x="31" y="91" class="small" fill="#536459">Tap to add products</text>
+      <rect x="17" y="131" width="342" height="45" rx="13" fill="#e0e7de"/>
+      <rect x="21" y="135" width="165" height="37" rx="10" fill="#fff"/>
+      <text x="103" y="159" text-anchor="middle" class="label" fill="#215541">By store</text>
+      <text x="273" y="159" text-anchor="middle" class="small" fill="#37493d">By category</text>
+      <rect x="17" y="188" width="342" height="41" rx="12" fill="#fff"/>
+      <circle cx="34" cy="208" r="4" fill="#b53937"/>
+      <text x="45" y="214" class="label" fill="#182720">Coles</text>
+    </g>
+    <text x="19" y="347" class="small" fill="#39473e">Familiar selection shape. Native Picker behaviour.</text>
+    <text x="19" y="367" class="caption" fill="#536459">Illustration omits unchanged navigation and entry actions.</text>
+  </g>
+
+  <g transform="translate(458 598)">
+    <rect width="414" height="382" rx="20" fill="#fcfcf8"/>
+    <text x="19" y="29" class="kicker" fill="#604c95">GROUPING B / ALTERNATIVE</text>
+    <text x="19" y="56" class="panelTitle" fill="#192622">Quiet underline</text>
+    <g transform="translate(19 74)">
+      <rect width="376" height="246" rx="22" fill="#f2f4ee"/>
+      <text x="17" y="39" class="screenTitle" fill="#182720">All items</text>
+      <rect x="17" y="57" width="342" height="57" rx="15" fill="#fff"/>
+      <text x="31" y="91" class="small" fill="#536459">Tap to add products</text>
+      <text x="103" y="156" text-anchor="middle" class="small" fill="#37493d">By store</text>
+      <text x="273" y="156" text-anchor="middle" class="label" fill="#215541">By category</text>
+      <path d="M17 174h342" stroke="#cbd5ca"/>
+      <rect x="243" y="171" width="60" height="4" rx="2" fill="#28604d"/>
+      <rect x="17" y="188" width="342" height="41" rx="12" fill="#fff"/>
+      <text x="31" y="214" class="label" fill="#182720">Groceries &amp; Home</text>
+    </g>
+    <text x="19" y="347" class="small" fill="#39473e">Lower visual weight. Selected underline + weight.</text>
+    <text x="19" y="367" class="caption" fill="#536459">Illustration omits unchanged navigation and entry actions.</text>
+  </g>
+  <g transform="translate(28 1000)">
+    <rect width="844" height="90" rx="18" fill="#202c27"/>
+    <text x="20" y="27" class="kicker" fill="#a3ddbb">SHIP ORDER</text>
+    <text x="20" y="54" class="panelTitle" fill="#fff">Keep the pinned Filter; try Forest and paper first.</text>
+    <text x="20" y="76" class="small" fill="#e7ece7">Inline controls are alternatives to the Filter, never a duplicate pair of controls.</text>
+  </g>
+</svg>

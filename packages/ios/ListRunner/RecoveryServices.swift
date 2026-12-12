@@ -83,6 +83,11 @@ final class LocalDataController: ObservableObject {
                let context = controller.container?.mainContext,
                (try? context.fetchCount(FetchDescriptor<GroceryItem>())) == 0 {
                 context.insert(GroceryItem(name: "Coles fixture item", amount: 2, position: 0, listID: StoreID.coles.listID))
+                if ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_AISLE_ITEMS"] == "1" {
+                    for (offset, name) in ["milk", "apples", "bread", "eggs"].enumerated() {
+                        context.insert(GroceryItem(name: name, amount: 1, position: offset + 1, listID: StoreID.coles.listID))
+                    }
+                }
                 if navigationFixture == nil || navigationFixture == "header" || navigationFixture == "stores" {
                     context.insert(GroceryItem(name: "Woolworths fixture item", amount: 1, position: 0, listID: StoreID.woolworths.listID))
                 }
@@ -345,6 +350,11 @@ final class LocalDataController: ObservableObject {
                           "siriDefaultList.v1", "shareLastAddDestination.v1", Self.ingestedShareImportKey,
                            ItemEntryHistory.storageKey,
                           SyncFeature.preferenceKey, "icloudSyncDeviceID.v1"] {
+                defaults.removeObject(forKey: key)
+            }
+            // Per-list aisle arrangement keys embed a list ID, so sweep by prefix.
+            for key in defaults.dictionaryRepresentation().keys
+                where key.hasPrefix(ItemAisleOrder.modeKeyPrefix) || key.hasPrefix(ItemAisleOrder.orderKeyPrefix) {
                 defaults.removeObject(forKey: key)
             }
             try diagnostics.clear()
