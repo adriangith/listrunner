@@ -657,8 +657,8 @@ test('card buttons use contact-local tap recognition without competing with mult
     'buttons must not claim the pan before the rail ScrollView');
   assert.match(style, /\.accessibilityAddTraits\(\.isButton\)/);
   assert.match(style, /\.accessibilityAction \{ if isEnabled \{ configuration\.trigger\(\) \} \}/);
-  assert.equal((view.match(/\.buttonStyle\(StoreCardTapButtonStyle\(\)\)/g) || []).length, 3,
-    'status, card selection and collapse use contact-local taps');
+  assert.equal((view.match(/\.buttonStyle\(StoreCardTapButtonStyle\(\)\)/g) || []).length, 4,
+    'status, search glyph, card selection and collapse use contact-local taps');
   assert.match(view, /\.simultaneousGesture\(TapGesture\(\)\.onEnded \{ select\(item\) \}\)/);
 });
 

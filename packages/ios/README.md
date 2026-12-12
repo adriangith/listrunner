@@ -417,6 +417,14 @@ Manual product entry in store lists and All items bypasses the ingredient parser
 
 `Lemon Tree` is a distinct dictionary entry (including `lemon trees`), so imported ingredients resolve to the longer product name rather than the nested `Lemon` match, with quantities preserved. Manually entered names such as `lemon` and `Lemon tree` retain their own wording and remain distinct. Already-saved names are not rewritten: the app cannot infer which old Lemon rows originally meant trees.
 
+### Previous-entry suggestions
+
+While typing in the add-products field, up to six chips suggest previously entered items for the current segment (text after the last comma, semicolon, tab or newline). Matching is case-insensitive: a whole-name prefix ranks first, then a word prefix, then frequency (entry-history count plus current list occurrences), then recency. Sources are current items on any list plus an on-device history recorded on successful manual adds (500 most recent; cleared by Reset Local Data), so deleted items still suggest. Tapping a chip fills the segment and keeps focus/keyboard; Return and Add submit exactly as before, and multi-line paste still submits in one edit. See `plan.md` (11 December 2026) and the native checks in `tests/RecoveryTests.swift`.
+
+### Search glyph on the shopping card
+
+The selected card's magnifying-glass button focuses the storefront search field named by the store JSON's optional `search.fieldSelector` (nothing is hardcoded per store; Coles and Woolworths ship selectors). A page without a usable field reloads the selected item's original search first and focuses the field on arrival; browsing-only stores reload their trusted homepage. Offline proof is in `tests/search-field-focus.test.mjs` (DOM fixtures) and the DEBUG search-field browser checks; live pages are not certified by fixtures.
+
 ### Country-based retailer search names
 
 Settings → **Use local ingredient names** defaults on and uses the existing **Country**, not the retailer's country. The bundled `ingredient-regional-names.json` currently covers five reviewed families across AU/NZ/GB/US: zucchini/courgette, eggplant/aubergine, capsicum/bell pepper, rocket/arugula and beetroot/beet. UK uses **bell pepper**, not ambiguous **pepper**. Searches in other countries, with no country, or with the toggle off use the saved search term unchanged.
