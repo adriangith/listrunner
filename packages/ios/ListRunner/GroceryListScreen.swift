@@ -4351,16 +4351,18 @@ private struct ProductEntryEditor: UIViewRepresentable {
         // insert at the wrong offset after a remake or external change
         // (clear on Add, draft restore) and scrambled rapid typing.
         // A cursor at the end of the old text was typing-appending, so it
-        // stays at the end of the new text; a mid-text cursor is preserved
-        // (clamped). Preserving a raw offset instead stranded the cursor
-        // between characters ("scroll" -> "scrol Navigationl" in testing).
+        // stays at the end of the new text; a focused editor's mid-text
+        // cursor is preserved (clamped). Preserving a raw offset instead
+        // stranded the cursor between characters ("scroll" -> "scrol
+        // Navigationl" in testing), and a remade/reused editor's stale
+        // offset must never be preserved — it resumes at the end.
         if view.text != text, view.markedTextRange == nil {
             let previousSelection = view.selectedRange
             let wasAtEnd = previousSelection.location >= (view.text as NSString).length
             view.text = text
             view.invalidateIntrinsicContentSize()
             let length = (text as NSString).length
-            let location = wasAtEnd ? length : min(previousSelection.location, length)
+            let location = (wasAtEnd || !view.isFirstResponder) ? length : min(previousSelection.location, length)
             view.selectedRange = NSRange(location: location, length: 0)
         }
         view.updatePlaceholder()
@@ -4463,10 +4465,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            // Mirror the begin/end-editing guards: a recycled editor that
-            // has been dismantled or replaced must not publish its frozen
-            // text back over the live editor's draft.
-            guard !isDismantled, parent.focusControl.view === textView else { return }
+            // A dismantled editor must not publish frozen text over the
+            // live draft. Identity alone is the wrong guard here, though:
+            // focusControl.view lags a remade editor until its first
+            // updateUIView, so dropping this first responder's publish
+            // would let that update truncate the draft to the binding
+            // from before the remake. Adopt the responder instead; a
+            // view that is not first responder receives no edits.
+            guard !isDismantled else { return }
+            if parent.focusControl.view !== textView, textView.isFirstResponder {
+                parent.focusControl.view = textView
+            }
             parent.text = textView.text
             (textView as? EntryTextView)?.updatePlaceholder()
             textView.invalidateIntrinsicContentSize()

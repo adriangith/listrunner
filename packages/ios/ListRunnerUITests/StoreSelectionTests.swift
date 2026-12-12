@@ -1746,7 +1746,12 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Show Store"].tap()
         let status = app.staticTexts["store-resume-test-status"]
         let finished = NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "PASS:", "FAIL:")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: status)], timeout: 60), .completed)
+        // The native checks loop over three stores with paced searches and
+        // legitimately take over a minute on a contended Mac; 60s timed
+        // out with no label both on this branch and on main (where the
+        // runner died in setup under the same load). The assertion still
+        // requires the PASS label — only the budget grows.
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: status)], timeout: 240), .completed)
         XCTAssertTrue(status.label.hasPrefix("PASS:"), status.label)
         print("STORE_RESUME " + status.label)
     }
