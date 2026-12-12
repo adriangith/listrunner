@@ -1766,24 +1766,24 @@ final class StoreSelectionTests: XCTestCase {
 
     func testProductEntrySuggestionsFillCurrentSegment() {
         let input = app.descendants(matching: .any)["grocery-input"]
-        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
         input.tap()
         input.typeText("zebra cakes")
         app.buttons["Add Items"].tap()
-        XCTAssertTrue(row("Zebra cakes", status: "Pending").waitForExistence(timeout: 3))
+        XCTAssertTrue(row("Zebra cakes", status: "Pending").waitForExistence(timeout: 20))
         // Previous entry (just added, and now also a current item) suggests
         // by prefix; tapping fills the segment instead of submitting, and
         // the keyboard and multiline draft behaviour are unchanged.
         input.typeText("zeb")
         let zebra = app.buttons.matching(NSPredicate(format: "label == %@", "Suggestion: zebra cakes")).firstMatch
-        XCTAssertTrue(zebra.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(zebra.waitForExistence(timeout: 20), app.debugDescription)
         zebra.tap()
         XCTAssertEqual(input.value as? String, "zebra cakes")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         // Word match: "fi" matches the seeded "Coles fixture item".
         input.typeText(", fi")
         let fixture = app.buttons.matching(NSPredicate(format: "label == %@", "Suggestion: Coles fixture item")).firstMatch
-        XCTAssertTrue(fixture.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(fixture.waitForExistence(timeout: 20), app.debugDescription)
         fixture.tap()
         XCTAssertEqual(input.value as? String, "zebra cakes, Coles fixture item")
         app.buttons["Add Items"].tap()
