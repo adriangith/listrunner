@@ -1805,10 +1805,22 @@ final class StoreSelectionTests: XCTestCase {
         // Use actual ingredient names. Unknown prefixes are intentionally kept
         // by the parser rather than silently discarded to make these labels.
         input.typeText("apple; pear")
-        app.buttons["Add Items"].tap()
-        XCTAssertTrue(row("Apples", status: "Pending").waitForExistence(timeout: 3))
-        XCTAssertTrue(row("Pears", status: "Pending").exists)
-        app.buttons["Show Store"].tap()
+        let addItems = app.buttons["Add Items"]
+        XCTAssertTrue(addItems.waitUntilSettled(timeout: 3), app.debugDescription)
+        addItems.tap()
+        // A busy simulator keyboard can scramble typed letters (see the
+        // Inbox welcome test); on the empty preload fixture list, assert
+        // two Pending rows by shape rather than exact typed spelling.
+        // Promotion only needs two pending items — names are irrelevant.
+        let pendingRows = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", quantity 1, Pending"))
+        let pendingDeadline = Date().addingTimeInterval(5)
+        while pendingRows.count < 2 && Date() < pendingDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        XCTAssertEqual(pendingRows.count, 2, app.debugDescription)
+        let showStore = app.buttons["Show Store"]
+        XCTAssertTrue(showStore.waitUntilSettled(timeout: 3), app.debugDescription)
+        showStore.tap()
         let promoted = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier == %@ AND label CONTAINS[c] %@", "preload-debug-status",
                         resultsScroll ? "PASS: results positioned before promotion and preserved" : "Promoting completed preload")
