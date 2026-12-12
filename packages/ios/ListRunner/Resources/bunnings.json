@@ -7,6 +7,7 @@
   "serviceArea": {"countryCodes": ["AU"]},
   "homepage": "https://www.bunnings.com.au",
   "allowedHosts": ["www.bunnings.com.au", "bunnings.com.au"],
+  "navigationHosts": ["authorisation.api.bunnings.com.au"],
   "search": {"strategy": "urlTemplate", "template": "https://www.bunnings.com.au/search/products?q={query}"},
   "addedColor": {"red": 218, "green": 41, "blue": 28},
   "brandColors": {
@@ -29,6 +30,11 @@
   "cart": {
     "strategy": "trustedTileQuantity",
     "identityStrategy": "numericURLSuffix",
+    "scopedProductIdentity": true,
+    "stickyContainerSelector": "#pdp-footer-container",
+    "headingSelector": "h1",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "main",
     "linkSelector": "a[href]",
     "productURLPattern": "_p(\\d{1,32})(?:[/?#]|$)",

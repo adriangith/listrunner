@@ -10,6 +10,8 @@
   "capabilities": {"search": true, "cartDetection": true, "cartUndo": false},
   "cart": {
     "strategy": "profiled", "identityStrategy": "capturedURLComponent",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "[data-ref^='product-tile-']", "linkSelector": "a[href*='/shop/officeworks/p/']",
     "productURLPattern": "^/shop/officeworks/p/([A-Za-z0-9_-]{1,256})/?$",
     "addSelector": "button[data-ref^='add-to-cart-button-']", "addLabelPatterns": ["^(?:base--icons--cart\\s*)?add to cart$"],

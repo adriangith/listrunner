@@ -13,6 +13,11 @@
   "cart": {
     "strategy": "trustedTileQuantity",
     "identityStrategy": "numericURLSuffix",
+    "confirmationWindowMS": 8000,
+    "ancestorTileFallback": true,
+    "addControlAsZeroEvidence": true,
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "wc-product-tile",
     "linkSelector": "a[href*='/shop/productdetails/']",
     "productURLPattern": "/shop/productdetails/(\\d{1,32})(?:[/?#]|$)",

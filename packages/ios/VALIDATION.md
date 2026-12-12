@@ -4811,3 +4811,47 @@ Branch `import-default-source-ourgroceries` (PR #32) from `main`
   document. No live Reminders list, retailer site, account, physical
   device, TestFlight or App Store surface was touched. The cloned
   simulator is left shut down under the branch name.
+## Hardcoded-store audit refactor (11 December 2026)
+
+Branch `refactor/store-hardcoded-audit` from `main` (`c0abbcb`); code
+tested at `e4a663f8b8bb9c5608fd574eeab58ad0eb71e964` (this VALIDATION-only
+commit sits on top). Pure refactor, no behaviour
+change: store-specific values previously compiled into Swift/JS keyed by
+store ID now live in the bundled store JSON (see the classified audit
+table in `docs/adding-a-store.md`). Native capability ceilings, the
+snapshot-engine allowlist, schema-feature gates, ID/quantity bounds and
+legacy Coles session handling intentionally stay native.
+
+- **Moved to configuration:** `navigationHosts`, `requiredPathPrefix`,
+  `loginReplay` (Tesco routes/canonicalisation/Apollo names +
+  `identityPattern` for IKEA/Waitrose shapes), cart
+  `confirmationWindowMS`/`ancestorTileFallback`/`addControlAsZeroEvidence`
+  (Woolworths), `scopedProductIdentity`/`stickyContainerSelector`/
+  `headingSelector` (Bunnings/Kmart), `quantityFallbackSelector`/
+  `identityAttributes` (every cart store), snapshot contract fields
+  (article label, badge selector/count/empty label, profile identity
+  attribute and draft-label pattern). Dead `#if false` brand-discovery
+  JS deleted.
+- **Checks (Linux):** Python suites — store-categories 2, store-expansion
+  3, bundled-resources 9, store-onboarding 21, release-metadata 6,
+  cloud-ci 12 (53 total, all OK). Node DOM suites against the real
+  bundled JSON configs (coles-add-detection, bigw, tesco-quantity,
+  profiled-expansion-cart, walgreens, ikea-cart-snapshot,
+  store-product-selection, results-scroll, store-inspection,
+  nightly-beta, tesco-login-replay): 576 pass, 0 fail. Swift suites do
+  not run on Linux (no swiftc/xcrun).
+- **Checks (Mac, dedicated cloned simulator booted only inside the
+  slot lock and shut down by the same command):** simulator build
+  `** BUILD SUCCEEDED **` (0 errors); bundled-resource verifier `PASS:
+  all 35 JSON and 1 JavaScript resources match canonical files; no
+  legacy -v2 resources`; native recovery suite `PASS: 2021 native
+  recovery, reset-boundary and diagnostics checks` (this suite caught
+  and now pins the full-string `identityPattern` match: ICU `$` also
+  matches before a trailing newline, which the old digit checks
+  rejected); parser suites (162 fixtures, 884 dictionary aliases),
+  regional search (195 checks), sync model (163) + sidecar (32) and
+  store-proof all PASS
+- **Not verified:** live retailer behaviour is unchanged by construction
+  (same values, same generic code) but no live retailer contact was made;
+  corrupt-JSON fallback colours/homepages remain the generated
+  registration mirrors documented as (b) in the audit.
