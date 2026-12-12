@@ -1799,25 +1799,13 @@ final class StoreSelectionTests: XCTestCase {
     }
 
     private func checkPreloadPromotion(resultsScroll: Bool) {
-        let input = app.descendants(matching: .any)["grocery-input"]
-        XCTAssertTrue(input.waitForExistence(timeout: 3))
-        input.tap()
-        // Use actual ingredient names. Unknown prefixes are intentionally kept
-        // by the parser rather than silently discarded to make these labels.
-        input.typeText("apple; pear")
-        let addItems = app.buttons["Add Items"]
-        XCTAssertTrue(addItems.waitUntilSettled(timeout: 3), app.debugDescription)
-        addItems.tap()
-        // A busy simulator keyboard can scramble typed letters (see the
-        // Inbox welcome test); on the empty preload fixture list, assert
-        // two Pending rows by shape rather than exact typed spelling.
-        // Promotion only needs two pending items — names are irrelevant.
-        let pendingRows = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", quantity 1, Pending"))
-        let pendingDeadline = Date().addingTimeInterval(5)
-        while pendingRows.count < 2 && Date() < pendingDeadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-        }
-        XCTAssertEqual(pendingRows.count, 2, app.debugDescription)
+        // The preload fixture seeds Apples/Pears deterministically (see
+        // RecoveryServices): typing them under simulator load scrambles
+        // or loses text nondeterministically and stranded this test in
+        // setup before promotion was ever reached. Exact-name rows are
+        // asserted at full strength; typing-add is covered elsewhere.
+        XCTAssertTrue(row("Apples", status: "Pending").waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(row("Pears", status: "Pending").exists)
         let showStore = app.buttons["Show Store"]
         XCTAssertTrue(showStore.waitUntilSettled(timeout: 3), app.debugDescription)
         showStore.tap()
