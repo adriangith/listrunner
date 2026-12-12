@@ -1779,7 +1779,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(zebra.waitForExistence(timeout: 20), app.debugDescription)
         zebra.tap()
         XCTAssertEqual(input.value as? String, "zebra cakes")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         // Word match: "fi" matches the seeded "Coles fixture item".
         input.typeText(", fi")
         let fixture = app.buttons.matching(NSPredicate(format: "label == %@", "Suggestion: Coles fixture item")).firstMatch

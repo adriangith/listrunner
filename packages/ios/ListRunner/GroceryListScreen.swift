@@ -987,6 +987,9 @@ private struct ProductEntrySection<AddButton: View>: View {
                         ForEach(suggestions, id: \.self) { suggestion in
                             Button {
                                 text = ItemSuggestions.applying(suggestion: suggestion, to: text)
+                                // A List row tap can resign the editor; filling
+                                // a suggestion must keep the keyboard up.
+                                isFocused = true
                             } label: {
                                 Text(suggestion)
                                     .font(.subheadline.weight(.medium))
