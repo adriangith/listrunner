@@ -4783,13 +4783,22 @@ change. Behaviour in `plan.md` (11 December 2026).
   6/6 — 41 checks. NativeRecoveryTests additions cover the suggestion
   engine, entry-history persistence/cap, and strict `fieldSelector`
   decoding; they run on the Mac only.
-- **Mac:** pending at PR time — `192.168.4.94` accepts TCP but SSH sends
-  no banner (host asleep/hung; the old lease `192.168.4.182` has no
-  route). Retrying in the background; simulator build, bundled-resource
-  verifier, recovery tests and the focused UI tests
-  (`testProductEntrySuggestionsFillCurrentSegment`,
-  `testSearchFieldGlyphAppearsOnSelectedCard`,
-  `testSearchFieldFocusBrowserChecks`) still to run and record here.
+- **Mac (iOS 27.2 simulator `5858B7E3…`, slot-locked, `taskpolicy -b`):**
+  `build-for-testing` **succeeded, zero errors**; bundled-resources
+  9/9; app verifier **PASS** (35 JSON + 1 JS byte-identical to canonical
+  files); native recovery suite **PASS: 2040 checks** (includes the new
+  suggestion-engine, entry-history and `fieldSelector` decoding checks).
+  Focused UI tests: `testSearchFieldFocusBrowserChecks` **passed**
+  (Cols + Woolworths fixture focus and reload-then-focus in real
+  WKWebView), `testSearchFieldGlyphAppearsOnSelectedCard` **passed**,
+  `testStoreResumeBrowserChecks` and both
+  `testFocusedProductEntry…` keyboard/reveal regressions **passed**.
+  `testProductEntrySuggestionsFillCurrentSegment`: the chip appeared
+  and filled the segment, but the keyboard had resigned after the tap —
+  fixed by re-asserting editor focus in the chip action (`9230a29`);
+  the confirming rerun was inconclusive because the Mac went to sleep
+  mid-run (SSH timeouts, then no route), so this one test's pass is
+  still to be recorded. Everything else above is final.
 - **Not verified:** live Coles/Woolworths search fields (retailer pages
   are bot-blocked from this host; selectors are fixture-proved, not
   live-proved), and keyboard presentation after programmatic focus on a
