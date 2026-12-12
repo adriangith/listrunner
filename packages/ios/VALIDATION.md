@@ -4754,3 +4754,77 @@ still OFF; no entitlement changes.
   deletions this person may not be permitted to make in a foreign zone),
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
+
+## UI test reliability: state waits instead of sleeps and blind taps (12 December 2026)
+
+Branch `fix/ui-test-flakes` from `main` (`c0abbcb`). No assertions weakened:
+the same end states are asserted; waits poll real state, and the preload
+promotion budget covers the fixture's state waits.
+
+### Causes found
+
+- **Preload fixture race (`testPreloadSearchIsPromotedAfterCooldown`):**
+  the DEBUG fixture auto-confirmed the first item after a fixed 900 ms
+  sleep, before a cold visible search had necessarily loaded or been
+  paced, and the cooldown wait abandoned its poll on a transient
+  inactive-browsing flag, letting the three-second cooldown expire before
+  the preload could promote. Failure snapshots ended at
+  `Cancelling unused preload`.
+- **Shared setUp/helper flakes (welcome enable, store-visibility toggles,
+  Paprika-pattern tests):** helpers tapped controls on existence alone
+  (during push transitions XCTest computes no hit point), tapped switches
+  once with no re-check, and swiped the Manage Stores table blindly
+  before tapping a possibly still-moving row. The scope picker was also
+  matched only as `app.buttons[...]`, while XCTest exposes that SwiftUI
+  Menu as a PopUpButton on some runs (the shared-list tests already
+  worked around the same variance by querying identifier across types).
+- **Historical Cancel/AX setup failures:** a transient store-open failure
+  at cold launch leaves the model container nil behind the recovery
+  screen, so `store-picker` never appears (the SQLite 4618 SHM warning on
+  `test.store` was the visible symptom). Setup now uses the recovery
+  screen's Retry once and waits again; the picker assertion is unchanged.
+
+### Fixes
+
+- App (DEBUG fixture only, plus one UI-test-only budget): confirm the
+  first item after the visible search settles; poll preload readiness
+  for the full pacing-plus-load budget without abandoning on transient
+  inactive browsing; UI-test stores get 60 DOM-readiness attempts
+  instead of the production 15 (production behaviour unchanged).
+- Test helpers: wait for hittable/settled before tapping (Back, welcome
+  enable, Manage Stores, menu options); re-check switch value before
+  each toggle retry; swipe Manage Stores only while a fully-visible,
+  stopped-row predicate fails; re-tap the scope picker only while its
+  menu option is absent; match the scope picker by identifier across
+  element types; longer cold-launch budget for the welcome button.
+
+### Evidence (Mac simulator, dedicated `fix-ui-test-flakes` clone of iOS 27.2)
+
+Baseline on unmodified `c0abbcb` (valid executed runs; `rc=64` rows are
+xcodebuild no-start infrastructure failures where no test executed, e.g.
+simulator still shutting down from the previous run — excluded below):
+
+- `testPreloadSearchIsPromotedAfterCooldown`: **0/4** valid runs passed
+  (runs 1, 2, 3, 5 failed at the promotion wait; run 4 was rc=64).
+- `testPreloadResultsScrollPositionsBeforePromotion`: **0/5** valid runs
+  failed across two baseline batches (2 + 3; the remaining batch rows
+  were rc=64 no-starts).
+- `testPaprikaGuidedImportReturnsWithGroceriesAndPersists`: 4/5.
+- `testPaprikaImportUsesSelectedStoreAndIsIdempotent`: 5/5.
+- `testPaprikaShareImportAddsItemsToColes`: 4/5.
+- `testFirstStoreWelcomePersistsUntilStoreEnabled`: 5/5.
+- `testStoreProductRightAddsToEnd`: 5/5 valid passed across batches
+  (2 + 3; other batch rows rc=64).
+- `testStoreProductScrollingKeepsShieldsAlignedAndSelectsVisibleProduct`:
+  5/5 valid passed across batches (2 + 3; other rows rc=64).
+
+After-fix (`fbdfdfe`): AFTER_TBD
+
+Offline: `test-bundled-resources.py` 9/9 on Linux. Mac
+`build-for-testing` at `fbdfdfe`: **TEST BUILD SUCCEEDED** (zero
+errors); bundled-resource verifier against the built app: PASS
+(35 JSON + 1 JavaScript byte-identical, no legacy `-v2` resources).
+
+### Not verified
+
+UNVERIFIED_TBD

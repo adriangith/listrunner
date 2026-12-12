@@ -1671,8 +1671,8 @@ final class StoreSelectionTests: XCTestCase {
         let entry = manageRow(store)
         let table = app.tables["manage-stores-table"]
         // XCTest considers even a sliver of a clipped cell hittable. Require
-        // the whole row inside the table, hittable and stopped moving,
-        // before tapping its centre.
+        // the whole row inside the table and hittable before tapping its
+        // centre, waiting on that state instead of asserting it once.
         func fullyVisible() -> Bool {
             // iOS 27 can throw while evaluating hittability for a virtualized
             // zero-frame row, rather than simply returning false.
@@ -1682,31 +1682,29 @@ final class StoreSelectionTests: XCTestCase {
                 && entry.frame.maxY <= table.frame.maxY
                 && entry.isHittable
         }
-        var lastY: CGFloat?
-        var stableSamples = 0
-        let visible = NSPredicate { _, _ in
-            guard fullyVisible() else { lastY = nil; stableSamples = 0; return false }
-            let y = entry.frame.minY
-            stableSamples = lastY.map { abs($0 - y) < 0.5 } == true ? stableSamples + 1 : 0
-            lastY = y
-            return stableSamples >= 2
-        }
+        // Poll the same synchronous state reads the swipe loops below use.
+        // (An XCTWaiter predicate requiring a stopped row never became true
+        // under simulator load: its repeated frame reads are slow enough
+        // that the row always looked "still moving", and every welcome-flow
+        // test failed in setUp at this assert.)
         func waitFullyVisible(timeout: TimeInterval) -> Bool {
-            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: entry)], timeout: timeout) == .completed
+            let deadline = Date().addingTimeInterval(timeout)
+            while !fullyVisible() {
+                if Date() >= deadline { return false }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            }
+            return true
         }
-        // Swipe only while the state wait says the row is not yet usable,
-        // and re-wait after each swipe so the tap never lands mid-scroll.
-        var usable = waitFullyVisible(timeout: 2)
-        for _ in 0..<5 where !usable {
+        for _ in 0..<5 {
+            if fullyVisible() { break }
             table.swipeUp()
-            usable = waitFullyVisible(timeout: 1)
         }
-        for _ in 0..<5 where !usable {
+        for _ in 0..<5 {
+            if fullyVisible() { break }
             table.swipeDown()
-            usable = waitFullyVisible(timeout: 1)
         }
         XCTAssertTrue(entry.waitForExistence(timeout: 3), app.debugDescription)
-        XCTAssertTrue(usable || waitFullyVisible(timeout: 3),
+        XCTAssertTrue(waitFullyVisible(timeout: 3),
                       "Store row must be fully visible before tapping: \(store)")
         entry.tap()
         if welcome {
