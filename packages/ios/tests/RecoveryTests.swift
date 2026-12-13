@@ -267,6 +267,26 @@ struct RecoveryTests {
         check(dispatched.first?.originStoreID == "coles"
               && dispatched.first?.productURL == "https://www.coles.com.au/product/dispatched-9",
               "request dispatch ingests browser products with their validated origin")
+        // Combined AU samples (PR #43 definitions): each bundled
+        // definition must allow its exact sample URL, and ingestion must
+        // record that store as origin with the URL verbatim.
+        for (auStore, auName, auSample) in [
+            (StoreID.amazonAU, "Amazon Sample", "https://www.amazon.com.au/dp/B01CAADVJO"),
+            (StoreID.bikes99AU, "Met Vinci Helmet", "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022"),
+        ] {
+            let auDefinition = try StoreDefinition.decodeConfiguration(
+                from: Data(contentsOf: resources.appendingPathComponent(auStore.rawValue + ".json")))
+            check(auDefinition.allows(URL(string: auSample)!),
+                  "\(auStore.rawValue) definition allows its exact sample product URL")
+            let auRows = ShareImportIngestion.ingestBrowserProduct(
+                browserProduct(auName, auSample, auStore.rawValue), to: .store(auStore),
+                allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+                context: browserContext, definition: auDefinition)
+            check(auRows?.first?.originStoreID == auStore.rawValue
+                  && auRows?.first?.productURL == auSample
+                  && auRows?.first?.name == auName,
+                  "\(auStore.rawValue) sample saves with exact URL, name and origin")
+        }
         try browserContext.save()
         let persistedBrowser = try browserContext.fetch(FetchDescriptor<GroceryItem>())
         check(persistedBrowser.contains { $0.productURL == "https://www.coles.com.au/product/dispatched-9" }
@@ -679,7 +699,9 @@ struct RecoveryTests {
             try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent($0.rawValue + ".json")))
         }
         let ikea = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("ikeaAU.json")))
-        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea]
+        let bikes99 = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("bikes99AU.json")))
+        let amazonAU = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("amazonAU.json")))
+        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea, bikes99, amazonAU]
         check(ikea.isConfigurationValid && ikea.serviceArea.countryCodes == ["AU"] && ikea.id == .ikeaAU,
               "IKEA AU has its own reviewed registration")
         check(ikea.capabilities.search && ikea.capabilities.cartDetection && ikea.capabilities.cartUndo
@@ -715,6 +737,70 @@ struct RecoveryTests {
         }
         check(ikea.searchURL(for: "table & café + #?")?.query?.contains("q=table") == true
               && ikea.searchURL(for: "table & café + #?")?.fragment == nil, "IKEA searches encode query values safely")
+        check(bikes99.isConfigurationValid && bikes99.serviceArea.countryCodes == ["AU"] && bikes99.id == .bikes99AU
+              && bikes99.category == .outdoorCamping && bikes99.schemaVersion == 8 && bikes99.automationSchemaVersion == 2
+              && bikes99.id.listID.uuidString.hasSuffix("000034") && bikes99.id.websiteDataID.uuidString.hasSuffix("000034")
+              && bikes99.id.home == bikes99.homepage && bikes99.homepage.host() == "99bikes.com.au",
+              "99 Bikes AU has its own reviewed registration with isolated Australian identities")
+        check(bikes99.capabilities.search && !bikes99.capabilities.cartDetection && !bikes99.capabilities.cartUndo
+              && StoreID.bikes99AU.permitsSearch && !StoreID.bikes99AU.permitsCartDetection && !StoreID.bikes99AU.permitsCartUndo
+              && bikes99.cart == nil && bikes99.isAvailableForShopping,
+              "99 Bikes live-probed search is enabled in JSON and native policy; cart capabilities stay off")
+        check(bikes99.productSelection?.productURLPattern == "^/products/([a-z0-9-]+)/?$"
+              && bikes99.productSelection?.grid.containerSelector == ".product-card"
+              && bikes99.productSelection?.grid.titleSelector == ".product-card__title a"
+              && bikes99.productSelection?.grid.linkSelector == "a[href*=\"/products/\"]"
+              && bikes99.productSelection?.detail.containerSelector == "main .product__block--title"
+              && bikes99.productSelection?.detail.titleSelector == "h1.product__title"
+              && bikes99.search.fieldSelector == "input[type=\"search\"][name=\"q\"]",
+              "99 Bikes local-list selection follows the public Shopify card and product-title markup")
+        check(bikes99.allows(URL(string: "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022")!)
+              && bikes99.allows(URL(string: "https://www.99bikes.com.au/search?q=helmet")!)
+              && !bikes99.allows(URL(string: "https://www.99bikes.co.nz/products/example")!)
+              && !bikes99.allows(URL(string: "http://99bikes.com.au/products/example")!)
+              && !bikes99.allows(URL(string: "https://99bikes.com.au.evil.test/products/example")!),
+              "99 Bikes trusts only its exact canonical Australian HTTPS hosts")
+        check(bikes99.searchURL(for: "helmet & café + #?")?.query?.contains("q=helmet") == true
+              && bikes99.searchURL(for: "helmet & café + #?")?.fragment == nil, "99 Bikes searches encode query values safely")
+        let bikesRoundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(bikes99))
+        check(bikesRoundTrip.productSelection?.grid.containerSelector == bikes99.productSelection?.grid.containerSelector
+              && bikesRoundTrip.search.fieldSelector == bikes99.search.fieldSelector,
+              "99 Bikes schema-8 selection and search-field rules round-trip")
+        check(amazonAU.isConfigurationValid && amazonAU.serviceArea.countryCodes == ["AU"] && amazonAU.id == .amazonAU
+              && amazonAU.category == .onlineMarketplace && amazonAU.schemaVersion == 8 && amazonAU.automationSchemaVersion == 2
+              && amazonAU.id.listID.uuidString.hasSuffix("000035") && amazonAU.id.websiteDataID.uuidString.hasSuffix("000035")
+              && amazonAU.id.home == amazonAU.homepage && amazonAU.homepage.host() == "www.amazon.com.au",
+              "Amazon AU has its own reviewed registration with isolated Australian identities")
+        check(amazonAU.capabilities.search && !amazonAU.capabilities.cartDetection && !amazonAU.capabilities.cartUndo
+              && StoreID.amazonAU.permitsSearch && !StoreID.amazonAU.permitsCartDetection && !StoreID.amazonAU.permitsCartUndo
+              && amazonAU.cart == nil && amazonAU.isAvailableForShopping,
+              "Amazon AU live-probed search is enabled in JSON and native policy; cart capabilities stay off")
+        check(amazonAU.productSelection?.productURLPattern == "(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/|$)"
+              && amazonAU.productSelection?.grid.containerSelector == "div.s-result-item[data-asin]"
+              && amazonAU.productSelection?.grid.titleSelector == "h2"
+              && amazonAU.productSelection?.grid.linkSelector == "a[href*=\"/dp/\"]"
+              && amazonAU.productSelection?.detail.containerSelector == "h1#title"
+              && amazonAU.productSelection?.detail.titleSelector == "#productTitle"
+              && amazonAU.search.fieldSelector == "#twotabsearchtextbox",
+              "Amazon AU local-list selection follows the public ASIN product markup")
+        check(amazonAU.allows(URL(string: "https://www.amazon.com.au/dp/B07FZ646VQ")!)
+              && amazonAU.allows(URL(string: "https://amazon.com.au/s?k=coffee")!)
+              && !amazonAU.allows(URL(string: "https://www.amazon.com/dp/B07FZ646VQ")!)
+              && !amazonAU.allows(URL(string: "https://www.amazon.com.au.evil.test/dp/B07FZ646VQ")!),
+              "Amazon AU trusts only its exact Australian hosts and never inherits US Amazon hosts")
+        check(!amazon.allows(amazonAU.homepage) && !amazonAU.allows(amazon.homepage)
+              && amazon.id.listID != amazonAU.id.listID && amazon.id.websiteDataID != amazonAU.id.websiteDataID,
+              "Amazon US and AU regions cannot share hosts, lists or website-data identities")
+        check(amazonAU.id.brandID == StoreID.amazon.rawValue && amazonAU.id.brandName == "Amazon"
+              && StoreID.amazon.brandName == "Amazon" && amazonAU.id.regionalCountryCode == "AU"
+              && StoreID.amazon.regionalCountryCode == "US",
+              "Amazon AU is the Australian region of the existing Amazon brand")
+        check(amazonAU.searchURL(for: "coffee & café + #?")?.query?.contains("k=coffee") == true
+              && amazonAU.searchURL(for: "coffee & café + #?")?.fragment == nil, "Amazon AU searches encode query values safely")
+        let amazonAURoundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(amazonAU))
+        check(amazonAURoundTrip.productSelection?.detail.titleSelector == amazonAU.productSelection?.detail.titleSelector
+              && amazonAURoundTrip.search.fieldSelector == amazonAU.search.fieldSelector,
+              "Amazon AU schema-8 selection and search-field rules round-trip")
         for change in ["strategy", "path", "unknown"] {
             var object = try JSONSerialization.jsonObject(with: Data(contentsOf: resources.appendingPathComponent("ikeaAU.json"))) as! [String: Any]
             var cart = object["cart"] as! [String: Any]
@@ -728,9 +814,9 @@ struct RecoveryTests {
             check((try? StoreDefinition.decodeConfiguration(from: JSONSerialization.data(withJSONObject: object))) == nil,
                   "IKEA snapshot contract rejects incompatible engines, foreign locales and unknown keys")
         }
-        check(allProductionDefinitions.count == 33
+        check(allProductionDefinitions.count == 35
               && allProductionDefinitions.allSatisfy { [7, 8].contains($0.schemaVersion) && $0.category != nil && $0.isConfigurationValid },
-              "all 33 production destinations retain valid single categories in schemas 7 and 8")
+              "all 35 production destinations retain valid single categories in schemas 7 and 8")
         for definition in allProductionDefinitions {
             let roundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(definition))
             check(roundTrip.id == definition.id && roundTrip.categories == definition.categories
@@ -804,8 +890,8 @@ struct RecoveryTests {
               "NZ authorization data belongs only to the NZ session reset boundary")
         check(expansionDefinitions.count == 20 && Set(allProductionDefinitions.map(\.id)) == Set(StoreID.allCases),
               "all twenty additions and every legacy store have a canonical validated resource")
-        check(StoreBrand.catalogue(allProductionDefinitions).count == 31,
-               "33 regional destinations form 31 brands with isolated Costco and Bunnings regions")
+        check(StoreBrand.catalogue(allProductionDefinitions).count == 32,
+               "35 regional destinations form 32 brands with isolated Costco, Bunnings and Amazon regions")
         let hiddenShoppingIDs: Set<StoreID> = [.amazon, .costcoUS, .newWorld, .paknsave, .boots, .cvs]
         check(Set(allProductionDefinitions.filter { !$0.isAvailableForShopping }.map(\.id)) == hiddenShoppingIDs,
                "only destinations without verified search are hidden, without deleting registrations")
@@ -827,9 +913,9 @@ struct RecoveryTests {
         malformedColes.capabilities.cartUndo = true
         check(StoreShoppingAvailability(definitions: [malformedColes]).availableIDs.isEmpty,
               "availability snapshots never bypass malformed configuration or native capability policy")
-        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 27
-               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 26,
-                "shopping catalogue has 27 verified destinations grouped into 26 brands")
+        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 29
+               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 28,
+                "shopping catalogue has 29 verified destinations grouped into 28 brands")
         for country in [nil, "AU", "US", "NZ", "GB"] as [String?] {
             let stores = StoreCatalogue.sections(allProductionDefinitions, countryCode: country).flatMap(\.stores)
             let brands = StoreBrand.sections(allProductionDefinitions, countryCode: country, search: "",
