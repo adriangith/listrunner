@@ -7,7 +7,7 @@
   "serviceArea": {"countryCodes": ["US"]},
   "homepage": "https://www.heb.com",
   "allowedHosts": ["www.heb.com", "heb.com"],
-  "search": {"strategy": "urlTemplate", "template": "https://www.heb.com/search?query={query}"},
+  "search": {"strategy": "urlTemplate", "template": "https://www.heb.com/search?q={query}"},
   "addedColor": {"red": 200, "green": 16, "blue": 46},
   "capabilities": {"search": false, "cartDetection": false, "cartUndo": false},
   "cart": null

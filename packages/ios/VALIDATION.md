@@ -1,3 +1,71 @@
+## US public-page route evidence — dormant candidates corrected (13 December 2026)
+
+Light read-only checks from Linux only: direct fetches of the six banner
+`/search?query=milk` candidates timed out in the fetch tool (one attempt
+each, no retries, no sign-in/ZIP/cart actions), so route evidence below
+is from search-indexed public retailer pages. That proves the indexed
+routes/URL shapes existed when indexed; it does **not** prove embedded
+iOS WebKit reflection, `%20` query encoding acceptance, blockers, or any
+cart behaviour. All ten new destinations remain `search: false` with
+`cart: null`; only dormant templates were corrected.
+
+- **Kroger banners (observed):** Pick ’n Save, Fred Meyer, Smith’s, Fry’s
+  and King Soopers search pages are `/q/<query>` (e.g.
+  https://www.picknsave.com/q/milk+1, https://www.fredmeyer.com/q/milk,
+  https://www.smithsfoodanddrug.com/q/milk+1, https://www.frysfood.com/q/gallon+milk,
+  https://www.kingsoopers.com/q/milk); Ralphs shows both `/q/...` and
+  `/search?query=milk&store=70300209`. Products observed as
+  `/p/<slug>/<13-digit>` on every banner (e.g.
+  https://www.picknsave.com/p/roundy-s-select-2-reduced-fat-milk/0001115015957),
+  matching Kroger's pathname identity shape. Templates corrected to
+  `https://www.<domain>/q/{query}` (Ralphs: `/q/` chosen as canonical;
+  `/search?query=` also indexed — Mac probe decides). Next: Mac probe
+  must verify `%20`-encoded multi-word reflection + `/p/` links, then
+  card-detection selectors per banner (not inherited).
+- **Safeway (observed):** search is
+  https://www.safeway.com/shop/search-results.html?q=dumplings ("Showing
+  228 results"); products in two shapes, `/shop/pd/<slug>/<id>` and
+  legacy `/shop/product-details.<id>.html`. Template corrected to
+  `/shop/search-results.html?q={query}`. **Albertsons (inferred):** same
+  `/shop/pd/` + `/shop/product-details.` shapes and aisles observed, but
+  no direct `/shop/search-results.html` URL was found (one targeted
+  search returned none) — same template applied as a shared-platform
+  hypothesis only. Next: Mac probes for both; resolve pd-vs-legacy
+  identity aliasing before any productSelection/cart pattern.
+- **H-E-B (observed):** https://www.heb.com/search?q=milk (286 results);
+  products `/product-detail/<slug>/<numeric-id>`. Template corrected to
+  `https://www.heb.com/search?q={query}` (previous `?query=` was wrong).
+  Next: Mac probe reflection + product-detail identity bounds.
+- **Instacart (observed, design gap stands):** search is
+  retailer-slug-scoped — https://www.instacart.com/store/aldi/s?k=milk
+  ("Results for milk"); products are
+  `/products/<numeric-id>-<slug>?retailerSlug=<slug>` (same product ID
+  recurs across retailers with different `retailerSlug`). No observed
+  retailer-agnostic `/store/s?k=` results page, and the fixed
+  single-`{query}` template cannot express the slug. The dormant
+  `/store/s?k={query}` candidate is retained only as a probe target;
+  enabling Instacart needs a reviewed design for slug source (per-retailer
+  destinations vs session-selected storefront) — not a template tweak.
+- **Amazon Fresh (observed, still unregistered):** landing
+  https://amazon.com/fresh exists and https://www.amazon.com/grocery
+  links Fresh via
+  https://amazon.com/alm/storefront/fresh/?almBrandId=QW1hem9uIEZyZXNo,
+  but Fresh product links are ordinary `/dp/<ASIN>` URLs carrying
+  `almBrandId=QW1hem9uIEZyZXNo` — not `/fresh/` paths. The earlier
+  `/fresh/`-prefix and `/fresh/search?k=` candidates are contradicted
+  and withdrawn in the `/tmp` draft. Minimum design is therefore
+  query-aware, not path-aware: native-gated exact `almBrandId`
+  requirement in `allows()`/origin checks, bare ambiguous amazon.com
+  links fail closed to generic/no-origin (never Fresh), PR #42 snapshot
+  publishes the requirement and its sanitizer preserves `almBrandId`
+  while stripping tracking params, diagnostics keyed by host+brand, and
+  a Mac probe of storefront-session search scoping (ZIP-dependent)
+  before any template/profile is chosen. No host access was broadened.
+
+Regenerated probe plans (corrected templates, candidate selectors):
+`/tmp/opencode/us-remaining-drafts/plans/*-v2.json` and
+`/tmp/opencode/us-kroger-drafts/plans/` superseded for the six banners.
+
 ## US Amazon Fresh — scoped-route design gap, not registered (13 December 2026)
 
 Amazon Fresh was **not** registered on this branch. An unregistered
