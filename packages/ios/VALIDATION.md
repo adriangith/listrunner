@@ -5393,3 +5393,33 @@ attaches a screenshot, and verifies that same captured item after relaunch
 (US region still hidden). Final-SHA verification for both AU stores
 (cloud checks, build, bundled resources, Amazon + 99 Bikes + hidden-store
 UI tests) is recorded on the PR.
+
+### Amazon AU identity-scoped reprobe: reflection blocker, search stays off (13 December 2026)
+
+At `b13d83c` the inspector counts products by the profile-supplied ASIN
+identity only (same-product `/ref=` variants counted once; unrecognised
+paths keep full pathnames; non-matching ASINs remain in the denominator;
+all thresholds unchanged). Identity-scoped re-probe with the **original**
+queries `coffee beans` + `dog food` (window-attached probe web view,
+slot-1 lock, iPhone 18 Pro simulator iOS 27.2): **FAIL** — but now on
+reflection alone. Observations: `coffee beans` — 14 ASINs, 13 matching
+(92.9%), `queryReflected=false`; `dog food` — 14 ASINs, 14 matching,
+`queryReflected=true`; no blockers, no main-navigation block, no overflow
+in either. The ratio sub-criterion passes for both queries under
+identity counting (attempts 1–4 path-based counts are superseded by these
+ASIN counts). The remaining blocker is the reflection sub-criterion for
+the original multi-word query: across attempts 1–3 and this re-probe, no
+reviewed visible element (search input `field-keywords`, `h1`,
+`s-result-info-bar` containers, `span.a-color-state`) exposed text
+containing both `coffee` and `beans` in the WebKit rendering, while
+`dog food` reflection with the same selector family was captured twice.
+Attempt 4's single-word `coffee` reflection is not used as evidence (query
+substitution). No further selector shopping was done.
+
+Decision per the pre-agreed route: `amazonAU` search stays **disabled** in
+JSON and native policy and the Amazon brand stays hidden from discovery;
+the store remains registered with its schema-8 `productSelection` profile
+intact, so exact-product saving from browsed Amazon AU pages and
+share-flow ASIN matching are unaffected. Re-enabling requires a future
+probe that satisfies every unchanged criterion, including visible
+reflection for `coffee beans`.
