@@ -1,4 +1,3 @@
-import LinkPresentation
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
@@ -117,11 +116,13 @@ final class ShareViewController: UIViewController {
                   !string.isEmpty {
             result.urls.append(string)
         }
-        if provider.canLoadObject(ofClass: LPLinkMetadata.self),
-           let metadata: LPLinkMetadata = await loadItem(LPLinkMetadata.self, from: provider) {
-            result.metadataTitle = metadata.title
-            result.metadataURL = (metadata.url ?? metadata.originalURL)?.absoluteString
-        }
+        // Safari link metadata (LPLinkMetadata) is not loaded here: in
+        // the iOS 27 SDK it no longer conforms to NSItemProviderReading
+        // for Swift `loadObject`, and Safari already vends the page
+        // title and URL as ordinary representations, which the
+        // classifier above handles. The payload's metadata fields stay
+        // nil on this host; the pure classifier still accepts metadata
+        // inputs should a future host provide them.
         if let text = await textPayload(from: provider) {
             result.text = text.text
             result.headingLines = text.headingLines
