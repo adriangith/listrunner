@@ -54,17 +54,24 @@ options => {
   // capped; no other form fields, attributes, storage or page content are
   // read, and at most 12 entries are returned.
   let reflectionEvidence = [];
+  let reflectionEvidenceCounts = {};
   if (options.diagnosticReflection) {
     const seen = new Set();
-    for (const selector of [options.querySelector, 'h1', 'input[name="field-keywords"]', 'input[name="q"]']) {
+    for (const selector of [options.querySelector, 'h1', 'input[name="field-keywords"]', 'input[name="q"]', 'input#twotabsearchtextbox']) {
       if (!selector) continue;
-      for (const element of [...document.querySelectorAll(selector)].slice(0, 6)) {
+      const found = [...document.querySelectorAll(selector)];
+      reflectionEvidenceCounts[selector] = found.length;
+      for (const element of found.slice(0, 6)) {
+        const fullText = element.value || element.textContent || '';
         const entry = {
           tag: element.tagName.toLowerCase(),
           id: String(element.id || '').slice(0, 60),
           className: typeof element.className === 'string' ? element.className.slice(0, 80) : '',
           visible: visible(element),
-          text: (element.value || element.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+          // Per-term presence on the FULL text (booleans only), so a capped
+          // excerpt cannot hide whether a later query term appears at all.
+          termHits: terms.map(term => fullText.toLowerCase().includes(term)),
+          text: fullText.replace(/\s+/g, ' ').trim().slice(0, 160),
         };
         const key = entry.tag + '|' + entry.id + '|' + entry.text;
         if (seen.has(key)) continue;
@@ -88,6 +95,7 @@ options => {
   });
   return {origin: location.origin, path: location.pathname, queryReflected: reflected,
     productCount: paths.length, matchingCount: matching.length, paths, matching, reflectionEvidence,
+    reflectionEvidenceCounts,
     overflow, controls, blockers,
     strategyHints: {
       numericPathCandidates, quantityContainers: quantityContainers.size,

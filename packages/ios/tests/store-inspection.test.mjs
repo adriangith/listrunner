@@ -20,7 +20,7 @@ function inspect({ links = [], reflected = 'milk', dialogs = [], controls = [], 
       if (selector === 'adds') return controls.map(text => node(text));
       if (selector === 'h1') return headings.map(h => node(h.text, null, h.visible !== false,
         { tagName: 'H1', id: h.id, className: h.className, value: h.value }));
-      if (selector.startsWith('input[name=')) return searchInputs.map(s => node(s.text || '', null, s.visible !== false,
+      if (selector.startsWith('input')) return searchInputs.map(s => node(s.text || '', null, s.visible !== false,
         { tagName: 'INPUT', id: s.id, className: s.className, value: s.value }));
       return dialogs.map(text => node(text));
     } }
@@ -128,8 +128,14 @@ test('diagnostic reflection evidence is bounded, opt-in and does not change the 
   assert.ok(on.reflectionEvidence.every(e => e.text.length <= 160));
   const heading = on.reflectionEvidence.find(e => e.id === 'search-title');
   assert.deepEqual({ tag: heading.tag, visible: heading.visible }, { tag: 'h1', visible: true });
+  assert.deepEqual(heading.termHits, [true, false]);
   const input = on.reflectionEvidence.find(e => e.id === 'twotabsearchtextbox');
   assert.equal(input.tag, 'input');
+  assert.deepEqual(input.termHits, [true, true]);
+  assert.equal(on.reflectionEvidenceCounts.h1, 2);
+  assert.equal(on.reflectionEvidenceCounts['input[name="field-keywords"]'], 1);
+  assert.equal(on.reflectionEvidenceCounts['input#twotabsearchtextbox'], 1);
+  assert.deepEqual(off.reflectionEvidenceCounts, {});
 });
 test('diagnostic evidence excludes unrelated fields and secrets', () => {
   const result = inspect({ query: 'coffee beans', reflected: 'coffee beans',
