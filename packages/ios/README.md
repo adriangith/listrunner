@@ -334,13 +334,14 @@ reflected with 13–14 matching ASIN product links and disjoint result sets;
 the inspector's ≥75%-of-all-links ratio was 58% because sponsored/carousel
 `/dp/` links dilute its denominator — see `VALIDATION.md`), so its search is
 enabled in both the bundled JSON and the native policy and it is selectable
-in normal discovery as the Amazon brand's AU region. 99 Bikes' search pages
-rendered no product links within the probe window on both the plain and
-`type=product` templates (query reflected, no blockers reported), so its
-search stays off in JSON and native policy and the destination remains
-registered but hidden from discovery until a live probe passes; its
-product-selection profile and manual shopping flow are in place for when
-its pages render. See `VALIDATION.md` for the full probe evidence.
+in normal discovery as the Amazon brand's AU region. 99 Bikes' search also
+passed its native probe once the probe web view was attached to a window
+(the site's search app injects results only under viewport-gated rendering,
+which a detached probe web view never triggers; see `VALIDATION.md`):
+`helmet` and `scooter` each reflected with 34/34 matching product links and
+no blockers, so its search is likewise enabled in JSON and native policy
+and it is selectable in normal discovery. See `VALIDATION.md` for the full
+probe evidence for both stores.
 
 ### Twenty-store expansion (1 November 2026 — partial delivery)
 

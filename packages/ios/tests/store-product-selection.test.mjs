@@ -314,7 +314,7 @@ function bikesFixture({detail = false} = {}) {
 test('99 Bikes opts into explicit grid/detail selection without cart capabilities or trust changes', () => {
   assert.equal(bikes99.schemaVersion, 8);
   assert.equal(bikes99.automationSchemaVersion, 2);
-  assert.deepEqual(bikes99.capabilities, {search: false, cartDetection: false, cartUndo: false});
+  assert.deepEqual(bikes99.capabilities, {search: true, cartDetection: false, cartUndo: false});
   assert.equal(bikes99.cart, null);
   assert.deepEqual(bikes99.allowedHosts, ['99bikes.com.au', 'www.99bikes.com.au']);
   assert.equal(bikes99.productSelection.productURLPattern, '^/products/([a-z0-9-]+)/?$');

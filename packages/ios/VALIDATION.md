@@ -5343,3 +5343,40 @@ Final-SHA build, bundled-resource verification and focused simulator UI
 tests (`testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden`,
 `testUnverifiedSearchStoresAreHiddenFromManagementAndSearch`) are recorded
 in the PR for this branch.
+
+### 99 Bikes follow-up: window-attached probe passes (13 December 2026)
+
+Diagnosis on Linux with ordinary public browser evidence (headless Chromium,
+no bypasses): `https://99bikes.com.au/search?q=helmet` renders fully in a
+real browser — the site's search app injects 34 product cards after ~3–6 s
+(skeleton cards first), title `Search results for "helmet" – 99 Bikes`, no
+dialogs; `scooter` likewise 34/34 inspector-matching. Collections and the
+homepage are server-rendered; search is the JS-injected exception (the
+public fetcher and `curl` see only the shell, and `curl` gets HTTP 429 on
+search/collection routes from this host). The two earlier Mac probes saw
+zero links because their `WKWebView` was detached from any window, so the
+viewport/intersection-gated rendering never fired.
+
+Fix (test harness only, acceptance criteria unchanged): attach the probe
+`WKWebView` to a key window in `StoreOnboardingSearchTests`. Re-probe at
+`0904bd8` (iPhone 18 Pro simulator iOS 27.2, slot-1 lock): **PASS** —
+`helmet` and `scooter` each reflected with **34 products / 34 matching**,
+no blockers, no main-navigation block (elapsed 187.6 s including build).
+99 Bikes search is therefore enabled in JSON and native policy alongside
+Amazon AU, under the same unchanged criteria. The offscreen-rendering
+explanation is now proven in native WebKit, not assumed.
+
+Amazon AU relaunch UI test failure analysis (job at `6a9c93d`, then
+`0904bd8`): the item **was** added on the Amazon AU list (debug dump shows
+row `Australian Amatem, quantity 1, Pending. Find in Amazon AU` — typed
+text lost characters under load: `Australian Amazon item` →
+`Australian Amatem…`, preserved here and in the test log for the #37
+typing investigation, not assumed simulator-only). The first assertion
+failed on the exact typed name; the captured-identity rewrite then failed
+on an `ENDSWITH ", quantity 1, Pending"` predicate because store rows
+append `. Find in Amazon AU` after the status. The test now captures the
+uniquely added row's actual label, prints expected-vs-actual typed text,
+attaches a screenshot, and verifies that same captured item after relaunch
+(US region still hidden). Final-SHA verification for both AU stores
+(cloud checks, build, bundled resources, Amazon + 99 Bikes + hidden-store
+UI tests) is recorded on the PR.

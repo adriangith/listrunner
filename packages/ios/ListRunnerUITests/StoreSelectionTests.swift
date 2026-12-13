@@ -3860,7 +3860,7 @@ final class StoreSelectionTests: XCTestCase {
     func testUnverifiedSearchStoresAreHiddenFromManagementAndSearch() {
         app.buttons["Settings"].tap()
         app.buttons["Manage Stores"].tap()
-        for (id, name) in [("bikes99AU", "99 Bikes"), ("costcoUS", "Costco US"),
+        for (id, name) in [("costcoUS", "Costco US"),
                            ("newWorld", "New World"), ("paknsave", "PAK’nSAVE"), ("boots", "Boots"), ("cvs", "CVS")] {
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 3))
@@ -3942,8 +3942,9 @@ final class StoreSelectionTests: XCTestCase {
         // the typed text landed verbatim (rapid typing can lose characters;
         // that evidence is preserved for the #37 investigation rather than
         // papered over). The Amazon AU list starts empty, so the single new
-        // Pending row is the item just added.
-        let added = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", quantity 1, Pending")).firstMatch
+        // Pending row is the item just added. CONTAINS, not ENDSWITH: store
+        // rows append a "Find in <store>" hint after the status.
+        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", quantity 1, Pending")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
         let addedLabel = added.label
         print("AMAZON_AU_TYPED_EXPECTED Australian Amazon item ACTUAL \(addedLabel)")
@@ -3970,6 +3971,39 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 5), "Same Amazon AU item survives relaunch: \(addedLabel)")
         app.buttons["store-picker"].tap()
         XCTAssertFalse(app.buttons["Amazon US"].exists)
+    }
+
+    func testBikes99AUListSurvivesRelaunch() {
+        app.buttons["store-picker"].tap()
+        app.buttons["Manage Stores"].tap()
+        setStoreVisibility("bikes99AU", shown: true)
+        app.navigationBars.buttons.firstMatch.tap()
+        choose("99 Bikes")
+        let input = app.descendants(matching: .any)["grocery-input"]
+        input.tap()
+        input.typeText("Australian bike helmet")
+        app.buttons["Add Items"].tap()
+        // Capture the uniquely added row's actual identity (typed text can
+        // lose characters under load; see the Amazon AU test above).
+        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", quantity 1, Pending")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
+        let addedLabel = added.label
+        print("BIKES99AU_TYPED_EXPECTED Australian bike helmet ACTUAL \(addedLabel)")
+        let addedShot = XCTAttachment(screenshot: app.screenshot())
+        addedShot.name = "99 Bikes added row — actual typed identity captured"
+        addedShot.lifetime = .keepAlways
+        add(addedShot)
+        app.buttons["store-picker"].tap()
+        app.buttons["Manage Stores"].tap()
+        openStoreSettings("bikes99AU")
+        XCTAssertTrue(app.buttons["Reset 99 Bikes Session"].exists)
+        XCTAssertTrue(app.staticTexts["Search, Included"].exists)
+        XCTAssertTrue(app.staticTexts["Cart Undo, Not included"].exists)
+        tapNavigationBack()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 3), "Captured 99 Bikes item remains on its list: \(addedLabel)")
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 5), "Same 99 Bikes item survives relaunch: \(addedLabel)")
     }
 
     func testBunningsRegionalWebsitePickerAccessibility() throws {
