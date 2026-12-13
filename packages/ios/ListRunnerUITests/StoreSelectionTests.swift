@@ -4502,10 +4502,11 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let burst = "Keep navigation draft intact"
         input.typeText(burst)
-        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 5)
         let status = app.staticTexts["item-reveal-status"]
-        print("RAPID-DIAG-BURST typed='\(burst)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
-        print(app.debugDescription)
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 5)
+        print("RAPID-DIAG-BURST1 typed='\(burst)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 5)
+        print("RAPID-DIAG-BURST2 typed='\(burst)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
     }
 
     // TEMPORARY diagnostic control: same editor, same string, settle-paced.

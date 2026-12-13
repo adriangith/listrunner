@@ -3378,7 +3378,7 @@ struct GroceryListScreen: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.environment["LISTRUNNER_REVEAL_TEST_FIXTURE"] == "enabled" {
-                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles); up=\(ProcessInfo.processInfo.systemUptime); lastMake=\(ProductEntryEditor.Coordinator.diagnosticLastMakeUptime); lastDismantle=\(ProductEntryEditor.Coordinator.diagnosticLastDismantleUptime)")
+                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles); up=\(ProcessInfo.processInfo.systemUptime); lastMake=\(ProductEntryEditor.Coordinator.diagnosticLastMakeUptime); lastDismantle=\(ProductEntryEditor.Coordinator.diagnosticLastDismantleUptime); ENDHDR diagLog=\(ProductEntryEditor.Coordinator.diagnosticLog)")
                     .accessibilityIdentifier("item-reveal-status")
                     .frame(width: 1, height: 1)
                     .opacity(0.01)
@@ -4386,6 +4386,9 @@ private struct ProductEntryEditor: UIViewRepresentable {
         Coordinator.diagnosticLastMakeUptime = ProcessInfo.processInfo.systemUptime
         #endif
         let view = EntryTextView()
+        #if DEBUG
+        Coordinator.diagLog("MAKE id=\(ObjectIdentifier(view)) makes=\(Coordinator.diagnosticMakes) up=\(ProcessInfo.processInfo.systemUptime) seedLen=\(text.count) super=\(view.superview != nil)")
+        #endif
         focusControl.view = view
         view.delegate = context.coordinator
         view.backgroundColor = .clear
@@ -4430,6 +4433,9 @@ private struct ProductEntryEditor: UIViewRepresentable {
         // Navigationl" in testing), and a remade/reused editor's stale
         // offset must never be preserved — it resumes at the end.
         if view.text != text, view.markedTextRange == nil {
+            #if DEBUG
+            Coordinator.diagLog("APPLY id=\(ObjectIdentifier(view)) oldLen=\((view.text as NSString).length) newLen=\((text as NSString).length) sel=\(view.selectedRange.location) first=\(view.isFirstResponder) up=\(ProcessInfo.processInfo.systemUptime)")
+            #endif
             let previousSelection = view.selectedRange
             let wasAtEnd = previousSelection.location >= (view.text as NSString).length
             view.text = text
@@ -4446,6 +4452,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
         #if DEBUG
         Coordinator.diagnosticDismantles += 1
         Coordinator.diagnosticLastDismantleUptime = ProcessInfo.processInfo.systemUptime
+        Coordinator.diagLog("DIS id=\(ObjectIdentifier(view)) up=\(ProcessInfo.processInfo.systemUptime) first=\(view.isFirstResponder) len=\((view.text as NSString).length)")
         #endif
         coordinator.isDismantled = true
         coordinator.stopObservingListScroll()
@@ -4470,6 +4477,11 @@ private struct ProductEntryEditor: UIViewRepresentable {
         static var diagnosticDismantles = 0
         static var diagnosticLastMakeUptime: Double = 0
         static var diagnosticLastDismantleUptime: Double = 0
+        static var diagnosticLog = ""
+        static func diagLog(_ entry: String) {
+            diagnosticLog += entry + "\n"
+            if diagnosticLog.count > 6000 { diagnosticLog = String(diagnosticLog.suffix(6000)) }
+        }
         #endif
         var parent: ProductEntryEditor
         var isDismantled = false
@@ -4552,6 +4564,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
             if text != "\n" {
                 Self.diagnosticEditCalls += 1
                 Self.diagnosticReceivedCharacters += text.count
+                Self.diagLog("CHG id=\(ObjectIdentifier(textView)) loc=\(range.location) len=\(range.length) repl='\(text)' curLen=\((textView.text as NSString).length) sel=\(textView.selectedRange.location) up=\(ProcessInfo.processInfo.systemUptime)")
             }
             #endif
             guard text == "\n", textView.markedTextRange == nil else { return true }
@@ -4562,6 +4575,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             #if DEBUG
             Self.diagnosticPublishes += 1
+            Self.diagLog("PUB id=\(ObjectIdentifier(textView)) dismantled=\(isDismantled) first=\(textView.isFirstResponder) sel=\(textView.selectedRange.location) len=\((textView.text as NSString).length) tail='\(String(textView.text.suffix(44)))' up=\(ProcessInfo.processInfo.systemUptime)")
             #endif
             // A dismantled editor must not publish frozen text over the
             // live draft. Identity alone is the wrong guard here, though:
