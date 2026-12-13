@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const source = readFileSync(new URL('../tools/inspect-store.js', import.meta.url), 'utf8');
 function inspect({ links = [], reflected = 'milk', dialogs = [], controls = [], query = 'milk', identityPattern = null,
-                     headings = [], searchInputs = [], diagnosticReflection = false } = {}) {
+                     headings = [], headings2 = [], roleHeadings = [], searchInputs = [], diagnosticReflection = false } = {}) {
   const node = (text, href, visible = true, attrs = {}) => ({
     textContent: text, getClientRects: () => visible ? [{}] : [],
     getAttribute: key => key === 'href' ? href : null,
@@ -20,6 +20,10 @@ function inspect({ links = [], reflected = 'milk', dialogs = [], controls = [], 
       if (selector === 'adds') return controls.map(text => node(text));
       if (selector === 'h1') return headings.map(h => node(h.text, null, h.visible !== false,
         { tagName: 'H1', id: h.id, className: h.className, value: h.value }));
+      if (selector === 'h2') return headings2.map(h => node(h.text, null, h.visible !== false,
+        { tagName: 'H2', id: h.id, className: h.className, value: h.value }));
+      if (selector === '[role="heading"]') return roleHeadings.map(h => node(h.text, null, h.visible !== false,
+        { tagName: h.tagName, id: h.id, className: h.className, value: h.value }));
       if (selector.startsWith('input')) return searchInputs.map(s => node(s.text || '', null, s.visible !== false,
         { tagName: 'INPUT', id: s.id, className: s.className, value: s.value }));
       return dialogs.map(text => node(text));
@@ -111,33 +115,44 @@ test('diagnostic reflection evidence is bounded, opt-in and does not change the 
   ], headings: [
     { text: '1-16 of over 3,000 results for "coffee bean"', id: 'search-title', className: 'a-size-base' },
     { text: 'x'.repeat(300), visible: false },
+  ], headings2: [
+    { text: 'Results for "coffee beans"', id: 'results-title' },
   ], searchInputs: [
     { value: 'coffee beans', id: 'twotabsearchtextbox', className: 'nav-input' },
   ] };
   const off = inspect({ ...base, diagnosticReflection: false });
   const on = inspect({ ...base, diagnosticReflection: true });
   assert.deepEqual(off.reflectionEvidence, []);
+  assert.deepEqual(off.reflectionEvidenceCounts, {});
   for (const key of ['productCount', 'matchingCount', 'queryReflected', 'paths', 'matching', 'overflow', 'blockers']) {
     assert.deepEqual(on[key], off[key], key);
   }
+  // The plan-selector candidate says 'coffee bean' (singularised): no exact
+  // reflection, second term missing — attributed from booleans, no text out.
   assert.equal(on.queryReflected, false);
-  const texts = on.reflectionEvidence.map(e => e.text);
-  assert.ok(texts.includes('1-16 of over 3,000 results for "coffee bean"'), JSON.stringify(on.reflectionEvidence));
-  assert.ok(texts.includes('coffee beans'));
   assert.ok(on.reflectionEvidence.length <= 12);
-  assert.ok(on.reflectionEvidence.every(e => e.text.length <= 160));
+  assert.ok(on.reflectionEvidence.every(e => !('text' in e)));
   const heading = on.reflectionEvidence.find(e => e.id === 'search-title');
-  assert.deepEqual({ tag: heading.tag, visible: heading.visible }, { tag: 'h1', visible: true });
+  assert.deepEqual({ selector: heading.selector, tag: heading.tag, visible: heading.visible },
+    { selector: 'h1', tag: 'h1', visible: true });
   assert.deepEqual(heading.termHits, [true, false]);
+  assert.equal(heading.containsQuery, false);
+  assert.equal(heading.reflectsExact, false);
+  const h2 = on.reflectionEvidence.find(e => e.id === 'results-title');
+  assert.deepEqual(
+    { selector: h2.selector, termHits: h2.termHits, containsQuery: h2.containsQuery, reflectsExact: h2.reflectsExact },
+    { selector: 'h2', termHits: [true, true], containsQuery: true, reflectsExact: false });
   const input = on.reflectionEvidence.find(e => e.id === 'twotabsearchtextbox');
   assert.equal(input.tag, 'input');
   assert.deepEqual(input.termHits, [true, true]);
+  assert.equal(input.reflectsExact, true);
+  assert.ok(on.reflectionEvidence.some(e => e.selector === 'input#twotabsearchtextbox'));
   assert.equal(on.reflectionEvidenceCounts.h1, 2);
-  assert.equal(on.reflectionEvidenceCounts['input[name="field-keywords"]'], 1);
+  assert.equal(on.reflectionEvidenceCounts.h2, 1);
+  assert.equal(on.reflectionEvidenceCounts['input[name=field-keywords]'], 1);
   assert.equal(on.reflectionEvidenceCounts['input#twotabsearchtextbox'], 1);
-  assert.deepEqual(off.reflectionEvidenceCounts, {});
 });
-test('diagnostic evidence excludes unrelated fields and secrets', () => {
+test('diagnostic evidence contains no page text, unrelated fields or secrets', () => {
   const result = inspect({ query: 'coffee beans', reflected: 'coffee beans',
     dialogs: ['Account greeting for member secret'], controls: ['GiftCardPin secret'],
     headings: [{ text: 'Results for "coffee beans"' }], diagnosticReflection: true });
@@ -145,6 +160,8 @@ test('diagnostic evidence excludes unrelated fields and secrets', () => {
   assert.equal(serialized.includes('secret'), false);
   assert.equal(serialized.includes('Account greeting'), false);
   assert.equal(serialized.includes('GiftCardPin'), false);
+  assert.equal(serialized.includes('Results for'), false);
+  assert.ok(result.reflectionEvidence.every(e => !('text' in e)));
 });
 test('inspection contains no mutation, credential or storage primitives', () => {
   assert.doesNotMatch(source, /\.click\s*\(|\.submit\s*\(|\bfetch\s*\(|XMLHttpRequest|document\.cookie|localStorage|sessionStorage/);

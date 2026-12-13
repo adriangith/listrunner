@@ -46,34 +46,44 @@ options => {
   const numericPathCandidates = paths.filter(path => /(?:[-/])\d{1,32}\/?$/.test(path)).length;
   const reflected = pick(options.querySelector).some(element => matches(element.value || element.textContent || ''));
   // Verification-only diagnostic (plan opt-in; never affects the verdict
-  // above): bounded text of the reflection candidate elements themselves —
-  // the plan's query selector, headings, and the storefront search fields —
-  // so a reflection miss can be attributed (singularised/corrected query,
-  // split heading text, hidden/absent heading, empty search field) from
-  // evidence instead of speculation. Text is whitespace-normalised and
-  // capped; no other form fields, attributes, storage or page content are
-  // read, and at most 12 entries are returned.
+  // above): identify genuine query-reflection controls — search fields and
+  // real headings — and report only selector identity plus booleans for
+  // whether each candidate exactly reflects the known query. No page text
+  // is returned. Facet/filter-rail text is not a genuine control and is
+  // never reported as reflection evidence; the plan's own selector group is
+  // labelled 'plan' so accidental matches there stay visible as such.
+  // At most 12 entries; per-selector counts distinguish absent from sliced.
   let reflectionEvidence = [];
   let reflectionEvidenceCounts = {};
   if (options.diagnosticReflection) {
     const seen = new Set();
-    for (const selector of [options.querySelector, 'h1', 'input[name="field-keywords"]', 'input[name="q"]', 'input#twotabsearchtextbox']) {
+    const groups = [
+      ['plan', options.querySelector],
+      ['h1', 'h1'], ['h2', 'h2'], ['role=heading', '[role="heading"]'],
+      ['input[type=search]', 'input[type="search"]'], ['role=searchbox', '[role="searchbox"]'],
+      ['input[name=field-keywords]', 'input[name="field-keywords"]'],
+      ['input[name=q]', 'input[name="q"]'],
+      ['input#twotabsearchtextbox', 'input#twotabsearchtextbox'],
+      ['input[aria-label*=Search]', 'input[aria-label*="Search" i]'],
+    ];
+    for (const [label, selector] of groups) {
       if (!selector) continue;
       const found = [...document.querySelectorAll(selector)];
-      reflectionEvidenceCounts[selector] = found.length;
+      reflectionEvidenceCounts[label] = found.length;
       for (const element of found.slice(0, 6)) {
-        const fullText = element.value || element.textContent || '';
+        const fullText = (element.value || element.textContent || '').toLowerCase();
+        const normalized = fullText.replace(/\s+/g, ' ').trim();
         const entry = {
+          selector: label,
           tag: element.tagName.toLowerCase(),
           id: String(element.id || '').slice(0, 60),
           className: typeof element.className === 'string' ? element.className.slice(0, 80) : '',
           visible: visible(element),
-          // Per-term presence on the FULL text (booleans only), so a capped
-          // excerpt cannot hide whether a later query term appears at all.
-          termHits: terms.map(term => fullText.toLowerCase().includes(term)),
-          text: fullText.replace(/\s+/g, ' ').trim().slice(0, 160),
+          termHits: terms.map(term => fullText.includes(term)),
+          containsQuery: normalized.includes(query),
+          reflectsExact: normalized === query,
         };
-        const key = entry.tag + '|' + entry.id + '|' + entry.text;
+        const key = entry.selector + '|' + entry.tag + '|' + entry.id + '|' + entry.termHits.join(',');
         if (seen.has(key)) continue;
         seen.add(key);
         reflectionEvidence.push(entry);
