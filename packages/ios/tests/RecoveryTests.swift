@@ -267,6 +267,26 @@ struct RecoveryTests {
         check(dispatched.first?.originStoreID == "coles"
               && dispatched.first?.productURL == "https://www.coles.com.au/product/dispatched-9",
               "request dispatch ingests browser products with their validated origin")
+        // Combined AU samples (PR #43 definitions): each bundled
+        // definition must allow its exact sample URL, and ingestion must
+        // record that store as origin with the URL verbatim.
+        for (auStore, auName, auSample) in [
+            (StoreID.amazonAU, "Amazon Sample", "https://www.amazon.com.au/dp/B01CAADVJO"),
+            (StoreID.bikes99AU, "Met Vinci Helmet", "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022"),
+        ] {
+            let auDefinition = try StoreDefinition.decodeConfiguration(
+                from: Data(contentsOf: resources.appendingPathComponent(auStore.rawValue + ".json")))
+            check(auDefinition.allows(URL(string: auSample)!),
+                  "\(auStore.rawValue) definition allows its exact sample product URL")
+            let auRows = ShareImportIngestion.ingestBrowserProduct(
+                browserProduct(auName, auSample, auStore.rawValue), to: .store(auStore),
+                allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+                context: browserContext, definition: auDefinition)
+            check(auRows?.first?.originStoreID == auStore.rawValue
+                  && auRows?.first?.productURL == auSample
+                  && auRows?.first?.name == auName,
+                  "\(auStore.rawValue) sample saves with exact URL, name and origin")
+        }
         try browserContext.save()
         let persistedBrowser = try browserContext.fetch(FetchDescriptor<GroceryItem>())
         check(persistedBrowser.contains { $0.productURL == "https://www.coles.com.au/product/dispatched-9" }

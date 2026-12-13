@@ -317,10 +317,11 @@ private struct ShareReviewRoot: View {
                              : "Added to \(confirmedName).")
                             .multilineTextAlignment(.center)
                         if confirmedDestination == nil, browserCandidate != nil {
-                            // Saved to an off Inbox: there is no list to
-                            // open yet, and turning Inbox on stays the
-                            // person's explicit choice in ListRunner.
-                            Text("Turn Inbox on in ListRunner to see it.")
+                            // Saved to an off Inbox. It is findable right
+                            // away in All items under Inbox; turning Inbox
+                            // on (its own list scope) stays the person's
+                            // explicit choice in ListRunner.
+                            Text("Find it in All items under Inbox.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -473,7 +474,7 @@ private struct ShareReviewRoot: View {
         if let selected = selectedProductDestination, isOffInboxDestination(selected) {
             let intro = matchedKnownStore.map { "\($0.displayName) is off in ListRunner." }
                 ?? "This site isn't a registered store in ListRunner yet."
-            return intro + " It will save to Inbox with this link kept — turn Inbox on in ListRunner to see it there."
+            return intro + " It will save to Inbox with this link kept — find it in All items under Inbox, or turn Inbox on in ListRunner to see it as its own list."
         }
         guard let known = matchedKnownStore else {
             return "This site isn't a registered store in ListRunner yet. Adding it keeps a plain item with this link — opening it uses your browser."
@@ -575,7 +576,7 @@ private struct ShareReviewRoot: View {
             // it on in ListRunner (see the confirmation hint).
             confirmedDestination = nil
             UIAccessibility.post(notification: .announcement,
-                                 argument: "Added to Inbox. Turn Inbox on in ListRunner to see it.")
+                                 argument: "Added to Inbox. Find it in All items under Inbox.")
         } else {
             confirmedDestination = destination
             UIAccessibility.post(notification: .announcement,

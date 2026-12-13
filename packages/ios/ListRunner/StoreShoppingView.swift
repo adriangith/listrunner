@@ -1828,6 +1828,29 @@ final class StoreBrowser: ObservableObject {
             subject.endInteraction()
             subject.webView.stopLoading()
         }
+        // Combined AU samples (PR #43): each new store opens its exact
+        // sample product URL instead of searching, fixture pages only.
+        for (auID, auSample) in [
+            (StoreID.amazonAU, "https://www.amazon.com.au/dp/B01CAADVJO"),
+            (StoreID.bikes99AU, "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022"),
+        ] {
+            let subject = StoreBrowser(store: .load(auID), websiteDataStore: .nonPersistent(), diagnostics: DiagnosticStore(fileURL: nil))
+            subject.setBrowsingActive(true)
+            let auItem = UUID()
+            let auURL = URL(string: auSample)!
+            check(subject.store.allows(auURL), "\(auID) allows its exact sample product URL")
+            subject.beginInteraction(itemID: auItem, searchTerm: "milk", productURL: auURL)
+            check(subject.latestRequestedSearchURL == auURL
+                  && subject.latestRequestedSearchURL != subject.store.searchURL(for: "milk"),
+                  "\(auID) browser-shared sample opens its exact page instead of searching")
+            for _ in 0..<120 {
+                if subject.pendingSearchTask == nil && !subject.webView.isLoading { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            check(subject.intendedURL == auURL, "\(auID) sample is the intended document")
+            subject.endInteraction()
+            subject.webView.stopLoading()
+        }
         storeResumeTestStatus = failures.isEmpty ? "PASS: \(checks) store resume checks" : "FAIL: " + failures.joined(separator: ", ")
     }
 

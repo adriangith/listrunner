@@ -481,7 +481,8 @@ final class StoreSelectionTests: XCTestCase {
         }
         if name.contains("ShareImport") {
             app.launchEnvironment["LISTRUNNER_SHARE_IMPORT_FIXTURE"] =
-                name.contains("BrowserProduct") ? "browser" : name.contains("Notes") ? "notes" : "paprika"
+                name.contains("BrowserOffInbox") ? "browseroffinbox"
+                : name.contains("BrowserProduct") ? "browser" : name.contains("Notes") ? "notes" : "paprika"
         }
         if name.contains("FakeSharedListAcceptance") {
             app.launchEnvironment["LISTRUNNER_FAKE_SHARE_ACCEPTANCE"] = "1"
@@ -6109,6 +6110,31 @@ final class StoreSelectionTests: XCTestCase {
         dismissStoreSheet()
     }
 
+    // Off-Inbox fallback (combined #42+#43): the seeded queue request is
+    // an Amazon AU browser product destined for Inbox while Inbox is off
+    // (the explicit extension fallback choice). Ingestion must accept it
+    // without enabling anything, All items must surface it under Inbox,
+    // and its editor must offer reopening the exact shared link. This is
+    // the seeded-queue path, not the system share sheet.
+    func testShareImportBrowserOffInboxProductSurfacesInAllItems() {
+        choose("All items")
+        let item = row("OffInbox Amazon Sample", status: "Pending")
+        XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Off-Inbox browser product in All items"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        // Tapping an Inbox row in All items opens its editor; the exact
+        // link reopen path is the Open product page button.
+        item.tap()
+        let openPage = app.buttons["item-open-product-page"]
+        XCTAssertTrue(openPage.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Cancel"].tap()
+        // It is not silently attached to any store list.
+        choose("Coles")
+        XCTAssertFalse(row("OffInbox Amazon Sample", status: "Pending").exists)
+    }
+
     func testNotesShareImportStripsMarkersAndAddsItemsToColes() {
         XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 10))
         XCTAssertTrue(row("eggs", status: "Pending").exists)
@@ -6561,5 +6587,135 @@ final class ShareOpenButtonTests: XCTestCase {
         opened.name = "Browser product opened on destination list"
         opened.lifetime = .keepAlways
         add(opened)
+    }
+
+    // Combined AU system-share proof (PR #42 + #43): the DEBUG presenter
+    // shares a page title plus the sample URL through the real system
+    // share sheet; the seeded store must be preselected destination and
+    // landing list. The presenting host is ListRunner itself, not a real
+    // browser — Safari/Chrome on a device remain manual checks.
+    private func shareProductThroughSystemSheet(launchArgument: String,
+                                                enabledStoresEnvironment: String,
+                                                expectedName: String,
+                                                expectedStoreLabel: String,
+                                                attachmentName: String) {
+        app.launchEnvironment["LISTRUNNER_SHARE_PROOF_ENABLE_STORES"] = enabledStoresEnvironment
+        app.launch()
+        if app.buttons["welcome-choose-store"].waitForExistence(timeout: 5) {
+            app.buttons["welcome-choose-store"].tap()
+            let table = app.tables["manage-stores-table"]
+            XCTAssertTrue(table.waitForExistence(timeout: 5), app.debugDescription)
+            let row = app.descendants(matching: .any)["manage-store-coles"].firstMatch
+            for _ in 0..<6 where !row.isHittable { table.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+            row.tap()
+            let enable = app.buttons["welcome-enable-store"]
+            XCTAssertTrue(enable.waitForExistence(timeout: 5), app.debugDescription)
+            enable.tap()
+        }
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+
+        let host: XCUIApplication = app
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.launchArguments = [launchArgument]
+        app.launch()
+        func hittableElement(_ label: String) -> XCUIElement? {
+            for sheetApp in [host, springboard] {
+                let matches = sheetApp.descendants(matching: .any)
+                    .matching(NSPredicate(format: "label == %@", label))
+                    .allElementsBoundByIndex
+                if let hit = matches.first(where: {
+                    $0.isHittable && $0.frame.height < 200 && $0.frame.width > 0
+                }) { return hit }
+            }
+            return nil
+        }
+        var openedExtension = false
+        var tappedMore = false
+        for _ in 0..<16 where !openedExtension {
+            if let element = hittableElement("ListRunner") {
+                element.tap()
+                openedExtension = true
+                break
+            }
+            if !tappedMore, let more = hittableElement("More") {
+                more.tap()
+                tappedMore = true
+                Thread.sleep(forTimeInterval: 1.0)
+                continue
+            }
+            for sheetApp in [host, springboard] {
+                let views = sheetApp.collectionViews
+                    .matching(identifier: "activityCollectionView")
+                    .allElementsBoundByIndex
+                for view in views where view.isHittable { view.swipeUp() }
+                if tappedMore {
+                    for view in sheetApp.tables.allElementsBoundByIndex.filter({ $0.isHittable }) {
+                        view.swipeUp()
+                    }
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(openedExtension, "ListRunner share item missing from share sheet\n\(host.debugDescription)\n\(springboard.debugDescription)")
+
+        func element(_ identifier: String) -> XCUIElement {
+            let shareExt = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+            let inExt = shareExt.descendants(matching: .any)[identifier].firstMatch
+            if inExt.waitForExistence(timeout: 15) { return inExt }
+            let inHost = host.descendants(matching: .any)[identifier].firstMatch
+            if inHost.waitForExistence(timeout: 3) { return inHost }
+            return springboard.descendants(matching: .any)[identifier].firstMatch
+        }
+        let nameField = element("share-product-name")
+        XCTAssertTrue(nameField.waitForExistence(timeout: 15), "Product name field missing\n\(host.debugDescription)")
+        XCTAssertEqual(nameField.value as? String, expectedName)
+        let picker = element("share-product-destination-picker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), "Product destination picker missing\n\(host.debugDescription)")
+        let reviewShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        reviewShot.name = attachmentName + " share review"
+        reviewShot.lifetime = .keepAlways
+        add(reviewShot)
+        let addButton = element("share-add-product")
+        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "Product Add button missing\n\(host.debugDescription)")
+        XCTAssertTrue(addButton.isEnabled, "Product Add button disabled (empty name?)")
+        addButton.tap()
+        let shareExtApp = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+        let openCandidates = [shareExtApp, host, springboard].map {
+            $0.descendants(matching: .any).matching(NSPredicate(format: "label == 'Open ListRunner'")).firstMatch
+        }
+        let open = openCandidates.first(where: { $0.waitForExistence(timeout: 15) }) ?? openCandidates[0]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Open ListRunner button missing\n\(host.debugDescription)\n\(shareExtApp.debugDescription)")
+        open.tap()
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 20),
+                      "App did not come to the foreground after Open\n\(app.debugDescription)")
+        XCTAssertEqual(app.buttons["store-picker"].label, expectedStoreLabel)
+        let item = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[cd] %@", expectedName)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 20),
+                      "Opened \(expectedStoreLabel) list does not show the shared product\n\(app.debugDescription)")
+        let openedShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        openedShot.name = attachmentName + " opened on destination list"
+        openedShot.lifetime = .keepAlways
+        add(openedShot)
+    }
+
+    func testShareSheetAmazonAUProductOpensDestinationList() {
+        shareProductThroughSystemSheet(
+            launchArgument: "--share-open-proof-amazonau",
+            enabledStoresEnvironment: "amazonAU",
+            expectedName: "Sample Amazon Product",
+            expectedStoreLabel: "Amazon AU",
+            attachmentName: "Amazon AU browser product")
+    }
+
+    func testShareSheet99BikesProductOpensDestinationList() {
+        shareProductThroughSystemSheet(
+            launchArgument: "--share-open-proof-99bikes",
+            enabledStoresEnvironment: "bikes99AU",
+            expectedName: "Met Vinci MIPS Helmet White 2022",
+            expectedStoreLabel: "99 Bikes",
+            attachmentName: "99 Bikes browser product")
     }
 }
