@@ -301,11 +301,18 @@ def probe_plan(args):
     if len(args.query) != 2 or any(not q.strip() or len(q) > 80 for q in args.query) or args.query[0].casefold() == args.query[1].casefold():
         raise ValueError('Provide exactly two distinct, unrelated public product queries (up to 80 characters each)')
     script = (BASE / 'tools/inspect-store.js').read_text()
+    # Scoped product identity comes only from the store's reviewed profile:
+    # its productSelection URL pattern (already validated above to one
+    # capture group) canonicalises ref-variant duplicate links to the same
+    # product. Stores without a profile keep pathname counting unchanged.
+    selection = config.get('productSelection')
+    identity_pattern = selection.get('productURLPattern') if isinstance(selection, dict) else None
     queries = []
     for index, query in enumerate(args.query):
         options = dict(query=query, productSelector=args.product_selector,
                        querySelector=args.query_selector, addSelector=args.add_selector,
-                       containerSelector=args.container_selector)
+                       containerSelector=args.container_selector,
+                       identityPattern=identity_pattern)
         entry = dict(query=query, url=config['search']['template'].replace('{query}', quote(query, safe='-._~')),
                      script='(' + script + ')(' + json.dumps(options) + ')')
         if args.fixture:

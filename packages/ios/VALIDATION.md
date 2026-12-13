@@ -5372,3 +5372,151 @@ and UI 7/7 including system-share flows for Coles, Amazon AU and 99 Bikes
 plus the off-Inbox fixture flow. See the combined section on that branch.
 Real Safari/Chrome hosts and live product-page rendering remain device
 checks.
+
+## 99 Bikes AU and Amazon AU registration (13 December 2026)
+
+Branch `feat/au-bikes-amazon` (base `ec11716`). New destinations `bikes99AU`
+(list/website-data IDs ending `000034`) and `amazonAU` (ending `000035`),
+registered with the onboarding generator (serials checked unused across all
+branches) and hand-reviewed into schema 8 with `productSelection`, storage
+hosts, diagnostic hosts and Amazon brand grouping (`amazonAU` is the AU
+region of the existing **Amazon** brand; Amazon US identity, hosts,
+capabilities and hidden state unchanged). Representative public routes:
+`https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022` and
+`https://www.amazon.com.au/dp/B01CAADVJO` (observed in live probe results).
+
+Offline (Linux): `store-product-selection.test.mjs` 104/104 (new 99 Bikes and
+Amazon AU grid/detail/fallback fixtures), `test-store-categories.py`,
+`test-bundled-resources.py`, `test-store-onboarding.py` and
+`test-store-expansion.py` pass; `run-store-onboarding-check.sh <store>` exits
+2 on Linux (macOS native checks blocked) as documented.
+
+Mac (MacBookAir, Xcode 27.2, iPhone 18 Pro simulator iOS 27.2
+`BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F`, slot-1 `flock` serialised jobs in the
+isolated worktree `~/Projects/listrunner-au-bikes-amazon-wt` at exact SHAs;
+canonical checkout untouched; `taskpolicy -b` for builds/boots, simulator
+shut down before lock release):
+
+- At `cb95e09`, `tests/run-cloud-checks.sh` exits 0: **2126 native recovery,
+  reset-boundary and diagnostics checks**, 163 sync-model and 32 sync-sidecar
+  checks pass (plus all Python/Node offline suites). The onboarding wrapper
+  reports `native-offline` fail on a cold build only because its 300 s
+  subprocess timeout expires during the sync tests after the recovery PASS
+  line; the direct run passes. Homebrew `node` on this Mac is broken
+  (missing `libsimdutf.33.dylib`); use the nvm Node v22.22.1 binary first in
+  PATH for these checks.
+- **Amazon AU live search probes** (generic onboarding inspector, GET-only,
+  nonpersistent WebKit): four attempts. Attempts 1–3 (`coffee beans` /
+  `dog food`) returned 22–23 product links with 13–14 query-matching
+  `/dp/<ASIN>` links per query, disjoint matching sets, no blockers and no
+  main-navigation block; query reflection was captured for `dog food`
+  (attempt 3, `span.a-color-state` selector) but not for the multi-word
+  `coffee beans` heading with any selector tried (search input, `h1`,
+  info-bar variants). Attempt 4 (`coffee` / `dog food`) reflected **both**
+  queries with 24 products / 14 matching per query and no blockers, but the
+  inspector test still failed its `stable` assertion because its
+  ≥75%-of-all-product-links relevance ratio was 58% (14/24). **Correction
+  (13 December 2026):** the earlier attribution of the non-matching links to
+  sponsored/carousel modules was not substantiated by the inspector output
+  and is withdrawn. What the saved reports prove is denominator anatomy:
+  `productCount` counts unique *pathnames*, and attempt 4's 24 paths contain
+  only 14 unique ASINs — every non-matching path is a
+  `/ref=pv_2d_sr_<ASIN>` duplicate of an ASIN that matches via its
+  `/ref=mp_s_a_1_*` path (attempt 1: likewise 14 unique ASINs, 13 matching
+  for `coffee beans`, 14/14 for `dog food`; path-set overlap between the
+  unrelated queries is 0 in both attempts). Module origin of the duplicate
+  links is not determinable from inspector output. All four inspector
+  attempts **failed** their verdict; attempt 4 also substituted the query
+  `coffee` for `coffee beans`, and `coffee beans` reflection was never
+  captured (attempts 1–3). Search is therefore **disabled** for `amazonAU`
+  in JSON and native policy pending a passing identity-scoped re-probe with
+  the original queries and unchanged thresholds (see the scoped identity
+  rule in `tools/inspect-store.js` / `store-onboarding.py` probe-plan:
+  profile-supplied ASIN capture canonicalises same-product ref variants
+  only; unmatched paths keep full pathnames and are never merged or
+  dropped, and non-matching products remain in the denominator). Cart
+  detection and retailer-cart Undo remain off; no cart action was performed.
+- **99 Bikes live search probes**: two attempts (`/search?q=` and
+  `/search?type=product&q=`, queries `helmet` / `electric scooter`) each
+  reflected the query with **zero** product links inside the inspector's
+  20 s polling window, twice per query, with no blockers reported.
+  Corroborated off-Mac on ordinary public pages: the fetcher receives the
+  search shell with no rendered products and `curl` receives HTTP 429 for
+  search/collection routes from this host, while the homepage and product
+  pages render (the source of the shipped `.product-card` /
+  `h1.product__title` selectors). Search is **not** enabled for `bikes99AU`;
+  the destination stays registered and hidden from discovery and Manage
+  Stores until a live probe passes. Manual list use, the website-product
+  profile and fail-safe manual entry are in place.
+
+Final-SHA build, bundled-resource verification and focused simulator UI
+tests (`testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden`,
+`testUnverifiedSearchStoresAreHiddenFromManagementAndSearch`) are recorded
+in the PR for this branch.
+
+### 99 Bikes follow-up: window-attached probe passes (13 December 2026)
+
+Diagnosis on Linux with ordinary public browser evidence (headless Chromium,
+no bypasses): `https://99bikes.com.au/search?q=helmet` renders fully in a
+real browser — the site's search app injects 34 product cards after ~3–6 s
+(skeleton cards first), title `Search results for "helmet" – 99 Bikes`, no
+dialogs; `scooter` likewise 34/34 inspector-matching. Collections and the
+homepage are server-rendered; search is the JS-injected exception (the
+public fetcher and `curl` see only the shell, and `curl` gets HTTP 429 on
+search/collection routes from this host). The two earlier Mac probes saw
+zero links because their `WKWebView` was detached from any window, so the
+viewport/intersection-gated rendering never fired.
+
+Fix (test harness only, acceptance criteria unchanged): attach the probe
+`WKWebView` to a key window in `StoreOnboardingSearchTests`. Re-probe at
+`0904bd8` (iPhone 18 Pro simulator iOS 27.2, slot-1 lock): **PASS** —
+`helmet` and `scooter` each reflected with **34 products / 34 matching**,
+no blockers, no main-navigation block (elapsed 187.6 s including build).
+99 Bikes search is therefore enabled in JSON and native policy alongside
+Amazon AU, under the same unchanged criteria. The offscreen-rendering
+explanation is now proven in native WebKit, not assumed.
+
+Amazon AU relaunch UI test failure analysis (job at `6a9c93d`, then
+`0904bd8`): the item **was** added on the Amazon AU list (debug dump shows
+row `Australian Amatem, quantity 1, Pending. Find in Amazon AU` — typed
+text lost characters under load: `Australian Amazon item` →
+`Australian Amatem…`, preserved here and in the test log for the #37
+typing investigation, not assumed simulator-only). The first assertion
+failed on the exact typed name; the captured-identity rewrite then failed
+on an `ENDSWITH ", quantity 1, Pending"` predicate because store rows
+append `. Find in Amazon AU` after the status. The test now captures the
+uniquely added row's actual label, prints expected-vs-actual typed text,
+attaches a screenshot, and verifies that same captured item after relaunch
+(US region still hidden). Final-SHA verification for both AU stores
+(cloud checks, build, bundled resources, Amazon + 99 Bikes + hidden-store
+UI tests) is recorded on the PR.
+
+### Amazon AU identity-scoped reprobe: reflection blocker, search stays off (13 December 2026)
+
+At `b13d83c` the inspector counts products by the profile-supplied ASIN
+identity only (same-product `/ref=` variants counted once; unrecognised
+paths keep full pathnames; non-matching ASINs remain in the denominator;
+all thresholds unchanged). Identity-scoped re-probe with the **original**
+queries `coffee beans` + `dog food` (window-attached probe web view,
+slot-1 lock, iPhone 18 Pro simulator iOS 27.2): **FAIL** — but now on
+reflection alone. Observations: `coffee beans` — 14 ASINs, 13 matching
+(92.9%), `queryReflected=false`; `dog food` — 14 ASINs, 14 matching,
+`queryReflected=true`; no blockers, no main-navigation block, no overflow
+in either. The ratio sub-criterion passes for both queries under
+identity counting (attempts 1–4 path-based counts are superseded by these
+ASIN counts). The remaining blocker is the reflection sub-criterion for
+the original multi-word query: across attempts 1–3 and this re-probe, no
+reviewed visible element (search input `field-keywords`, `h1`,
+`s-result-info-bar` containers, `span.a-color-state`) exposed text
+containing both `coffee` and `beans` in the WebKit rendering, while
+`dog food` reflection with the same selector family was captured twice.
+Attempt 4's single-word `coffee` reflection is not used as evidence (query
+substitution). No further selector shopping was done.
+
+Decision per the pre-agreed route: `amazonAU` search stays **disabled** in
+JSON and native policy and the Amazon brand stays hidden from discovery;
+the store remains registered with its schema-8 `productSelection` profile
+intact, so exact-product saving from browsed Amazon AU pages and
+share-flow ASIN matching are unaffected. Re-enabling requires a future
+probe that satisfies every unchanged criterion, including visible
+reflection for `coffee beans`.
