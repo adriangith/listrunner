@@ -5362,3 +5362,13 @@ Safari/Chrome/Firefox device check, and combined checks with PR #43
 (Amazon AU / 99bikes registration) once its final SHA lands. OpenPencil
 was unreachable throughout (desktop app not connected); the review UI
 follows the existing native share-sheet patterns.
+
+**Follow-up (combined proof):** the activation-key fix at `c53fc43` was
+proven on the temporary integration branch `integration/share-au-combined`
+(#42 `06ce551` + #43 `dc97bfb`, tested code `260aa4d`, one locked Mac job):
+built-appex readback shows the documented integer keys, parser rc=0,
+recovery PASS 2130, TEST BUILD SUCCEEDED, bundled verifier PASS (37 JSON),
+and UI 7/7 including system-share flows for Coles, Amazon AU and 99 Bikes
+plus the off-Inbox fixture flow. See the combined section on that branch.
+Real Safari/Chrome hosts and live product-page rendering remain device
+checks.
