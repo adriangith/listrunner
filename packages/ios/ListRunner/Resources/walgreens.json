@@ -11,6 +11,8 @@
   "cart": {
     "strategy": "profiled",
     "identityStrategy": "capturedURLComponent",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "div[id^='productcardprod'][data-product-id]",
     "linkSelector": "a[href*='/ID=prod']",
     "productURLPattern": "^/store/c/[^/]+/ID=(prod\\d{1,24})-product/?$",

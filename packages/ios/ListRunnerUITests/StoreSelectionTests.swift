@@ -444,6 +444,9 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("StoreResume") {
             app.launchEnvironment["LISTRUNNER_STORE_RESUME_TEST_FIXTURE"] = name.contains("Checks") ? "checks" : "page"
         }
+        if name.contains("SearchFieldFocus") || name.contains("SearchFieldGlyph") {
+            app.launchEnvironment["LISTRUNNER_SEARCH_FIELD_TEST_FIXTURE"] = name.contains("Checks") ? "checks" : "enabled"
+        }
         if name.contains("RegionalSearch") {
             app.launchEnvironment["LISTRUNNER_COUNTRY_TEST_REGION"] = "NZ"
             app.launchEnvironment["LISTRUNNER_UI_TEST_EMPTY_LIST"] = "1"
@@ -513,6 +516,11 @@ final class StoreSelectionTests: XCTestCase {
             // Start from the post-welcome store setup; the welcome flow itself
             // is covered by the dedicated first-store tests.
             app.launchEnvironment["LISTRUNNER_NAVIGATION_TEST_FIXTURE"] = "stores"
+        }
+        if name.contains("AisleOrder") {
+            // Seed classifiable Coles items (milk/eggs/apples/bread) instead of
+            // relying on simulator typing, which can scramble entered names.
+            app.launchEnvironment["LISTRUNNER_UI_TEST_AISLE_ITEMS"] = "1"
         }
         app.launch()
         if name.contains("StoreProduct") {
@@ -1820,6 +1828,56 @@ final class StoreSelectionTests: XCTestCase {
         // state waits (visible load, paced preload, readiness) plus the
         // three-second cooldown on a cold simulator.
         XCTAssertTrue(promoted.waitForExistence(timeout: 40), app.debugDescription)
+    }
+
+    func testSearchFieldFocusBrowserChecks() {
+        app.buttons["Show Store"].tap()
+        let status = app.staticTexts["store-search-field-test-status"]
+        let finished = NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "PASS:", "FAIL:")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: status)], timeout: 90), .completed)
+        XCTAssertTrue(status.label.hasPrefix("PASS:"), status.label)
+        print("SEARCH_FIELD_FOCUS " + status.label)
+    }
+
+    func testSearchFieldGlyphAppearsOnSelectedCard() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("glyph probe item")
+        app.buttons["Add Items"].tap()
+        app.buttons["Show Store"].tap()
+        let glyph = app.buttons["store-search-field-button"]
+        XCTAssertTrue(glyph.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(glyph.isHittable)
+        glyph.tap()
+        let field = app.searchFields.matching(NSPredicate(format: "placeholderValue CONTAINS[c] %@", "Search products")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testProductEntrySuggestionsFillCurrentSegment() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        input.tap()
+        input.typeText("zebra cakes")
+        app.buttons["Add Items"].tap()
+        XCTAssertTrue(row("Zebra cakes", status: "Pending").waitForExistence(timeout: 20))
+        // Previous entry (just added, and now also a current item) suggests
+        // by prefix; tapping fills the segment instead of submitting, and
+        // the keyboard and multiline draft behaviour are unchanged.
+        input.typeText("zeb")
+        let zebra = app.buttons.matching(NSPredicate(format: "label == %@", "Suggestion: zebra cakes")).firstMatch
+        XCTAssertTrue(zebra.waitForExistence(timeout: 20), app.debugDescription)
+        zebra.tap()
+        XCTAssertEqual(input.value as? String, "zebra cakes")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
+        // Word match: "fi" matches the seeded "Coles fixture item".
+        input.typeText(", fi")
+        let fixture = app.buttons.matching(NSPredicate(format: "label == %@", "Suggestion: Coles fixture item")).firstMatch
+        XCTAssertTrue(fixture.waitForExistence(timeout: 20), app.debugDescription)
+        fixture.tap()
+        XCTAssertEqual(input.value as? String, "zebra cakes, Coles fixture item")
+        app.buttons["Add Items"].tap()
+        XCTAssertTrue(row("Zebra cakes", status: "Pending").exists)
     }
 
     func testStoreResumeBrowserChecks() {
@@ -5829,6 +5887,34 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(removal.value as? String, "0")
     }
 
+    func testPaprikaDefaultImportSourceCanBeSetAndCleared() {
+        // Fixture only: no Reminders import runs in this test.
+        XCTAssertTrue(app.buttons["set-import-source"].waitForExistence(timeout: 5))
+        app.buttons["set-import-source"].tap()
+        XCTAssertTrue(app.navigationBars["Import items"].waitForExistence(timeout: 5))
+        let toggle = app.switches["import-default-source-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "0", "No default source is set on a fresh install")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let turnedOn = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [turnedOn], timeout: 5), .completed)
+        tapNavigationBack()
+        XCTAssertTrue(app.buttons["import-from-paprika"].waitForExistence(timeout: 5),
+                      "Setting a default makes Import trigger that source straight away, without importing yet")
+
+        app.buttons["Settings"].tap()
+        let picker = app.buttons["import-default-source-setting"]
+        for _ in 0..<6 where !picker.exists { app.swipeUp() }
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+        picker.tap()
+        let chooseEachTime = app.buttons["Choose each time"]
+        XCTAssertTrue(chooseEachTime.waitForExistence(timeout: 5), app.debugDescription)
+        chooseEachTime.tap()
+        tapNavigationBack()
+        XCTAssertTrue(app.buttons["set-import-source"].waitForExistence(timeout: 5),
+                      "Clearing the default in Settings returns Import to choosing a source each time")
+    }
+
     func testPaprikaNamedRemindersListSelectionPersistsAndCanChange() {
         app.buttons["set-import-source"].tap()
         app.buttons["import-source-paprika"].tap()
@@ -5883,6 +5969,83 @@ final class StoreSelectionTests: XCTestCase {
         attachment.name = "Notes share import"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    // Arrange by aisle: the seeded Coles items (milk, apples, bread, eggs,
+    // plus the Other fixture item) group under aisles in default walk order,
+    // the arrangement is per list, and it persists across relaunch. Fixture
+    // rows only — no typing, no retailer contact.
+    func testStoreProductAisleOrderGroupsItemsAndPersists() {
+        choose("Coles")
+        let itemsHeading = app.descendants(matching: .any)["store-list-items-heading"]
+        XCTAssertTrue(itemsHeading.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.descendants(matching: .any)["aisle-header-produce"].exists)
+        let sort = app.buttons["list-arrange-filter"]
+        XCTAssertTrue(sort.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(sort.label, "Sort, my order")
+        sort.tap()
+        let byAisle = app.buttons["By aisle"]
+        XCTAssertTrue(byAisle.waitForExistence(timeout: 3), app.debugDescription)
+        byAisle.tap()
+        XCTAssertEqual(sort.label, "Sort, by aisle")
+        // Scroll the aisle headers into view; their order is the default walk
+        // (Produce, Bakery, Dairy & Eggs) with Other pinned last.
+        func header(_ rawValue: String) -> XCUIElement {
+            let element = app.descendants(matching: .any)["aisle-header-\(rawValue)"]
+            for _ in 0..<6 where !element.exists {
+                app.swipeUp()
+            }
+            XCTAssertTrue(element.waitUntilExists(timeout: 3), "Missing aisle header \(rawValue)\n\(app.debugDescription)")
+            return element
+        }
+        let produce = header("produce"), bakery = header("bakery")
+        let dairy = header("dairyEggs"), other = header("other")
+        XCTAssertLessThan(produce.frame.minY, bakery.frame.minY)
+        XCTAssertLessThan(bakery.frame.minY, dairy.frame.minY)
+        XCTAssertLessThan(dairy.frame.minY, other.frame.minY)
+        XCTAssertFalse(itemsHeading.exists, "By aisle replaces the single Items heading")
+        for name in ["milk", "eggs", "apples", "bread"] {
+            XCTAssertTrue(row(name, status: "Pending").waitUntilExists(timeout: 3), name)
+        }
+        let groupedShot = XCTAttachment(screenshot: app.screenshot())
+        groupedShot.name = "Store list arranged by aisle"
+        groupedShot.lifetime = .keepAlways
+        add(groupedShot)
+        // The Order Aisles sheet lists only reorderable aisles; Other is absent.
+        sort.tap()
+        var orderAisles = app.buttons["list-order-aisles"]
+        if !orderAisles.waitUntilExists(timeout: 2) { orderAisles = app.buttons["Order Aisles…"] }
+        XCTAssertTrue(orderAisles.waitForExistence(timeout: 3), app.debugDescription)
+        orderAisles.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["aisle-order-row-produce"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.descendants(matching: .any)["aisle-order-row-other"].exists)
+        let reset = app.buttons["aisle-order-reset"]
+        for _ in 0..<6 where !reset.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(reset.waitUntilExists(timeout: 3), app.debugDescription)
+        reset.tap()
+        let done = app.buttons["aisle-order-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 3))
+        done.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["aisle-header-produce"].waitUntilExists(timeout: 5))
+        // My order restores the flat list exactly as before.
+        sort.tap()
+        let myOrder = app.buttons["My order"]
+        XCTAssertTrue(myOrder.waitForExistence(timeout: 3), app.debugDescription)
+        myOrder.tap()
+        XCTAssertTrue(itemsHeading.waitUntilExists(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["aisle-header-produce"].exists)
+        // The arrangement is saved per list and survives relaunch.
+        sort.tap()
+        XCTAssertTrue(app.buttons["By aisle"].waitForExistence(timeout: 3), app.debugDescription)
+        app.buttons["By aisle"].tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["store-picker"].waitUntilExists(timeout: 10), app.debugDescription)
+        choose("Coles")
+        XCTAssertTrue(header("produce").exists)
+        XCTAssertEqual(app.buttons["list-arrange-filter"].label, "Sort, by aisle")
     }
 }
 

@@ -267,6 +267,32 @@ struct IngredientParserTests {
         let paprikaItems = ShareTextParser.items(in: archivedText("challah" as NSString) ?? "", parser: parser)
         check(paprikaItems.count == 1 && paprikaItems.first?.startsTicked == true,
               "Paprika archived single-item share stays ticked")
+        // OurGroceries-style shared text (fixture): category headings and a
+        // crossed-off section, as its email/message share and printed
+        // lists group items. Headings and crossed-off items start unticked
+        // so only still-needed items are added by default.
+        let ourGroceries = ShareTextParser.items(
+            in: "Groceries\nDairy\nmilk\ncheese\nProduce:\napples\n- [ ] butter\nCrossed off\nbread\n☑ eggs\n",
+            parser: parser)
+        check(ourGroceries.map { $0.name.lowercased() } == ["groceries", "dairy", "milk", "cheese", "produce", "apples", "butter", "crossed off", "bread", "eggs"],
+              "OurGroceries category and crossed-off lines parse in order: \(ourGroceries.map(\.name))")
+        check(ourGroceries.map(\.startsTicked) == [true, false, true, true, false, true, true, false, false, false],
+              "category headings, the crossed-off heading, crossed-off items and checked lines start unticked; unchecked lines stay ticked")
+        let checkedOnly = ShareTextParser.items(in: "☑ milk\n✓ eggs\n- [x] bread\n☐ cheese\n- [ ] butter\nmilk", parser: parser)
+        check(checkedOnly.map(\.startsTicked) == [true, false, false, true, true],
+              "checked markers start unticked without dropping the item, and a later unchecked duplicate re-ticks the merged item")
+        check(ShareTextParser.isCheckedLine("  - [X] milk") && ShareTextParser.isCheckedLine("☑ milk")
+              && !ShareTextParser.isCheckedLine("- [ ] milk") && !ShareTextParser.isCheckedLine("☐ milk")
+              && !ShareTextParser.isCheckedLine("milk"),
+              "checked-line detection covers bullet checkboxes and rejects unchecked or plain lines")
+        let plainList = ShareTextParser.items(in: "milk\neggs\nbread, sliced", parser: parser)
+        check(plainList.map(\.startsTicked) == [true, true, true],
+              "an ordinary plain list is unaffected by heading detection")
+        check(ShareTextDecoding.headingLines(lines: ["milk", "bread"],
+              styles: [PStyle(), PStyle(isStruckThrough: true)]) == [1],
+              "strikethrough lines (already crossed off in formatted shared text) start unticked")
+        check(ShareTextParser.entries(fromLines: ["milk", "butter"], parser: parser).count == 2,
+              "ingestion re-parsing is unchanged for lines the person ticked")
         // Destination preference: last share, else last-used Add, else first.
         let destA = ShareImportDestination(id: UUID(), name: "A", rgb: nil)
         let destB = ShareImportDestination(id: UUID(), name: "B", rgb: nil)

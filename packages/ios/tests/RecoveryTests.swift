@@ -83,6 +83,57 @@ struct RecoveryTests {
               "dragging across store boundaries cannot transfer or lose items")
         check(ShoppingLists.reorderedIDs(reorderInput, moving: [reorderA], before: reorderA) == nil,
               "dropping onto a moving item is ignored")
+        // Arrange by aisle: item classification is offline phrase matching,
+        // longest match wins, and unknowns fall to Other.
+        check(ItemAisleClassifier.aisle(forItemNamed: "milk") == .dairyEggs
+              && ItemAisleClassifier.aisle(forItemNamed: "2L milk") == .dairyEggs
+              && ItemAisleClassifier.aisle(forItemNamed: "eggs") == .dairyEggs
+              && ItemAisleClassifier.aisle(forItemNamed: "bread") == .bakery
+              && ItemAisleClassifier.aisle(forItemNamed: "apples") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "banana bread") == .bakery,
+              "aisle classifier recognises everyday items and quantities")
+        check(ItemAisleClassifier.aisle(forItemNamed: "frozen peas") == .frozen
+              && ItemAisleClassifier.aisle(forItemNamed: "peas") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "tomato sauce") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "tomato") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "canned tuna") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "tuna") == .meatSeafood
+              && ItemAisleClassifier.aisle(forItemNamed: "smoked salmon") == .deli
+              && ItemAisleClassifier.aisle(forItemNamed: "ice cream") == .frozen
+              && ItemAisleClassifier.aisle(forItemNamed: "chicken nuggets") == .frozen,
+              "longest aisle phrase wins over shorter generic matches")
+        check(ItemAisleClassifier.aisle(forItemNamed: "500 g penne pasta") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "egg noodles") == .pantry
+              && ItemAisleClassifier.aisle(forItemNamed: "eggplant") == .produce
+              && ItemAisleClassifier.aisle(forItemNamed: "hamburger buns") == .bakery
+              && ItemAisleClassifier.aisle(forItemNamed: "orange juice") == .drinks
+              && ItemAisleClassifier.aisle(forItemNamed: "toilet rolls") == .household
+              && ItemAisleClassifier.aisle(forItemNamed: "dog food") == .petSupplies
+              && ItemAisleClassifier.aisle(forItemNamed: "screws") == .hardwareGarden
+              && ItemAisleClassifier.aisle(forItemNamed: "something unrecognised") == .other
+              && ItemAisleClassifier.aisle(forItemNamed: "") == .other,
+              "aisle classifier handles packaged names and unknowns safely")
+        check(ItemAisleOrder.resolvedOrder(savedRawValue: "") == ItemAisle.reorderableOrder
+              && ItemAisleOrder.resolvedOrder(savedRawValue: "dairyEggs,produce") ==
+                  [.dairyEggs, .produce] + ItemAisle.reorderableOrder.filter { $0 != .dairyEggs && $0 != .produce }
+              && ItemAisleOrder.resolvedOrder(savedRawValue: "bogus,produce,produce,other,notanaisle").first == .produce
+              && !ItemAisleOrder.resolvedOrder(savedRawValue: "other,produce").contains(.other),
+              "saved aisle order resolves defensively with Other pinned out")
+        check(ItemAisleOrder.encode([.dairyEggs, .other, .produce]) == "dairyEggs,produce"
+              && ItemAisleOrder.moved([.produce, .bakery, .dairyEggs], from: IndexSet(integer: 2), to: 0)
+                  == [.dairyEggs, .produce, .bakery]
+              && ItemAisleOrder.moved([.produce], from: IndexSet(integer: 9), to: 0) == [.produce],
+              "aisle order encodes without Other and moves safely")
+        check(ListArrangeMode(rawValue: "mine") == .myOrder && ListArrangeMode(rawValue: "aisle") == .byAisle
+              && ListArrangeMode(rawValue: "bogus") == nil
+              && ItemAisleOrder.modeKey(listID: reorderA) == "aisleSortMode.v1." + reorderA.uuidString
+              && ItemAisleOrder.orderKey(listID: reorderA) == "aisleOrder.v1." + reorderA.uuidString,
+              "per-list arrangement modes and preference keys are stable")
+        check(ShoppingLists.refilledOrder([reorderA, reorderB, reorderC], groupOrder: [reorderC, reorderA])
+              == [reorderC, reorderB, reorderA]
+              && ShoppingLists.refilledOrder([reorderA, reorderB], groupOrder: [foreignID]) == nil
+              && ShoppingLists.refilledOrder([reorderA, reorderB], groupOrder: [reorderA, reorderA]) == nil,
+              "within-aisle drags refill only that aisle's saved-order slots")
         let addData = try ShoppingLists.open(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
         let addContext = addData.mainContext
         addContext.autosaveEnabled = false
@@ -318,7 +369,78 @@ struct RecoveryTests {
             do { _ = try resultsConfig(fields); check(false, "invalid results config must throw") }
             catch { check(true, "invalid results config rejected") }
         }
+        // Search-field selector: optional per-store config, strict shape.
+        let fieldConfig = try resultsConfig(["fieldSelector": "input[name=\"q\"]"])
+        check(fieldConfig.search.fieldSelector == "input[name=\"q\"]" && fieldConfig.isConfigurationValid,
+              "optional search field selector passes strict native decoding")
+        check(fieldConfig.search.resultsSelector == nil,
+              "search field selector is independent of results targeting")
+        for fields in [
+            ["fieldSelector": ""], ["fieldSelector": "  "],
+            ["fieldSelector": String(repeating: "é", count: 513)],
+            ["fieldSelector": true], ["fieldSelector": 12]
+        ] as [[String: Any]] {
+            do { _ = try resultsConfig(fields); check(false, "invalid field selector must throw") }
+            catch { check(true, "invalid search field selector rejected") }
+        }
+        check(coles.search.fieldSelector?.contains("data-testid") == true,
+              "bundled Coles configures its search field selector")
+        // Previous-entry suggestions: prefix tier, word tier, frequency,
+        // recency, exact-match exclusion, and segment replacement.
+        let suggestionCandidates = ItemSuggestions.candidates(
+            history: [ItemEntryHistory.Entry(name: "Peanut butter", count: 3, sequence: 4),
+                      ItemEntryHistory.Entry(name: "Butter chicken paste", count: 1, sequence: 9),
+                      ItemEntryHistory.Entry(name: "oat milk", count: 5, sequence: 2)],
+            existing: [ItemSuggestions.ExistingItem(name: "Peanut Butter", promotionRank: 3),
+                       ItemSuggestions.ExistingItem(name: "butter", promotionRank: 0),
+                       ItemSuggestions.ExistingItem(name: "Butter", promotionRank: 1)])
+        check(suggestionCandidates.first(where: { $0.name == "Peanut butter" })?.useCount == 4
+              && suggestionCandidates.first(where: { $0.name == "butter" })?.useCount == 2,
+              "history and current items merge by normalized name with summed frequency")
+        check(ItemSuggestions.suggestions(query: "but", candidates: suggestionCandidates)
+              == ["butter", "Butter chicken paste", "Peanut butter"],
+              "name-prefix matches rank before word matches, frequent before rare")
+        check(ItemSuggestions.suggestions(query: "PEANUT", candidates: suggestionCandidates)
+              == ["Peanut butter"], "matching ignores case")
+        check(ItemSuggestions.suggestions(query: "butter", candidates: suggestionCandidates)
+              == ["Butter chicken paste", "Peanut butter"],
+              "a fully typed name is not suggested back")
+        check(ItemSuggestions.suggestions(query: "oat", candidates: suggestionCandidates) == ["oat milk"]
+              && ItemSuggestions.suggestions(query: "", candidates: suggestionCandidates).isEmpty
+              && ItemSuggestions.suggestions(query: "xyz", candidates: suggestionCandidates).isEmpty,
+              "empty and unmatched queries suggest nothing")
+        check(ItemSuggestions.suggestions(query: "b", candidates: suggestionCandidates, limit: 2)
+              == ["butter", "Butter chicken paste"]
+              && ItemSuggestions.suggestions(query: "mi", candidates: suggestionCandidates) == ["oat milk"],
+              "suggestion limit caps the chip row and word matches find later words")
+        check(ItemSuggestions.currentSegment(in: "milk,   bu") == "bu"
+              && ItemSuggestions.currentSegment(in: "milk; eggs\npe") == "pe"
+              && ItemSuggestions.currentSegment(in: "") == "",
+              "current segment follows the last product separator")
+        check(ItemSuggestions.applying(suggestion: "Butter", to: "milk,   bu") == "milk,   Butter"
+              && ItemSuggestions.applying(suggestion: "Eggs", to: "eg") == "Eggs",
+              "applying a suggestion replaces only the current segment")
+        // Entry history persists counts/recency on-device and caps entries.
+        let historyDefaults = UserDefaults(suiteName: "ListRunnerRecoveryTests.history")!
+        historyDefaults.removePersistentDomain(forName: "ListRunnerRecoveryTests.history")
+        ItemEntryHistory.record(names: ["Milk", " eggs ", "Milk"], defaults: historyDefaults)
+        let recorded = ItemEntryHistory.load(defaults: historyDefaults)
+        check(recorded.count == 2
+              && recorded.first(where: { $0.name == "Milk" })?.count == 2
+              && recorded.first(where: { $0.name == "eggs" })?.count == 1
+              && recorded.first(where: { $0.name == "Milk" })!.sequence
+                  > recorded.first(where: { $0.name == "eggs" })!.sequence,
+              "history records trimmed names, counts repeats and sequences recency")
+        ItemEntryHistory.record(names: (0..<600).map { "entry \($0)" }, defaults: historyDefaults)
+        let capped = ItemEntryHistory.load(defaults: historyDefaults)
+        check(capped.count == ItemEntryHistory.maximumEntries
+              && capped.contains(where: { $0.name == "entry 599" })
+              && !capped.contains(where: { $0.name == "Milk" }),
+              "history keeps only the most recent entries at its cap")
+        historyDefaults.removePersistentDomain(forName: "ListRunnerRecoveryTests.history")
         let woolworths = try JSONDecoder().decode(StoreDefinition.self, from: Data(contentsOf: resources.appendingPathComponent("woolworths.json")))
+        check(woolworths.search.fieldSelector?.contains("Search products") == true,
+              "bundled Woolworths configures its search field selector")
         let bunnings = try JSONDecoder().decode(StoreDefinition.self, from: Data(contentsOf: resources.appendingPathComponent("bunnings.json")))
         var selectionObject = try JSONSerialization.jsonObject(with: configData) as! [String: Any]
         selectionObject["schemaVersion"] = 8
@@ -2088,6 +2210,15 @@ struct RecoveryTests {
         defaults.set(GroceryImportSource.paprika.rawValue, forKey: GroceryImportSource.preferenceKey)
         check(GroceryImportSource(rawValue: UserDefaults(suiteName: suiteName)!.string(forKey: GroceryImportSource.preferenceKey)!) == .paprika,
               "explicit Paprika selection survives preferences reload")
+        check(GroceryImportSource.defaultSource(in: defaults) == .paprika,
+              "the remembered source is the default Import triggers straight away")
+        GroceryImportSource.setDefault(nil, in: defaults)
+        check(GroceryImportSource.defaultSource(in: defaults) == nil
+              && defaults.object(forKey: GroceryImportSource.preferenceKey) == nil,
+              "clearing the default import source in Settings returns Import to choosing each time")
+        GroceryImportSource.setDefault(.paprika, in: defaults)
+        check(GroceryImportSource.defaultSource(in: UserDefaults(suiteName: suiteName)!) == .paprika,
+              "setting the default import source again survives preferences reload")
          defaults.set("saved-selection", forKey: "lastOverlaySelectedItemID")
          defaults.set(["coles"], forKey: "visibleStoreIDs.v1")
          defaults.set(["coles", "woolworths", "bunnings"], forKey: "knownStoreIDs.v1")

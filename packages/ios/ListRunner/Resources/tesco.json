@@ -7,6 +7,13 @@
   "serviceArea": {"countryCodes": ["GB"]},
   "homepage": "https://www.tesco.com/groceries/en-GB",
   "allowedHosts": ["www.tesco.com", "tesco.com"],
+  "loginReplay": {
+    "authPathPrefixes": ["/account/auth/en-GB", "/account/login/en-GB"],
+    "storefrontPathPrefixes": ["/shop/en-GB/", "/groceries/en-GB/"],
+    "pathReplacements": [["/groceries/en-GB/", "/shop/en-GB/"]],
+    "operationName": "UpdateBasket",
+    "resultField": "basket"
+  },
   "search": {"strategy": "urlTemplate", "template": "https://www.tesco.com/groceries/en-GB/search?query={query}"},
   "addedColor": {"red": 0, "green": 83, "blue": 159},
   "brandColors": {
@@ -17,6 +24,8 @@
   "cart": {
     "strategy": "profiled",
     "identityStrategy": "numericURLSuffix",
+    "quantityFallbackSelector": "input[type=\"number\"],[role=\"spinbutton\"]",
+    "identityAttributes": ["data-product-id", "data-productid", "product-id", "productid"],
     "tileSelector": "li[data-auto-available]",
     "linkSelector": "h2 a[href*='/products/']",
     "productURLPattern": "/(?:shop|groceries)/en-GB/products/(\\d{1,32})(?:[/?#]|$)",

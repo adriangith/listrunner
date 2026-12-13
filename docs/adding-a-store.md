@@ -261,3 +261,73 @@ in embedded WebKit. The native review defaults quantity to 1 rather than reading
 the retailer's purchase quantity. Missing/ambiguous profiles fall back to manual
 entry. Adding this field never enables cart capabilities and never authorises a
 retailer cart mutation. See `store-product-to-list.md` for the complete contract.
+
+## Hardcoded-store audit (December 2026)
+
+Every store-specific branch in the iOS app, injected JS and Python tools was
+audited and classified: **(a)** data that moved into the store JSON / reusable
+engine configuration, **(b)** legitimately store-specific and already
+configuration-driven (including generated registration mirrors and test
+fixtures), or **(c)** policy that must stay native because bundled JSON must
+not be able to authorise it by itself. Rule of thumb: *values* belong in JSON;
+*ceilings* (which strategy families a store may use at all) stay in reviewed
+native code as a second key.
+
+### (a) Moved to configuration — behaviour unchanged
+
+| Hardcoding (before) | Now |
+|---|---|
+| Browsing-only auth hosts keyed by store in `allowsNavigation` (Coles, Sainsbury's, Waitrose, Kroger, Bunnings, Bunnings NZ) | Optional top-level `navigationHosts` per store JSON; generic exact-host check (still never automation-trusted) |
+| IKEA AU path lock `/au/en/` in Swift `allows`, product-selection argument and snapshot JS | Optional top-level `requiredPathPrefix`; generic prefix + traversal rejection; snapshot path must sit under it |
+| IKEA 8-digit and Waitrose 3-part product-ID shapes in Swift/JS | Optional cart `identityPattern` (anchored regex) |
+| Woolworths 8000 ms legacy confirmation window (Swift timeout + JS) | Optional cart `confirmationWindowMS` (default 3000) |
+| Bunnings/Kmart scoped-identity branch `config.id === 'bunnings' \|\| config.id === 'kmart'` | Optional cart `scopedProductIdentity: true` |
+| `#pdp-footer-container` sticky selector literal | Optional cart `stickyContainerSelector` |
+| Headings literal `'h1'` in scoped resolution | Optional cart `headingSelector` (generic `h1` default) |
+| Woolworths-only ancestor tile fallback and Add-control-as-zero evidence | Optional cart `ancestorTileFallback` / `addControlAsZeroEvidence` |
+| Quantity-stepper fallback selector and product-ID attribute list literals in the legacy engine | Optional cart `quantityFallbackSelector` / `identityAttributes` (set on every cart store) |
+| `bunningsPageProductID` name in JS (already generic, pattern-driven) | Renamed `pageProductID` |
+| Tesco login-replay auth/storefront paths, `/groceries/en-GB/` → `/shop/en-GB/` canonicalisation, `UpdateBasket`/`basket` Apollo names — in Swift and the page-world observer | Optional top-level `loginReplay` block in `tesco.json`, carried into the observer rule payload; gates now test for the block, not the store ID |
+| IKEA snapshot-engine literals: article-number label regex, cart-badge selector/count/empty label, `data-product-number` attribute, draft-quantity label heuristic, 8-digit check, `config.id !== 'ikeaAU'` JS gate | `cart.snapshot` contract fields (`articleLabelPattern`, `badgeSelector`, `badgeCountPattern`, `badgeEmptyLabel`), profile `identityAttribute` / `draftQuantityLabelPattern`, cart `identityPattern`, top-level `requiredPathPrefix` |
+| Dead `#if false` brand-discovery JS with `/logo\|coles\|woolworths/i` | Deleted (never compiled; its types no longer exist) |
+
+### (b) Store-specific but already configuration-driven — no move
+
+- The profiled/legacy/snapshot engines themselves: every selector, label
+  pattern, receipt/acknowledgement/fulfilment/setup-prompt rule, identity
+  strategy and confirmation window already comes from `cart` in each store
+  JSON (`StoreDefinition` is serialised wholesale into `__listRunnerStoreConfig`).
+- Results-scroll and product-selection scripts: selector/offset/hosts/path
+  prefix already arrive as configuration/arguments.
+- `StoreID` registration switches (`displayName`, `hosts`, `dataDomain`,
+  `home`, `defaultCategory`, fallback `addedColor`, `listID`, `websiteDataID`):
+  generated mirrors of the JSON draft by `store_registration.py`, and the
+  fallback source when a bundled JSON is corrupt. Permanent list/website-data
+  UUIDs must never become mutable JSON.
+- Brand grouping (`brandID`/`brandName`/`regionalCountryCode`): registry
+  identity, hand-reviewed per regional destination; the generator deliberately
+  does not infer it.
+- Python tools (`store-onboarding.py`, `store_registration.py`,
+  `inspect-store.js`): already generic over caller-supplied config; the only
+  store-named lists are test-file allowlists and frozen expected-set contracts
+  in `tests/` (category/serial/capability pins), whose duplication of JSON is
+  the regression test itself.
+- DEBUG/UI-test fixtures keyed to representative stores (Bunnings product
+  fixture, resume/idle-recovery samples, seeded data): test data, not
+  production logic.
+
+### (c) Must stay native — bundled JSON must not self-authorise
+
+| Policy | Why it stays |
+|---|---|
+| Capability ceilings `permitsSearch` / `permitsCartDetection` / `permitsCartUndo` and the hidden-store projection | Cart-safety second key: a JSON edit alone cannot enable unreviewed search, detection or retailer-cart Undo |
+| `verifiedCartSnapshot` restricted to IKEA AU (schema 5); snapshot path must sit under `requiredPathPrefix` | Separately reviewed replay engine; JSON cannot opt another retailer into holding/replaying Add taps |
+| `capturedURLComponent` identity store allowlist; Priceline image-identity exact host; Walgreens-only acknowledgement `successPattern`/`fulfillment` | Reviewed schema-feature gates backing the generic JS |
+| Product-ID length/charset bounds when no `identityPattern` is declared, quantity bounds, HTTPS/exact-host/port/no-credential checks, trusted-tap and single-match rules | Safety invariants of the engines, independent of retailer |
+| Coles default (unnamed) website-data store; Coles extra session-reset domains (`ownsDataDomain`); legacy-install default stores and Coles backfills | One-off migration/session preservation: moving them risks orphaning existing sign-ins or silently changing old installs |
+| Officeworks persistent live-cart probe gate | DEBUG-only experiment isolation; generalising it would widen persistent-store access |
+| Closed `DiagnosticEntry.Host` enum | Privacy: unknown hosts are dropped from diagnostics rather than persisted |
+
+New stores therefore still register as browsing-only and gain behaviour only
+by declaring values in JSON plus any native ceiling change a human reviews —
+exactly the capability ladder at the top of this guide.
