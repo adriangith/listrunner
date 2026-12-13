@@ -320,7 +320,8 @@ host is the apex `99bikes.com.au` (`www` redirects to it), search uses
 Australian region of the existing Amazon brand (shared brand row **Amazon**,
 region **AU**; Amazon US keeps its `amazon` identity, hosts and hidden state
 unchanged): search uses `https://www.amazon.com.au/s?k={query}` with field
-selector `#twotabsearchtextbox`. Both ship schema-8 `productSelection` rules
+selector `#nav-search-keywords` (the mobile searchbox; `#twotabsearchtextbox`
+matches nothing in the WebKit rendering). Both ship schema-8 `productSelection` rules
 independent of cart automation — 99 Bikes reads `.product-card` tiles and the
 `h1.product__title` heading for its `/products/<handle>` identity, Amazon AU
 reads `div.s-result-item[data-asin]` tiles and `#productTitle` for its
@@ -329,19 +330,18 @@ can be saved to that store's list from the website, or recognised by the
 browser share flow through the same store registration, without changing any
 retailer cart. Cart detection and retailer-cart Undo stay off for both; manual
 Mark Added/Skip/local Undo remain the shopping controls. Amazon AU's search
-route returned query-specific ASIN results in repeated native WebKit probes
-(13–14 matching ASIN links per query, disjoint result sets), but no probe
-passed the inspector's unchanged acceptance criteria. The identity-scoped
-re-probe with the original `coffee beans` + `dog food` queries counted
-14 unique ASINs per query (13/14 and 14/14 matching — the ≥75% ratio passes
-under identity counting, which canonicalises same-product `/ref=` variants
-without merging unrecognised paths or filtering non-matches), yet failed
-solely on reflection: no reviewed visible element exposed both `coffee`
-and `beans` in the WebKit rendering, while `dog food` reflected. Amazon AU
-search therefore remains **disabled** in JSON and native policy and the
-brand stays hidden from discovery until a probe satisfies every unchanged
-criterion; its registration and product-selection profile are unaffected
-(see `VALIDATION.md`). 99 Bikes' search also
+now passes the inspector's unchanged acceptance criteria: the final
+identity-scoped probe with the original `coffee beans` + `dog food` queries
+counted 14 unique ASINs per query (13/14 and 14/14 matching; identity
+counting canonicalises same-product `/ref=` variants without merging
+unrecognised paths or filtering non-matches) and reflected **both** queries
+through the genuine mobile search control — visible `input#nav-search-keywords`
+(`role=searchbox`) exactly reflecting each query, plus a visible results
+heading containing it. Earlier reflection misses used desktop identifiers
+(`field-keywords`/`#twotabsearchtextbox`, absent in the mobile rendering)
+and facet text, which never counted as reflection. Amazon AU search is
+therefore **enabled** in JSON and native policy and selectable in normal
+discovery as the Amazon brand's AU region (see `VALIDATION.md`). 99 Bikes' search also
 passed its native probe once the probe web view was attached to a window
 (the site's search app injects results only under viewport-gated rendering,
 which a detached probe web view never triggers; see `VALIDATION.md`):

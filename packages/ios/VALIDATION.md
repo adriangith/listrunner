@@ -5423,3 +5423,37 @@ intact, so exact-product saving from browsed Amazon AU pages and
 share-flow ASIN matching are unaffected. Re-enabling requires a future
 probe that satisfies every unchanged criterion, including visible
 reflection for `coffee beans`.
+
+### Amazon AU genuine-control diagnostic: probe PASS, search enabled (13 December 2026)
+
+Facet/filter text matching the query terms was ruled **not** to be query
+reflection (including the `dog food` reflections in earlier attempts).
+A bounded diagnostic (verification-only branch `diag/amazon-reflection-evidence`,
+evidence limited to selector identity plus exact-reflection/term-hit booleans
+for genuine controls — no page text) at `f3fbf27` with the genuine-controls
+selector set (`input[type="search"]`, `[role="searchbox"]`,
+`input[name="field-keywords"]`, `input#twotabsearchtextbox`, `h1`, `h2`),
+original queries `coffee beans` + `dog food`, identity-scoped ASIN counting,
+and every threshold unchanged: **PASS** (1 passed, 0 failed; lock acquired
+at loadavg 5.7 after the load gate).
+
+Evidence: for **both** queries the visible `input#nav-search-keywords`
+(matched via plan selector, `[role="searchbox"]`, and
+`input[aria-label*="Search"]`) reported `termHits=[true,true]`,
+`containsQuery=true`, `reflectsExact=true`; a visible `h2` also contained
+each full query. Counts per query: `role=searchbox` 1 (the same input),
+`input[aria-label*=Search]` 1 (same input), `field-keywords` 0, `q` 0,
+`#twotabsearchtextbox` 0, `input[type=search]` 1 (a different hidden input
+with no hits) — so the earlier misses are fully explained: the desktop
+identifiers used before (`field-keywords`, `#twotabsearchtextbox`,
+`a-color-state` spans, info-bar classes) match nothing in the mobile
+WebKit rendering, whose search control is `#nav-search-keywords`
+`role=searchbox`. Relevance under ASIN counting: `coffee beans` 14 ASINs /
+13 matching, `dog food` 14/14, no blockers, no main-navigation block;
+stability and <50% overlap assertions passed as part of the verdict.
+
+Amazon AU search is therefore enabled in JSON and native policy, the
+brand is selectable in discovery (AU region; US stays hidden), and the
+bundled `search.fieldSelector` is corrected to `#nav-search-keywords`.
+Cart detection/Undo remain off. Final-head build/bundled/UI verification
+is recorded on PR #43.

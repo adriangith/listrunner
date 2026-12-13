@@ -3860,7 +3860,7 @@ final class StoreSelectionTests: XCTestCase {
     func testUnverifiedSearchStoresAreHiddenFromManagementAndSearch() {
         app.buttons["Settings"].tap()
         app.buttons["Manage Stores"].tap()
-        for (id, name) in [("amazon", "Amazon"), ("costcoUS", "Costco US"),
+        for (id, name) in [("costcoUS", "Costco US"),
                            ("newWorld", "New World"), ("paknsave", "PAK’nSAVE"), ("boots", "Boots"), ("cvs", "CVS")] {
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 3))
