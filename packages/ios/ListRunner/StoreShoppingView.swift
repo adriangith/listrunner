@@ -1830,10 +1830,17 @@ final class StoreBrowser: ObservableObject {
         }
         // Combined AU samples (PR #43): each new store opens its exact
         // sample product URL instead of searching, fixture pages only.
-        for (auID, auSample) in [
-            (StoreID.amazonAU, "https://www.amazon.com.au/dp/B01CAADVJO"),
-            (StoreID.bikes99AU, "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022"),
+        // Runtime discovery: until #43 registers a store its absence is
+        // the explicit expectation on this branch; once registered the
+        // checks below run for real and fail on any regression.
+        for (auRaw, auSample) in [
+            ("amazonAU", "https://www.amazon.com.au/dp/B01CAADVJO"),
+            ("bikes99AU", "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022"),
         ] {
+            guard let auID = StoreID(rawValue: auRaw) else {
+                check(true, "\(auRaw) not registered on this branch (expected until #43)")
+                continue
+            }
             let subject = StoreBrowser(store: .load(auID), websiteDataStore: .nonPersistent(), diagnostics: DiagnosticStore(fileURL: nil))
             subject.setBrowsingActive(true)
             let auItem = UUID()

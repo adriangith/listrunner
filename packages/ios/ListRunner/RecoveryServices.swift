@@ -83,7 +83,10 @@ final class LocalDataController: ObservableObject {
                         ? SharedBrowserProduct(
                             name: "OffInbox Amazon Sample",
                             url: "https://www.amazon.com.au/dp/B01CAADVJO",
-                            sourceStoreID: StoreID.amazonAU.rawValue, quantity: 1)
+                            // Runtime discovery: nil until #43 registers
+                            // Amazon AU; destination here is Inbox either
+                            // way, so ingestion behavior is unchanged.
+                            sourceStoreID: StoreID(rawValue: "amazonAU")?.rawValue, quantity: 1)
                         : nil
                 let fixtureID = fixture == "paprika"
                     ? "60000000-0000-4000-8000-000000000001"
@@ -175,9 +178,13 @@ final class LocalDataController: ObservableObject {
                 controller.defaults.set(Array(visible), forKey: "visibleStoreIDs.v1")
                 controller.defaults.set(StoreID.allCases.map(\.rawValue), forKey: "knownStoreIDs.v1")
                 controller.defaults.set(true, forKey: "storeSetupCompleted.v1")
-                if requested.contains(.amazonAU) {
+                // Runtime discovery: absent stores were already dropped
+                // by the raw-value lookup above, so this compiles and
+                // behaves identically with or without #43's stores.
+                let amazonRequested = requested.first { $0.brandID == StoreID.amazon.rawValue }
+                if let amazonRequested {
                     var choices = controller.defaults.dictionary(forKey: "storeRegionalChoices.v1") as? [String: String] ?? [:]
-                    choices[StoreID.amazon.brandID] = StoreID.amazonAU.rawValue
+                    choices[amazonRequested.brandID] = amazonRequested.rawValue
                     controller.defaults.set(choices, forKey: "storeRegionalChoices.v1")
                 }
             }

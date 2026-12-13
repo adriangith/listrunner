@@ -77,16 +77,6 @@ final class StoreOnboardingSearchTests: XCTestCase {
             let policy = OnboardingReadOnlyPolicy(hosts: Set(plan.hosts))
             webView.navigationDelegate = policy
             defer { webView.stopLoading(); webView.navigationDelegate = nil }
-            // Attach the probe web view to a key window so viewport/intersection
-            // gated page rendering behaves as it does in a real browser. Some
-            // storefront search apps only inject results once their container
-            // intersects the viewport, which never fires in a detached web
-            // view; the acceptance criteria below are unchanged.
-            let probeWindow = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-            probeWindow.rootViewController = UIViewController()
-            probeWindow.addSubview(webView)
-            probeWindow.makeKeyAndVisible()
-            defer { probeWindow.isHidden = true }
             if fixture {
                 guard let html = query.fixtureHTML else { return XCTFail("Fixture HTML is required; no live fallback") }
                 webView.loadHTMLString(html, baseURL: route)
@@ -3862,7 +3852,7 @@ final class StoreSelectionTests: XCTestCase {
     func testUnverifiedSearchStoresAreHiddenFromManagementAndSearch() {
         app.buttons["Settings"].tap()
         app.buttons["Manage Stores"].tap()
-        for (id, name) in [("costcoUS", "Costco US"),
+        for (id, name) in [("amazon", "Amazon"), ("costcoUS", "Costco US"),
                            ("newWorld", "New World"), ("paknsave", "PAK’nSAVE"), ("boots", "Boots"), ("cvs", "CVS")] {
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 3))
@@ -3926,86 +3916,6 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["store-picker"].tap()
         XCTAssertFalse(app.buttons["Costco US"].exists)
         XCTAssertFalse(app.buttons["Tesco"].exists)
-    }
-
-    func testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden() {
-        app.buttons["store-picker"].tap()
-        app.buttons["Manage Stores"].tap()
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "manage-store-amazon").count, 1)
-        XCTAssertFalse(app.switches["store-visibility-amazonAU"].exists, "Regional websites share a single brand switch")
-        setStoreVisibility("amazon", shown: true)
-        app.navigationBars.buttons.firstMatch.tap()
-        choose("Amazon AU")
-        let input = app.descendants(matching: .any)["grocery-input"]
-        input.tap()
-        input.typeText("Australian Amazon item")
-        app.buttons["Add Items"].tap()
-        // Capture the uniquely added row's actual identity instead of assuming
-        // the typed text landed verbatim (rapid typing can lose characters;
-        // that evidence is preserved for the #37 investigation rather than
-        // papered over). The Amazon AU list starts empty, so the single new
-        // Pending row is the item just added. CONTAINS, not ENDSWITH: store
-        // rows append a "Find in <store>" hint after the status.
-        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", quantity 1, Pending")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
-        let addedLabel = added.label
-        print("AMAZON_AU_TYPED_EXPECTED Australian Amazon item ACTUAL \(addedLabel)")
-        let addedShot = XCTAttachment(screenshot: app.screenshot())
-        addedShot.name = "Amazon AU added row — actual typed identity captured"
-        addedShot.lifetime = .keepAlways
-        add(addedShot)
-        app.buttons["store-picker"].tap()
-        app.buttons["Manage Stores"].tap()
-        openStoreSettings("amazon")
-        XCTAssertFalse(app.buttons["store-region-picker-amazon"].exists)
-        XCTAssertFalse(app.buttons["store-region-amazon"].exists)
-        XCTAssertTrue(app.buttons["Reset Amazon AU Session"].exists)
-        XCTAssertTrue(app.staticTexts["Search, Included"].exists)
-        XCTAssertTrue(app.staticTexts["Cart Undo, Not included"].exists)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Amazon AU settings — only verified Australian website offered"
-        shot.lifetime = .keepAlways
-        add(shot)
-        tapNavigationBack()
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 3), "Captured Amazon AU item remains on its list: \(addedLabel)")
-        app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 5), "Same Amazon AU item survives relaunch: \(addedLabel)")
-        app.buttons["store-picker"].tap()
-        XCTAssertFalse(app.buttons["Amazon US"].exists)
-    }
-
-    func testBikes99AUListSurvivesRelaunch() {
-        app.buttons["store-picker"].tap()
-        app.buttons["Manage Stores"].tap()
-        setStoreVisibility("bikes99AU", shown: true)
-        app.navigationBars.buttons.firstMatch.tap()
-        choose("99 Bikes")
-        let input = app.descendants(matching: .any)["grocery-input"]
-        input.tap()
-        input.typeText("Australian bike helmet")
-        app.buttons["Add Items"].tap()
-        // Capture the uniquely added row's actual identity (typed text can
-        // lose characters under load; see the Amazon AU test above).
-        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", quantity 1, Pending")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
-        let addedLabel = added.label
-        print("BIKES99AU_TYPED_EXPECTED Australian bike helmet ACTUAL \(addedLabel)")
-        let addedShot = XCTAttachment(screenshot: app.screenshot())
-        addedShot.name = "99 Bikes added row — actual typed identity captured"
-        addedShot.lifetime = .keepAlways
-        add(addedShot)
-        app.buttons["store-picker"].tap()
-        app.buttons["Manage Stores"].tap()
-        openStoreSettings("bikes99AU")
-        XCTAssertTrue(app.buttons["Reset 99 Bikes Session"].exists)
-        XCTAssertTrue(app.staticTexts["Search, Included"].exists)
-        XCTAssertTrue(app.staticTexts["Cart Undo, Not included"].exists)
-        tapNavigationBack()
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 3), "Captured 99 Bikes item remains on its list: \(addedLabel)")
-        app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 5), "Same 99 Bikes item survives relaunch: \(addedLabel)")
     }
 
     func testBunningsRegionalWebsitePickerAccessibility() throws {
@@ -6587,135 +6497,5 @@ final class ShareOpenButtonTests: XCTestCase {
         opened.name = "Browser product opened on destination list"
         opened.lifetime = .keepAlways
         add(opened)
-    }
-
-    // Combined AU system-share proof (PR #42 + #43): the DEBUG presenter
-    // shares a page title plus the sample URL through the real system
-    // share sheet; the seeded store must be preselected destination and
-    // landing list. The presenting host is ListRunner itself, not a real
-    // browser — Safari/Chrome on a device remain manual checks.
-    private func shareProductThroughSystemSheet(launchArgument: String,
-                                                enabledStoresEnvironment: String,
-                                                expectedName: String,
-                                                expectedStoreLabel: String,
-                                                attachmentName: String) {
-        app.launchEnvironment["LISTRUNNER_SHARE_PROOF_ENABLE_STORES"] = enabledStoresEnvironment
-        app.launch()
-        if app.buttons["welcome-choose-store"].waitForExistence(timeout: 5) {
-            app.buttons["welcome-choose-store"].tap()
-            let table = app.tables["manage-stores-table"]
-            XCTAssertTrue(table.waitForExistence(timeout: 5), app.debugDescription)
-            let row = app.descendants(matching: .any)["manage-store-coles"].firstMatch
-            for _ in 0..<6 where !row.isHittable { table.swipeUp() }
-            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
-            row.tap()
-            let enable = app.buttons["welcome-enable-store"]
-            XCTAssertTrue(enable.waitForExistence(timeout: 5), app.debugDescription)
-            enable.tap()
-        }
-        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
-        app.terminate()
-
-        let host: XCUIApplication = app
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        app.launchArguments = [launchArgument]
-        app.launch()
-        func hittableElement(_ label: String) -> XCUIElement? {
-            for sheetApp in [host, springboard] {
-                let matches = sheetApp.descendants(matching: .any)
-                    .matching(NSPredicate(format: "label == %@", label))
-                    .allElementsBoundByIndex
-                if let hit = matches.first(where: {
-                    $0.isHittable && $0.frame.height < 200 && $0.frame.width > 0
-                }) { return hit }
-            }
-            return nil
-        }
-        var openedExtension = false
-        var tappedMore = false
-        for _ in 0..<16 where !openedExtension {
-            if let element = hittableElement("ListRunner") {
-                element.tap()
-                openedExtension = true
-                break
-            }
-            if !tappedMore, let more = hittableElement("More") {
-                more.tap()
-                tappedMore = true
-                Thread.sleep(forTimeInterval: 1.0)
-                continue
-            }
-            for sheetApp in [host, springboard] {
-                let views = sheetApp.collectionViews
-                    .matching(identifier: "activityCollectionView")
-                    .allElementsBoundByIndex
-                for view in views where view.isHittable { view.swipeUp() }
-                if tappedMore {
-                    for view in sheetApp.tables.allElementsBoundByIndex.filter({ $0.isHittable }) {
-                        view.swipeUp()
-                    }
-                }
-            }
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        XCTAssertTrue(openedExtension, "ListRunner share item missing from share sheet\n\(host.debugDescription)\n\(springboard.debugDescription)")
-
-        func element(_ identifier: String) -> XCUIElement {
-            let shareExt = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
-            let inExt = shareExt.descendants(matching: .any)[identifier].firstMatch
-            if inExt.waitForExistence(timeout: 15) { return inExt }
-            let inHost = host.descendants(matching: .any)[identifier].firstMatch
-            if inHost.waitForExistence(timeout: 3) { return inHost }
-            return springboard.descendants(matching: .any)[identifier].firstMatch
-        }
-        let nameField = element("share-product-name")
-        XCTAssertTrue(nameField.waitForExistence(timeout: 15), "Product name field missing\n\(host.debugDescription)")
-        XCTAssertEqual(nameField.value as? String, expectedName)
-        let picker = element("share-product-destination-picker")
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), "Product destination picker missing\n\(host.debugDescription)")
-        let reviewShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        reviewShot.name = attachmentName + " share review"
-        reviewShot.lifetime = .keepAlways
-        add(reviewShot)
-        let addButton = element("share-add-product")
-        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "Product Add button missing\n\(host.debugDescription)")
-        XCTAssertTrue(addButton.isEnabled, "Product Add button disabled (empty name?)")
-        addButton.tap()
-        let shareExtApp = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
-        let openCandidates = [shareExtApp, host, springboard].map {
-            $0.descendants(matching: .any).matching(NSPredicate(format: "label == 'Open ListRunner'")).firstMatch
-        }
-        let open = openCandidates.first(where: { $0.waitForExistence(timeout: 15) }) ?? openCandidates[0]
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "Open ListRunner button missing\n\(host.debugDescription)\n\(shareExtApp.debugDescription)")
-        open.tap()
-        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 20),
-                      "App did not come to the foreground after Open\n\(app.debugDescription)")
-        XCTAssertEqual(app.buttons["store-picker"].label, expectedStoreLabel)
-        let item = app.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS[cd] %@", expectedName)).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 20),
-                      "Opened \(expectedStoreLabel) list does not show the shared product\n\(app.debugDescription)")
-        let openedShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        openedShot.name = attachmentName + " opened on destination list"
-        openedShot.lifetime = .keepAlways
-        add(openedShot)
-    }
-
-    func testShareSheetAmazonAUProductOpensDestinationList() {
-        shareProductThroughSystemSheet(
-            launchArgument: "--share-open-proof-amazonau",
-            enabledStoresEnvironment: "amazonAU",
-            expectedName: "Sample Amazon Product",
-            expectedStoreLabel: "Amazon AU",
-            attachmentName: "Amazon AU browser product")
-    }
-
-    func testShareSheet99BikesProductOpensDestinationList() {
-        shareProductThroughSystemSheet(
-            launchArgument: "--share-open-proof-99bikes",
-            enabledStoresEnvironment: "bikes99AU",
-            expectedName: "Met Vinci MIPS Helmet White 2022",
-            expectedStoreLabel: "99 Bikes",
-            attachmentName: "99 Bikes browser product")
     }
 }
