@@ -6873,14 +6873,19 @@ final class ShareOpenButtonTests: XCTestCase {
         openPage.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), safari.debugDescription)
+        // Safari may show a compact tab (host/title only): tap the
+        // address field to expand the full URL, then assert the exact
+        // ASIN in the field value. Browser chrome only — no retailer
+        // page controls are touched, and page content is not asserted.
+        let addressField = safari.textFields
+            .matching(NSPredicate(format: "value CONTAINS[cd] %@", "amazon.com.au")).firstMatch
+        if addressField.waitForExistence(timeout: 10) {
+            addressField.tap()
+        }
         let asinInAddressBar = safari.textFields
             .matching(NSPredicate(format: "value CONTAINS[cd] %@", "B01CAADVJO")).firstMatch
-        let hostInTab = safari.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[cd] %@", "amazon.com.au")).firstMatch
-        let urlEvidence = asinInAddressBar.waitForExistence(timeout: 10)
-            || hostInTab.waitForExistence(timeout: 5)
-        XCTAssertTrue(urlEvidence,
-                      "Safari did not show the exact Amazon sample URL\n\(safari.debugDescription)")
+        XCTAssertTrue(asinInAddressBar.waitForExistence(timeout: 10),
+                      "Safari address field did not show the exact Amazon ASIN\n\(safari.debugDescription)")
         let safariShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         safariShot.name = "Hidden Amazon product opened in Safari at exact URL"
         safariShot.lifetime = .keepAlways
