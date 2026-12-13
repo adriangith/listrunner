@@ -137,6 +137,8 @@ struct DiagnosticEntry: Codable, Equatable {
         case walgreens = "www.walgreens.com", walgreensBare = "walgreens.com"
         case cvs = "www.cvs.com", cvsBare = "cvs.com"
         case ikeaAU = "www.ikea.com", ikeaAUBare = "ikea.com"
+        case bikes99AU = "www.99bikes.com.au", bikes99AUBare = "99bikes.com.au"
+        case amazonAU = "www.amazon.com.au", amazonAUBare = "amazon.com.au"
     }
     let timestamp: Date
     let sequence: UInt64
