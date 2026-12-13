@@ -5520,3 +5520,20 @@ intact, so exact-product saving from browsed Amazon AU pages and
 share-flow ASIN matching are unaffected. Re-enabling requires a future
 probe that satisfies every unchanged criterion, including visible
 reflection for `coffee beans`.
+
+### Final-verify run at `89cc5b8` (13 December 2026)
+
+One locked job at `89cc5b81f66e43c8d29b7c1e4c3e5bb1f178304e` (slot1 flock
+held through the run; loadavg 8.1 then 6.0 when held; ShareOpenSim booted
+in-lock, shut down before release): parser rc=0, recovery PASS 2135,
+TEST BUILD SUCCEEDED, bundled PASS (37 JSON), built-appex activation
+readback shows the documented integer `WithMaxCount` keys. UI 4/7 passed:
+fixture Coles import, fixture off-Inbox, store-resume PASS 40 (including
+both AU exact-page checks), and the 99 Bikes system-share flow. The other
+three ShareOpen tests failed on shared-simulator state, not on the sheet:
+exact-set seeding from the AU tests persisted `visible=[]`/`99 Bikes`
+into later tests (Coles landing label was "99 Bikes"; the text test then
+found no store-picker), and the hidden-Amazon test's Done-button
+identifier lookup missed a present confirmation. Test-only fixes follow
+in this branch (default `coles` seeding in ShareOpen setUp; Done found
+by label across trees); rerun pending slot clearance.
