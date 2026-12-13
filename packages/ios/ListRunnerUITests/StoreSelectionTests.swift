@@ -3936,9 +3936,9 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(brandSearch.waitForExistence(timeout: 3))
         brandSearch.tap(); brandSearch.typeText("Amazon")
         if app.staticTexts["No stores found"].waitForExistence(timeout: 3) {
+            // Hidden state verified (brand absent, so both regions hidden);
+            // the test is complete — no exit navigation needed.
             XCTAssertFalse(manageRow("amazon").exists)
-            app.buttons["Clear Search"].tap()
-            tapNavigationBack()
             return
         }
         app.buttons["Clear Search"].tap()
