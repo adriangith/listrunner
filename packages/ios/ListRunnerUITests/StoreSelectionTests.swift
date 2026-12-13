@@ -441,7 +441,7 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("IdleRecovery") {
             app.launchEnvironment["LISTRUNNER_IDLE_RECOVERY_TEST_FIXTURE"] = "enabled"
         }
-        if name.contains("StoreResume") {
+        if name.contains("StoreResume") || name.contains("DismissStrip") {
             app.launchEnvironment["LISTRUNNER_STORE_RESUME_TEST_FIXTURE"] = name.contains("Checks") ? "checks" : "page"
         }
         if name.contains("SearchFieldFocus") || name.contains("SearchFieldGlyph") {
