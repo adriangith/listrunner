@@ -4993,6 +4993,54 @@ cleaner run at `c819d8f` and BrowserChecks passed at `ca4fd89`. Mac
 `build-for-testing` at `ca4fd89`: zero errors. Recommend the
 integrator rerun Rapid + StoreResumePreserves once on a quiet slot
 before merging; expected to pass on the round-2 evidence.
+## Previous-entry suggestions and card search glyph (11 December 2026)
+
+Branch `feat/add-item-suggestions-search`. On-device only; no schema
+change. Behaviour in `plan.md` (11 December 2026).
+
+- **Suggestions.** Add-products chips suggest current items plus a
+  500-entry history recorded on successful manual adds (cleared by Reset
+  Local Data). Case-insensitive whole-name prefix, then word prefix;
+  frequency then recency. Tapping fills the current segment only.
+- **Search glyph.** The selected shopping card's magnifying-glass button
+  focuses the store JSON `search.fieldSelector` field; when absent it
+  reloads the item's original search via the existing reload path, then
+  focuses. Coles and Woolworths ship initial selectors; nothing is
+  hardcoded per store in Swift.
+- **Checks (Linux):** `tests/search-field-focus.test.mjs` 5/5 (DOM
+  fixtures using each store's bundled selector and the exact bundled
+  focus script: Coles and Woolworths fields focused, hidden duplicates
+  skipped, absent/disabled/invalid selectors return false so native code
+  reloads); results-scroll 53/53, store-product-selection 73/73 (one
+  card-tap-control count updated 3→4 for the glyph),
+  coles-add-detection 63/63, bigw 34/34, profiled-expansion 194/194,
+  tesco-quantity 23/23, tesco-login-replay 25/25, walgreens 34/34,
+  ikea-cart-snapshot 31/31, nightly-beta 42/42, store-inspection 4/4 —
+  585 node checks. Python: bundled-resources 9/9, store-onboarding
+  21/21, store-expansion 3/3, store-categories 2/2, release-metadata
+  6/6 — 41 checks. NativeRecoveryTests additions cover the suggestion
+  engine, entry-history persistence/cap, and strict `fieldSelector`
+  decoding; they run on the Mac only.
+- **Mac (iOS 27.2 simulator `5858B7E3…`, slot-locked, `taskpolicy -b`):**
+  `build-for-testing` **succeeded, zero errors**; bundled-resources
+  9/9; app verifier **PASS** (35 JSON + 1 JS byte-identical to canonical
+  files); native recovery suite **PASS: 2040 checks** (includes the new
+  suggestion-engine, entry-history and `fieldSelector` decoding checks).
+  Focused UI tests: `testSearchFieldFocusBrowserChecks` **passed**
+  (Cols + Woolworths fixture focus and reload-then-focus in real
+  WKWebView), `testSearchFieldGlyphAppearsOnSelectedCard` **passed**,
+  `testStoreResumeBrowserChecks` and both
+  `testFocusedProductEntry…` keyboard/reveal regressions **passed**.
+  `testProductEntrySuggestionsFillCurrentSegment`: the chip appeared
+  and filled the segment, but the keyboard had resigned after the tap —
+  fixed by re-asserting editor focus in the chip action (`9230a29`);
+  the confirming rerun was inconclusive because the Mac went to sleep
+  mid-run (SSH timeouts, then no route), so this one test's pass is
+  still to be recorded. Everything else above is final.
+- **Not verified:** live Coles/Woolworths search fields (retailer pages
+  are bot-blocked from this host; selectors are fixture-proved, not
+  live-proved), and keyboard presentation after programmatic focus on a
+  physical device.
 ## Default import source toggle and OurGroceries share handling (11 December 2026)
 
 Branch `import-default-source-ourgroceries` (PR #32) from `main`
@@ -5093,3 +5141,91 @@ legacy Coles session handling intentionally stay native.
   (same values, same generic code) but no live retailer contact was made;
   corrupt-JSON fallback colours/homepages remain the generated
   registration mirrors documented as (b) in the audit.
+
+## Backlog integration merges (13 December 2026)
+
+Branch `docs/integration-validation`. Open PRs were merged into `main`
+one at a time, in the order #35, #32, #36, #34, #37 (held, see below),
+#33. Each branch was first updated with current `main` by merge (no
+rebase), conflicts resolved preserving both sides' intent, then the
+offline suites (core, JS, Python), the Mac native suites (recovery,
+parser, regional, sync), a Mac simulator build and the
+bundled-resource verifier were run on the exact head before a normal
+merge commit (no overrides):
+
+- **#35** `refactor/store-hardcoded-audit` → merge `490c19d`; recovery
+  2021 checks. Already on `main`'s base, so no branch update needed.
+- **#32** `import-default-source-ourgroceries` → merge `f418eec`;
+  recovery 2024 checks. Branch update `8c296e9`; only conflict was this
+  file (both entries kept).
+- **#36** `arrange-by-aisle` → merge `124e816`; recovery 2031 checks.
+  Branch update `fa9f2b4` merged cleanly.
+- **#34** `design-dec-ui-batch` (docs only) → merge `16b0ce8`; recovery
+  2031 checks. Branch update `667214b`; VALIDATION conflict kept both.
+- **#37** `fix/sheet-hit-area-entry-typing` → **not merged; remaining
+  real bug.** Branch updated to `c819d8f` (VALIDATION conflict kept
+  both; `GroceryListScreen`/`StoreShoppingView` auto-merged) and natively
+  validated (recovery 2031, build succeeded, verifier PASS), but the
+  required UI reruns on a slot-held Mac (single heavy job) gave:
+  `testStoreResumePreservesPageAndScrollAfterHandleDismissal` passed
+  (272 s); `testStoreResumeBrowserChecks` failed in-body at `:1749`
+  (60 s waiter timed out, no PASS/FAIL label) and
+  `testFocusedProductEntryRapidTypingPreservesExactText` failed
+  in-body at `:4344` — rapid typing scrambled the draft, expected
+  `scroll`, got `scl` (characters dropped in the one-burst assert, not
+  a setUp waiter). Earlier attempts under higher load failed only in
+  the shared setUp waiter (`:1119`). Per the merge gate this is a real
+  remaining defect, so PR #37 stays open at `c819d8f` unmerged for a
+  fix iteration; nothing from it is in `main`.
+- **#33** `feat/add-item-suggestions-search` → merge `6790c6e`;
+  recovery 2050 checks. Branch update `5331adc`: `coles.json` needed a
+  true merge (`navigationHosts` from #35 **and** the `fieldSelector`
+  search line from #33); `StoreConfiguration.swift` and
+  `GroceryListScreen.swift` were additive keep-both conflicts needing
+  one added closing brace each (the shared closing brace could only
+  close one block); VALIDATION kept both. Its own session reported
+  done at `9277528`; before merging, the confirming rerun
+  `testProductEntrySuggestionsFillCurrentSegment` (cut off by the Mac
+  sleeping after the keyboard-focus fix `9230a29`) was run cleanly by
+  the integrator and passed (199 s) at `5331adc`.
+
+Offline checks at every head: core 90/90 tests + typecheck; JS 576/576
+(581/581 at #33, including its search-field DOM tests); all Python
+suites pass (bundled-resources 9, cloud-ci 12, release-metadata 6,
+store-categories 2, store-expansion 3, store-onboarding 21). Mac
+checks at every head: parser 162 fixtures + 884 aliases, regional 195,
+sync 163 + 32, recovery counts above, simulator `** BUILD SUCCEEDED **`,
+verifier `PASS: all 35 JSON and 1 JavaScript resources match canonical
+files; no legacy -v2 resources`. All Mac runs used the `slot1` fcntl
+lock with `taskpolicy -b` xcodebuild/simctl and the integrator's own
+cloned simulator (`74E144FC-D3F0-472D-BCC2-FBBE4DE0DD35`), booted only
+inside the lock and shut down by the same command. The Mac slept
+unreachable 21:46–22:57 on 12 Dec and 01:24–08:47 on 13 Dec;
+Wake-on-LAN to its ARP MAC did not wake it either time (physical wake
+needed); pre-sleep jobs resumed on wake and were left to settle rather
+than killed (except none were). Canonical Mac checkout
+`~/Projects/listrunner` was never touched.
+
+**Final-main smoke set** at `6790c6e` (same locked setup):
+`testStoreProductAisleOrderGroupsItemsAndPersists` passed (90 s),
+`testPaprikaDefaultImportSourceCanBeSetAndCleared` passed (463 s),
+`testPaprikaShareImportAddsItemsToColes` passed (156 s),
+`SiriIntentTests/testAddItemsReadListAndOpenListThroughAppIntents`
+passed (41 s). `testAllItemsFilterToolbarHasAccessibleTargetsAndSelection`
+is **inconclusive on infrastructure only**: three attempts failed on
+XCUI timeouts (app-launch timeout in setUp `:525`, then
+snapshot-evaluation timeouts `:2065`/`:2060` under load 170–480) with
+no behavioural assertion failure — the pre-screenshot assertions
+(existence, accessible label, hittable, frames) passed on the second
+attempt. It needs one clean run on a quieter Mac window; no Filter
+behaviour regression was observed.
+
+**Cleanup:** Mac worktrees `feat-add-item-suggestions-search`,
+`list-sharing` and `siri-support` removed with `git worktree remove`
+(no `--force`; all clean, branches merged into `main`); simulator
+`5858B7E3-C39D-4D3E-913B-E738817E9564` (#33) deleted; simulator
+`42A91F41-EBC4-4C60-919E-94779A04E59A` (fix-sheet) shut down. The
+fix-sheet Mac worktree was left in place: it carries an uncommitted
++49-line `StoreSelectionTests.swift` modification, so no-force removal
+refused it — preserved for the #37 fix iteration. The shared Linux
+checkout was fast-forwarded to final `main` and left clean.

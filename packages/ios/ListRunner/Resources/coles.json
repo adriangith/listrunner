@@ -8,7 +8,7 @@
   "homepage": "https://www.coles.com.au",
   "allowedHosts": ["www.coles.com.au", "coles.com.au"],
   "navigationHosts": ["auth.colesgroupprofile.com.au", "id.colesgroupprofile.com.au"],
-  "search": {"strategy": "urlTemplate", "template": "https://www.coles.com.au/search?q={query}", "resultsSelector": "[data-testid=\"product-tile\"]", "resultsTopOffset": 120},
+  "search": {"strategy": "urlTemplate", "template": "https://www.coles.com.au/search?q={query}", "resultsSelector": "[data-testid=\"product-tile\"]", "resultsTopOffset": 120, "fieldSelector": "input[name=\"q\"], input[data-testid=\"search-input\"], input[placeholder*=\"Search\" i]"},
   "addedColor": {"red": 224, "green": 26, "blue": 34},
   "capabilities": {"search": true, "cartDetection": true, "cartUndo": true},
   "productSelection": {
