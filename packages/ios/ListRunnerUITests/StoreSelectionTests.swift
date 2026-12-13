@@ -441,7 +441,7 @@ final class StoreSelectionTests: XCTestCase {
         if name.contains("IdleRecovery") {
             app.launchEnvironment["LISTRUNNER_IDLE_RECOVERY_TEST_FIXTURE"] = "enabled"
         }
-        if name.contains("StoreResume") {
+        if name.contains("StoreResume") || name.contains("DismissStrip") {
             app.launchEnvironment["LISTRUNNER_STORE_RESUME_TEST_FIXTURE"] = name.contains("Checks") ? "checks" : "page"
         }
         if name.contains("SearchFieldFocus") || name.contains("SearchFieldGlyph") {
@@ -1895,6 +1895,36 @@ final class StoreSelectionTests: XCTestCase {
 
     func testAllItemsStoreResumePreservesPageAndScrollAfterHandleDismissal() {
         checkStoreResumePreservesPageAndScroll(allItems: true)
+    }
+
+    func testDismissStripLetsRetailerCloseWorkIndependently() {
+        app.buttons["Show Store"].tap()
+        let web = app.webViews.firstMatch
+        let bagClose = web.buttons["Bag close"]
+        XCTAssertTrue(bagClose.waitForExistence(timeout: 10), app.debugDescription)
+        let handle = app.buttons["Dismiss store"]
+        XCTAssertTrue(handle.waitForExistence(timeout: 5), app.debugDescription)
+        // The handle stays centred and narrow: it must not reach the
+        // top-right corner where retailer close buttons live.
+        XCTAssertLessThan(handle.frame.width, 160, "Dismiss store frame: \(handle.frame)")
+        XCTAssertLessThan(handle.frame.maxX, web.frame.maxX - 80,
+                          "Dismiss store reaches the retailer corner: \(handle.frame) vs web \(web.frame)")
+        XCTAssertGreaterThan(handle.frame.height, 0)
+        // The retailer button is inside the old full-width strip band.
+        XCTAssertLessThan(bagClose.frame.minY, handle.frame.maxY)
+        bagClose.tap()
+        let closed = web.buttons["Bag closed"]
+        XCTAssertTrue(closed.waitForExistence(timeout: 5),
+                      "Retailer close did not receive the tap: \(app.debugDescription)")
+        // Closing the retailer's bag must not dismiss ListRunner's sheet.
+        XCTAssertTrue(handle.exists, "Native sheet was dismissed by the retailer close tap")
+        XCTAssertTrue(web.exists)
+        // The native handle still dismisses the sheet on its own.
+        handle.tap()
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: gone, object: handle)], timeout: 5), .completed,
+                       "Dismiss store tap did not dismiss the sheet")
+        XCTAssertTrue(app.buttons["Show Store"].waitForExistence(timeout: 5))
     }
 
     private func checkStoreResumePreservesPageAndScroll(allItems: Bool) {
