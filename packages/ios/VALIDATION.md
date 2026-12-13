@@ -5467,3 +5467,53 @@ attaches a screenshot, and verifies that same captured item after relaunch
 (US region still hidden). Final-SHA verification for both AU stores
 (cloud checks, build, bundled resources, Amazon + 99 Bikes + hidden-store
 UI tests) is recorded on the PR.
+
+## Combined #42+#43 proof on integration branch (13 December 2026)
+
+Temporary integration branch `integration/share-au-combined` =
+PR #42 head `06ce551` merged with PR #43 head `dc97bfb` (re-fetched and
+confirmed unchanged immediately before the Mac run), plus combined-tests
+commit `260aa4d`. One locked Mac job at exact SHA
+`260aa4d3bab032fe44eccee95171163d621dcb9a` (slot1 fcntl lock held through
+`subprocess.run`, `taskpolicy -b`, isolated clone
+`~/Projects/listrunner-share-browser-wt`, dedicated `ShareOpenSim`
+`736A6853-14A0-4EFF-88FF-75435C4D86DB` booted in-lock and shut down by
+trap, canonical Mac checkout untouched):
+
+- Parser rc=0 (162 fixtures + 884 aliases + focused regressions,
+  including the AU sample URL sanitizer/slug checks and off-Inbox
+  predicate checks); recovery rc=0 "**PASS: 2130 native recovery,
+  reset-boundary and diagnostics checks**" (including AU ingestion:
+  both bundled definitions allow their exact sample URLs and record the
+  correct origin with the URL verbatim).
+- `** TEST BUILD SUCCEEDED **`; bundled verifier "PASS: all 37 JSON and
+  1 JavaScript resources match canonical files; no legacy -v2
+  resources".
+- Built extension activation rule read back from the built appex:
+  `NSExtensionActivationSupportsText => true`,
+  `NSExtensionActivationSupportsWebPageWithMaxCount => 1`,
+  `NSExtensionActivationSupportsWebURLWithMaxCount => 1` — the
+  documented keys with integer types, in the installed bundle.
+- UI: **7/7 passed, `** TEST EXECUTE SUCCEEDED **`**
+  (`~/share-browser-260aa4d.xcresult` on the Mac): existing text system
+  share; Coles, Amazon AU (`https://www.amazon.com.au/dp/B01CAADVJO`)
+  and 99 Bikes (`https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022`)
+  system-share flows through the real system sheet (DEBUG ListRunner
+  presenter, not Safari) to review (name field asserted, store suffix
+  stripped for Amazon AU), Add, Open, and the correct destination list
+  (store-picker label asserted per store); fixture browser import;
+  fixture off-Inbox import surfacing in All items with the editor
+  "Open product page" button; and store-resume browser checks
+  "**PASS: 40 store resume checks**" including exact-page selection for
+  both AU samples (`latestRequestedSearchURL`/`intendedURL` equal the
+  sample URLs, including the simulator-fixture document).
+
+Evidence tiers, kept distinct: system-sheet flows above are real iOS
+system share → real extension → real queue ingestion on the simulator,
+with ListRunner itself as presenting host (Safari/Chrome/Firefox hosts
+remain a device check). Exact-page reopening for AU stores is proven by
+the in-process browser checks against local fixture pages, and the
+Coles fixture UI test taps through to the shopping sheet; no live
+retailer product page was loaded in this job. Off-Inbox discoverability
+is proven by the fixture UI test (All items Inbox group + editor
+button), not by driving the extension's off-Inbox picker.
