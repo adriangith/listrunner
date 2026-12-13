@@ -1,3 +1,18 @@
+## US Instacart registration — offline only (13 December 2026)
+
+Instacart (`instacart`, www/bare `instacart.com`) registered as an
+independent disabled US destination on `feat/us-kroger-banners`: generated
+random permanent UUIDs, schema-7 `grocery`, exact-store hosts/homepage and
+diagnostic-host entries. All capabilities off, `cart: null`. The
+`/store/s?k={query}` template is a dormant unverified candidate only:
+Instacart search is expected to be retailer-storefront-scoped, and whether
+a retailer-agnostic route exists in embedded WebKit (vs a location/store
+selection wall) is a first-order Mac probe question — no third-party
+delivery behaviour is trusted or claimed. Hidden from search-verified
+discovery until verified. Offline: `test-store-categories.py` passes (43
+destinations / 41 brands / 16 hidden). Probe plan (not run):
+`/tmp/opencode/us-remaining-drafts/plans/instacart.json`.
+
 ## US H-E-B registration — offline only (13 December 2026)
 
 H-E-B (`heb`, www/bare `heb.com`) registered as an independent disabled US

@@ -107,6 +107,7 @@
 		ECAAA6795E7CFF943B3C80B2 /* safeway.json in Resources */ = {isa = PBXBuildFile; fileRef = 7AB688C0A7F1DDA969508B71; };
 		E5598CEE03634E6356D94CF0 /* albertsons.json in Resources */ = {isa = PBXBuildFile; fileRef = 212ABADC62A4BA5A7324405E; };
 		B31B1EB4A0AC9C1A0C21584F /* heb.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A8B211BF4AFBD8C975EEB00; };
+		74262B11CFFCA688B224ABE0 /* instacart.json in Resources */ = {isa = PBXBuildFile; fileRef = 25EBC28A0FA67D2275C0D612; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -240,6 +241,7 @@
 		7AB688C0A7F1DDA969508B71 /* safeway.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/safeway.json; sourceTree = SOURCE_ROOT; };
 		212ABADC62A4BA5A7324405E /* albertsons.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/albertsons.json; sourceTree = SOURCE_ROOT; };
 		6A8B211BF4AFBD8C975EEB00 /* heb.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/heb.json; sourceTree = SOURCE_ROOT; };
+		25EBC28A0FA67D2275C0D612 /* instacart.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/instacart.json; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -275,6 +277,7 @@
 		D10000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				25EBC28A0FA67D2275C0D612 /* instacart.json */,
 				6A8B211BF4AFBD8C975EEB00 /* heb.json */,
 				212ABADC62A4BA5A7324405E /* albertsons.json */,
 				7AB688C0A7F1DDA969508B71 /* safeway.json */,
@@ -534,6 +537,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				74262B11CFFCA688B224ABE0 /* instacart.json in Resources */,
 				B31B1EB4A0AC9C1A0C21584F /* heb.json in Resources */,
 				E5598CEE03634E6356D94CF0 /* albertsons.json in Resources */,
 				ECAAA6795E7CFF943B3C80B2 /* safeway.json in Resources */,
