@@ -5319,8 +5319,12 @@ registration wait for a separate cleared slot at the pushed SHA.
   `tests/test-store-expansion.py`); project-structure audit (every
   referenced object ID defined, cloned source/resource
   file-reference sets equal to the app target's, test
-  plists/entitlements parsed, scheme XML valid). No Swift toolchain
-  on Linux: compile and signing proof are Mac-phase items.
+  plists/entitlements parsed, scheme XML valid, and the full
+  `project.pbxproj` parses as an OpenStep property list — the first
+  Mac `xcodebuild` attempt rejected it for a comma dropped by the
+  target generator in the main group list, fixed before requeue).
+  No Swift toolchain on Linux: compile and signing proof are
+  Mac-phase items.
   Pre-existing on `main` and left untouched: duplicate
   file-reference ID `BD2100000000000000000003` in `project.pbxproj`,
   and the orphaned (never-compiled) `PrivateCloudSync.swift`.

@@ -339,7 +339,7 @@
 				DD2200000000000000000001 /* ListRunnerWidgets */,
 				DE2300000000000000000001 /* ListRunnerShare */,
 				D60000000000000000000001 /* ListRunnerSharingTest */,
-				D10000000000000000000003 /* Products */
+				D10000000000000000000003 /* Products */,
 				B10000000000000000000027 /* ListRunner/Resources/kmart.json */,
 				B10000000000000000000028 /* ListRunner/Resources/costcoUS.json */,
 				B10000000000000000000029 /* ListRunner/Resources/bunnings.json */,
