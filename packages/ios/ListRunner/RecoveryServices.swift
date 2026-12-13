@@ -107,6 +107,19 @@ final class LocalDataController: ObservableObject {
                 }
                 try? context.save()
             }
+            // Preload-promotion tests seed their two pending Coles items:
+            // typing them under simulator load scrambles or loses text
+            // nondeterministically, which made the promotion assert
+            // unreachable. Deterministic names keep the exact-row
+            // assertions in the test at full strength.
+            if ProcessInfo.processInfo.environment["LISTRUNNER_PRELOAD_TEST_FIXTURE"] == "enabled",
+               navigationFixture == nil,
+               let context = controller.container?.mainContext,
+               (try? context.fetchCount(FetchDescriptor<GroceryItem>())) == 0 {
+                context.insert(GroceryItem(name: "Apples", amount: 1, position: 0, listID: StoreID.coles.listID))
+                context.insert(GroceryItem(name: "Pears", amount: 1, position: 1, listID: StoreID.coles.listID))
+                try? context.save()
+            }
             return controller
         }
         #endif

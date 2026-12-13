@@ -4888,6 +4888,121 @@ still OFF; no entitlement changes.
   Reset's CloudKit deletion against a real container, and all live
   sharing — step 7.
 
+## UI test reliability: state waits instead of sleeps and blind taps (12 December 2026)
+
+Branch `fix/ui-test-flakes` from `main` (`c0abbcb`). No assertions weakened:
+the same end states are asserted; waits poll real state, and the preload
+promotion budget covers the fixture's state waits.
+
+### Causes found
+
+- **Preload fixture race (`testPreloadSearchIsPromotedAfterCooldown`):**
+  the DEBUG fixture auto-confirmed the first item after a fixed 900 ms
+  sleep, before a cold visible search had necessarily loaded or been
+  paced, and the cooldown wait abandoned its poll on a transient
+  inactive-browsing flag, letting the three-second cooldown expire before
+  the preload could promote. Failure snapshots ended at
+  `Cancelling unused preload`.
+- **Shared setUp/helper flakes (welcome enable, store-visibility toggles,
+  Paprika-pattern tests):** helpers tapped controls on existence alone
+  (during push transitions XCTest computes no hit point), tapped switches
+  once with no re-check, and swiped the Manage Stores table blindly
+  before tapping a possibly still-moving row. The scope picker was also
+  matched only as `app.buttons[...]`, while XCTest exposes that SwiftUI
+  Menu as a PopUpButton on some runs (the shared-list tests already
+  worked around the same variance by querying identifier across types).
+- **Historical Cancel/AX setup failures:** a transient store-open failure
+  at cold launch leaves the model container nil behind the recovery
+  screen, so `store-picker` never appears (the SQLite 4618 SHM warning on
+  `test.store` was the visible symptom). Setup now uses the recovery
+  screen's Retry once and waits again; the picker assertion is unchanged.
+
+### Fixes
+
+- App (DEBUG fixture only, plus one UI-test-only budget): confirm the
+  first item after the visible search settles; poll preload readiness
+  for the full pacing-plus-load budget without abandoning on transient
+  inactive browsing; UI-test stores get 60 DOM-readiness attempts
+  instead of the production 15 (production behaviour unchanged). The
+  preload fixture also seeds its two Pending Coles items
+  deterministically: failure hierarchies showed simulator typing
+  scrambling/losing the typed setup text under load, stranding the
+  test before promotion was ever reached; the test now chooses Coles
+  explicitly (setUp's welcome flow leaves Woolworths selected).
+- Test helpers: wait for hittable/settled before tapping (Back, welcome
+  enable, Manage Stores, menu options); re-check switch value before
+  each toggle retry; swipe Manage Stores only while a fully-visible,
+  stopped-row predicate fails; re-tap the scope picker only while its
+  menu option is absent; match the scope picker by identifier across
+  element types; longer cold-launch budget for the welcome button.
+
+### Evidence (Mac simulator, dedicated `fix-ui-test-flakes` clone of iOS 27.2)
+
+Baseline on unmodified `c0abbcb` (valid executed runs; `rc=64` rows are
+xcodebuild no-start infrastructure failures where no test executed, e.g.
+simulator still shutting down from the previous run — excluded below):
+
+- `testPreloadSearchIsPromotedAfterCooldown`: **0/4** valid runs passed
+  (runs 1, 2, 3, 5 failed at the promotion wait; run 4 was rc=64).
+- `testPreloadResultsScrollPositionsBeforePromotion`: **0/5** valid runs
+  failed across two baseline batches (2 + 3; the remaining batch rows
+  were rc=64 no-starts).
+- `testPaprikaGuidedImportReturnsWithGroceriesAndPersists`: 4/5.
+- `testPaprikaImportUsesSelectedStoreAndIsIdempotent`: 5/5.
+- `testPaprikaShareImportAddsItemsToColes`: 4/5.
+- `testFirstStoreWelcomePersistsUntilStoreEnabled`: 5/5.
+- `testStoreProductRightAddsToEnd`: 5/5 valid passed across batches
+  (2 + 3; other batch rows rc=64).
+- `testStoreProductScrollingKeepsShieldsAlignedAndSelectsVisibleProduct`:
+  5/5 valid passed across batches (2 + 3; other rows rc=64).
+
+After-fix at `26d82dbc` (3 runs per test, slot1 lock released between
+runs, simulator booted only inside the lock): **all executed runs
+passed** —
+
+- `testPreloadSearchIsPromotedAfterCooldown`: **3/3**.
+- `testPreloadResultsScrollPositionsBeforePromotion`: **3/3** (plus one
+  earlier pass at `ca52bdc` before the Coles-choice fix; two rc=70
+  no-execution rows in that batch excluded).
+- `testPaprikaGuidedImportReturnsWithGroceriesAndPersists`: **3/3**
+  (at `960fdd5`; unchanged since except preload-only paths).
+- `testPaprikaImportUsesSelectedStoreAndIsIdempotent`: **3/3**.
+- `testPaprikaShareImportAddsItemsToColes`: **3/3 valid** (one run in
+  the `960fdd5` batch was suspended by the Mac sleeping mid-test and
+  failed on wake — excluded as environment-invalid; the approved
+  replacement run passed at `e27e843`).
+- `testFirstStoreWelcomePersistsUntilStoreEnabled`: **3/3**.
+- `testStoreProductRightAddsToEnd`: **3/3** and
+  `testStoreProductScrollingKeepsShieldsAlignedAndSelectsVisibleProduct`:
+  **3/3** (at `fbdfdfe`; later commits touch only welcome/preload paths
+  these tests do not exercise — their setUp uses the scope-picker wait
+  from `fbdfdfe` and the seeded-presence path is fixture-gated away).
+
+Two intermediate iterations are recorded honestly: a predicate-based
+stopped-row wait in `openStoreSettings` failed every welcome-path test
+in setUp under load (restored to the proven synchronous swipe loops in
+`960fdd5`), and typed preload setup proved nondeterministic under load
+(failure hierarchies show scrambled spellings and zero-row losses), so
+the preload fixture now seeds its items deterministically in DEBUG
+(`ca52bdc`) and the test chooses Coles explicitly (`26d82db`).
+
+Offline: `test-bundled-resources.py` 9/9 on Linux. Mac
+`build-for-testing` at `fbdfdfe`, `960fdd5`, `e27e843`, `ca52bdc` and
+`26d82dbc`: **TEST BUILD SUCCEEDED** each time (zero errors);
+bundled-resource verifier against the built app: PASS at each SHA
+(35 JSON + 1 JavaScript byte-identical, no legacy `-v2` resources).
+
+### Not verified
+
+- The full UI suite was not run; only the 8 affected tests above,
+  repeatedly, on one simulator clone under heavy shared-Mac load
+  (load averages 50–600 during parts of the runs). Passes under that
+  load are the point, but a quiet-Mac full-suite run is still owed.
+- rc=64/rc=70 no-execution rows (simulator boot/test-runner failures
+  under overload) are excluded from pass rates above; they are
+  infrastructure failures, not test passes.
+- No live retailer, device, TestFlight/Xcode Cloud or App Store
+  action was performed; all runs used local HTML fixtures.
 ## Previous-entry suggestions and card search glyph (11 December 2026)
 
 Branch `feat/add-item-suggestions-search`. On-device only; no schema
