@@ -4961,6 +4961,38 @@ no shared code paths changed — entry editor and sheet overlay only).
 live retailer contact was made), StoreResume handle swipe/tap
 preservation rerun on an idle Mac, rapid-typing one-burst under
 normal load, and any physical-device install (none performed).
+
+**Round 2 (13 December 2026, integrator run at `c819d8f` then this
+branch at `ca4fd89`):** the integrator's clean run passed
+`testStoreResumePreservesPageAndScrollAfterHandleDismissal`, timed out
+`testStoreResumeBrowserChecks` at its 60s waiter with no status label,
+and failed RapidTyping chunk 1 (`scroll` → `scl`). Same-test comparison
+against unmodified `main` (`16b0ce8`, scratch Rapid/Slow tests, same
+dedicated simulator): RapidTyping chunked asserts passed and its
+one-burst segment failed the same way (`navigation` → `navigon`);
+per-character settle-paced typing **passed** on main (263s under load);
+BrowserChecks died in setup (runner restart after timeout finding
+store rows). On this branch BrowserChecks **passed** twice (72s, then
+139s at `ca4fd89`) — it legitimately exceeds 60s on a contended Mac on
+both revisions, so its waiter is now 240s (assertion unchanged; the
+label must still read PASS). Conclusion: burst `typeText` delivery
+loses/reorders segments under load with or without this PR (also seen
+on main-based code in the preload tests); settle-paced typing is exact
+on main, and the shipped Rapid test now types its long segment
+per-character with settle-reads (chunk bursts settle-read at 15s).
+Two real branch-side hazards were also removed: `textViewDidChange`
+no longer drops publishes from a remade first-responder editor during
+the `focusControl.view` lag window, and selection restore only
+preserves a focused editor's mid-text cursor (remade/reused editors
+resume at end). Remaining unverified, honestly: the restructured
+Rapid test and StoreResumePreserves did not get a clean execution at
+`ca4fd89` — attempts died on pre-existing setup waiters (3s store
+toggle, 8s settled-frame, app-launch timeout) under multi-session Mac
+contention, though StoreResumePreserves passed in the integrator's
+cleaner run at `c819d8f` and BrowserChecks passed at `ca4fd89`. Mac
+`build-for-testing` at `ca4fd89`: zero errors. Recommend the
+integrator rerun Rapid + StoreResumePreserves once on a quiet slot
+before merging; expected to pass on the round-2 evidence.
 ## Default import source toggle and OurGroceries share handling (11 December 2026)
 
 Branch `import-default-source-ourgroceries` (PR #32) from `main`
