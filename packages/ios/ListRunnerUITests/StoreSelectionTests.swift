@@ -4491,6 +4491,39 @@ final class StoreSelectionTests: XCTestCase {
         assertGroceryInputIsEmpty(input)
     }
 
+    // TEMPORARY diagnostic (reverted after the Mac experiment): one-burst
+    // typing, then print the editor value and the DEBUG overlay counters
+    // (delegate edits/chars received, publishes, editor makes/dismantles).
+    // Received < typed means loss at/before the delegate; received ==
+    // typed but a shorter draft means app-side truncation.
+    func testFocusedProductEntryRapidTypingDiagnosticBurst() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let burst = "Keep navigation draft intact"
+        input.typeText(burst)
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 5)
+        let status = app.staticTexts["item-reveal-status"]
+        print("RAPID-DIAG-BURST typed='\(burst)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
+        print(app.debugDescription)
+    }
+
+    // TEMPORARY diagnostic control: same editor, same string, settle-paced.
+    func testFocusedProductEntryRapidTypingDiagnosticSettled() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        var expected = ""
+        for character in "Keep navigation draft intact" {
+            input.typeText(String(character))
+            expected.append(character)
+            let exact = NSPredicate { _, _ in input.value as? String == expected }
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: exact, object: input)], timeout: 15)
+        }
+        let status = app.staticTexts["item-reveal-status"]
+        print("RAPID-DIAG-SETTLED typed='\(expected)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
+    }
+
     func testFocusedProductEntryRevealsEntireCardAboveShowStore() {
         let input = app.descendants(matching: .any)["grocery-input"]
         let initialEditorY = app.collectionViews.cells.containing(.textView, identifier: "grocery-input").firstMatch.frame.minY

@@ -3378,7 +3378,7 @@ struct GroceryListScreen: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.environment["LISTRUNNER_REVEAL_TEST_FIXTURE"] == "enabled" {
-                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus)")
+                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles)")
                     .accessibilityIdentifier("item-reveal-status")
                     .frame(width: 1, height: 1)
                     .opacity(0.01)
@@ -4381,6 +4381,9 @@ private struct ProductEntryEditor: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeUIView(context: Context) -> EntryTextView {
+        #if DEBUG
+        Coordinator.diagnosticMakes += 1
+        #endif
         let view = EntryTextView()
         focusControl.view = view
         view.delegate = context.coordinator
@@ -4439,6 +4442,9 @@ private struct ProductEntryEditor: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: EntryTextView, coordinator: Coordinator) {
+        #if DEBUG
+        Coordinator.diagnosticDismantles += 1
+        #endif
         coordinator.isDismantled = true
         coordinator.stopObservingListScroll()
     }
@@ -4451,6 +4457,16 @@ private struct ProductEntryEditor: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
+        #if DEBUG
+        // TEMPORARY rapid-typing diagnostic counters (reverted after the
+        // Mac experiment): edits/chars that reached the delegate, publishes,
+        // and editor makes/dismantles, read back via the reveal overlay.
+        static var diagnosticEditCalls = 0
+        static var diagnosticReceivedCharacters = 0
+        static var diagnosticPublishes = 0
+        static var diagnosticMakes = 0
+        static var diagnosticDismantles = 0
+        #endif
         var parent: ProductEntryEditor
         var isDismantled = false
         private var focusUpdateScheduled = false
@@ -4528,12 +4544,21 @@ private struct ProductEntryEditor: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            #if DEBUG
+            if text != "\n" {
+                Self.diagnosticEditCalls += 1
+                Self.diagnosticReceivedCharacters += text.count
+            }
+            #endif
             guard text == "\n", textView.markedTextRange == nil else { return true }
             parent.onSubmit()
             return false
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            #if DEBUG
+            Self.diagnosticPublishes += 1
+            #endif
             // A dismantled editor must not publish frozen text over the
             // live draft. Identity alone is the wrong guard here, though:
             // focusControl.view lags a remade editor until its first
