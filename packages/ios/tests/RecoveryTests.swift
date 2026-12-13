@@ -234,8 +234,10 @@ struct RecoveryTests {
         let variantRows = ShareImportIngestion.ingestBrowserProduct(
             browserProduct("ShareBrowser Milk, 2L", "https://www.coles.com.au/product/sharebrowser-milk-7654321", "coles"),
             to: .store(.coles), allItems: browserItems, context: browserContext, definition: colesDefinition)
+        let colesCountAfterVariant = ShoppingLists.orderedItems(
+            in: StoreID.coles.listID, from: try browserContext.fetch(FetchDescriptor<GroceryItem>())).count
         check(variantRows?.count == 1 && variantRows?.first?.id != milkRows?.first?.id
-              && ShoppingLists.orderedItems(in: StoreID.coles.listID, from: try browserContext.fetch(FetchDescriptor<GroceryItem>())).count == 2,
+              && colesCountAfterVariant == 2,
               "the same title at a different URL stays a separate row")
         browserItems = try browserContext.fetch(FetchDescriptor<GroceryItem>())
         let wrongStoreRows = ShareImportIngestion.ingestBrowserProduct(

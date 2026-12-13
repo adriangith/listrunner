@@ -339,7 +339,7 @@ enum ShareBrowserProductParser {
         guard !path.isEmpty, path != "/" else { return nil }
         // Amazon appends "/ref=…" (and similar) after the product path;
         // it identifies the search session, not the product.
-        path = "/" + path.split(separator: "/", omittingEmptySubsequences: false)
+        path = path.split(separator: "/", omittingEmptySubsequences: false)
             .filter { !$0.lowercased().hasPrefix("ref=") }
             .joined(separator: "/")
         guard !path.isEmpty, path != "/" else { return nil }
@@ -430,7 +430,9 @@ enum ShareBrowserProductParser {
             if segment.hasSuffix(".htm") { segment = String(segment.dropLast(4)) }
             if let underscore = segment.lastIndex(of: "_"), underscore > segment.startIndex {
                 let tail = segment[segment.index(after: underscore)...]
-                if !tail.isEmpty, tail.allSatisfy({ $0.isNumber }) {
+                // "_123456" numeric ids and "_p123456" store product ids.
+                let digits = tail.hasPrefix("p") ? tail.dropFirst() : tail[...]
+                if !digits.isEmpty, digits.allSatisfy({ $0.isNumber }) {
                     segment = String(segment[..<underscore])
                 }
             }
