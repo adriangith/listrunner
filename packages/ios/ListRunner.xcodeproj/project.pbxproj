@@ -98,6 +98,12 @@
 		A30000000000000000000018 /* ListRunner/Resources/boots.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000018 /* ListRunner/Resources/boots.json */; };
 		A30000000000000000000019 /* ListRunner/Resources/walgreens.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000019 /* ListRunner/Resources/walgreens.json */; };
 		A30000000000000000000020 /* ListRunner/Resources/cvs.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000020 /* ListRunner/Resources/cvs.json */; };
+		C4CC201F180CDD160BDB8DCE /* picknSave.json in Resources */ = {isa = PBXBuildFile; fileRef = 57697514E13A64F49AE77A13; };
+		D6627B93AE374E911E50C7B5 /* fredMeyer.json in Resources */ = {isa = PBXBuildFile; fileRef = 4B1BAEB55292CCEEB7E0D920; };
+		C2EB3E618316333FB84F9108 /* ralphs.json in Resources */ = {isa = PBXBuildFile; fileRef = 0FE049AC4C70D3F249F82211; };
+		1B98BF924E916F65E9FDEC5F /* smiths.json in Resources */ = {isa = PBXBuildFile; fileRef = 866DB0F6E177A593269DBD91; };
+		FDFB449834AD8F112B7E3A8F /* frys.json in Resources */ = {isa = PBXBuildFile; fileRef = 591E789D63CD68A5FC4280C8; };
+		16E37A26E6ED3E65C46770FA /* kingSoopers.json in Resources */ = {isa = PBXBuildFile; fileRef = F1D1CBE0FC83402A60302372; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -222,6 +228,12 @@
 		B30000000000000000000018 /* ListRunner/Resources/boots.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/boots.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000019 /* ListRunner/Resources/walgreens.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/walgreens.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000020 /* ListRunner/Resources/cvs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/cvs.json; sourceTree = SOURCE_ROOT; };
+		57697514E13A64F49AE77A13 /* picknSave.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/picknSave.json; sourceTree = SOURCE_ROOT; };
+		4B1BAEB55292CCEEB7E0D920 /* fredMeyer.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/fredMeyer.json; sourceTree = SOURCE_ROOT; };
+		0FE049AC4C70D3F249F82211 /* ralphs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/ralphs.json; sourceTree = SOURCE_ROOT; };
+		866DB0F6E177A593269DBD91 /* smiths.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/smiths.json; sourceTree = SOURCE_ROOT; };
+		591E789D63CD68A5FC4280C8 /* frys.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/frys.json; sourceTree = SOURCE_ROOT; };
+		F1D1CBE0FC83402A60302372 /* kingSoopers.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/kingSoopers.json; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -257,6 +269,12 @@
 		D10000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				F1D1CBE0FC83402A60302372 /* kingSoopers.json */,
+				591E789D63CD68A5FC4280C8 /* frys.json */,
+				866DB0F6E177A593269DBD91 /* smiths.json */,
+				0FE049AC4C70D3F249F82211 /* ralphs.json */,
+				4B1BAEB55292CCEEB7E0D920 /* fredMeyer.json */,
+				57697514E13A64F49AE77A13 /* picknSave.json */,
 				D10000000000000000000002 /* ListRunner */,
 				D20000000000000000000001 /* ListRunnerUITests */,
 				DD2200000000000000000001 /* ListRunnerWidgets */,
@@ -507,6 +525,12 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				16E37A26E6ED3E65C46770FA /* kingSoopers.json in Resources */,
+				FDFB449834AD8F112B7E3A8F /* frys.json in Resources */,
+				1B98BF924E916F65E9FDEC5F /* smiths.json in Resources */,
+				C2EB3E618316333FB84F9108 /* ralphs.json in Resources */,
+				D6627B93AE374E911E50C7B5 /* fredMeyer.json in Resources */,
+				C4CC201F180CDD160BDB8DCE /* picknSave.json in Resources */,
 				A10000000000000000000003 /* Assets.xcassets in Resources */,
 				A10000000000000000000004 /* LaunchScreen.storyboard in Resources */,
 				A10000000000000000000016 /* Resources/coles.json in Resources */,

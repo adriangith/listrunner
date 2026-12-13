@@ -1,3 +1,47 @@
+## US Kroger banner registrations — offline only (13 December 2026)
+
+Branch `feat/us-kroger-banners`, based on verified `origin/main`
+`ec1171628792ae5b9157dd050a59cf30977b7a39`. Registered six Kroger banners as
+independent disabled destinations via `store-onboarding.py scaffold` +
+generated `register` patches (reviewed, then applied): Pick ’n Save
+(`picknSave`, www/bare `picknsave.com`), Fred Meyer (`fredMeyer`,
+`fredmeyer.com`), Ralphs (`ralphs`, `ralphs.com`), Smith’s (`smiths`,
+`smithsfoodanddrug.com`), Fry’s (`frys`, `frysfood.com`) and King Soopers
+(`kingSoopers`, `kingsoopers.com`). Each has generated random permanent
+list/website-data UUIDs in `StoreConfiguration.swift` (no serial suffixes;
+PR #43's AU serials 34/35 and PRs #42/#45 are unaffected by construction),
+schema-7 `grocery` category, `serviceArea` US, exact-store hosts/homepage,
+data-domain reset scope and closed diagnostic-host entries. **No capability
+is enabled**: JSON and native ceilings both keep search, cart detection and
+retailer-cart Undo off and `cart: null`; the per-banner
+`/search?query={query}` templates are dormant unverified candidates. No
+Kroger selectors, 13-digit identity, `login.kroger.com` navigation exception
+or product-selection profile were copied to any banner, and existing
+Kroger/Walmart resources and behaviour are byte-unchanged. The six therefore
+stay hidden from search-verified discovery/chooser/regional groups
+(`isAvailableForShopping` false), preserving uncluttered US selection;
+available US catalogue counts are unchanged (27 destinations / 26 brands).
+
+Offline evidence (Linux worktree, this revision): `test-store-categories.py`
+(2), `test-store-expansion.py` (3), `test-bundled-resources.py` (9),
+`test-store-onboarding.py` (21) and `test-cloud-ci.py` (12) pass (contracts
+updated for 39 destinations / 37 brands / 12 hidden-shopping IDs);
+`store-onboarding.py check picknSave` passes registration, resources,
+tooling, cloud-contracts, strategies and inspection suites and reports
+`BLOCKED: native offline checks require macOS/Xcode` (exit 2, expected on
+Linux). A direct contract check confirms all 80 list/site UUIDs are unique,
+the six are absent from `permitsSearch`/`permitsCartDetection`/
+`permitsCartUndo`, and every bundled banner JSON is schema 7 with all
+capabilities false. Read-only two-query probe plans (whole milk / sourdough
+bread, Kroger-pattern candidate selectors, explicitly unverified) were
+generated offline under `/tmp/opencode/us-kroger-drafts/plans/` for later
+Mac runs; no website was visited.
+
+**Not verified:** Mac build/native offline suite, UI tests, live search
+routes, exact product links/identity, cart detection, Undo, product
+selection and physical-device behaviour for all six banners. Registration
+is not automated support (`docs/adding-a-store.md` capability ladder).
+
 ## December UI proposal batch — docs only (11 December 2026)
 
 Branch `design-dec-ui-batch`, PR #34 (not merged). App
