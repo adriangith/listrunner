@@ -6819,6 +6819,21 @@ final class ShareOpenButtonTests: XCTestCase {
         app.launchArguments = []
         app.terminate()
         app.launch()
+        // Ingestion replays its confirmation alert on relaunch
+        // ("Added 1 item to your Inbox list."); dismiss it, then use the
+        // no-stores screen's own path to saved items (the saved scope
+        // restores the single-store screen, whose Back control / View
+        // saved items button leads to All items).
+        let alertOK = app.buttons["OK"].firstMatch
+        if alertOK.waitForExistence(timeout: 5) { alertOK.tap() }
+        let viewSaved = app.buttons["view-saved-items"]
+        if viewSaved.waitForExistence(timeout: 5) {
+            viewSaved.tap()
+        } else {
+            let backToAllItems = app.buttons.matching(
+                NSPredicate(format: "label == %@", "Back to All items")).firstMatch
+            if backToAllItems.waitForExistence(timeout: 5) { backToAllItems.tap() }
+        }
         let item = app.buttons.matching(NSPredicate(
             format: "label CONTAINS[cd] %@ AND label CONTAINS[cd] %@", "Sample Amazon Product", "Pending")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 20),

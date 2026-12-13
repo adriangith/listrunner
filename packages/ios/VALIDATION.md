@@ -5537,3 +5537,14 @@ found no store-picker), and the hidden-Amazon test's Done-button
 identifier lookup missed a present confirmation. Test-only fixes follow
 in this branch (default `coles` seeding in ShareOpen setUp; Done found
 by label across trees); rerun pending slot clearance.
+
+Locked rerun at `8ab1c67` (slot1 held, loadavg 8.0 then 5.4 when held;
+parser/recovery reused from `89cc5b8` as only UI test code changed):
+TEST BUILD SUCCEEDED, bundled PASS (37 JSON), built-appex activation
+readback correct, UI **6/7 passed** — the three previously failing
+ShareOpen tests now pass except hidden-Amazon. Its failure hierarchy
+proves the save worked (alert "Added 1 item to your Inbox list." on
+relaunch) but the test looked for the row on the restored no-stores
+screen; the saved item is reachable there via "View saved items" /
+Back to All items. Test-only navigation fix follows; rerun pending
+slot clearance. The Safari exact-link leg was not reached in this run.
