@@ -5275,3 +5275,90 @@ above, plus a correction to its #37 wording:
   in PR #37, converted to draft with a gate-results comment
   (`scll` in-body at load ~14 on `68e3693`; scramble also on `main`
   under load), pending resolution of the rapid-typing behaviour.
+
+## Browser share-sheet product import: PR #42 (13 December 2026)
+
+Branch `feat/share-browser-product` (PR #42). All Mac runs used the
+`slot1` fcntl lock (`~/listrunner-locks/slot1.lock`, fd held through
+`subprocess.run`), `taskpolicy -b` where accepted, an isolated clone at
+`~/Projects/listrunner-share-browser-wt` checked out at the exact SHA
+under test (canonical `~/Projects/listrunner` untouched), DerivedData
+outside the checkout, and the dedicated `ShareOpenSim` simulator
+(`736A6853-14A0-4EFF-88FF-75435C4D86DB`, iOS 27.2) booted inside the lock
+and shut down by trap before lock release. Mac load average was
+exceptionally high during these runs (~160-190 by the 1-minute measure,
+from outside the lock), inflating timings.
+
+Results by revision (each run: Linux-shape Python checks, parser tests,
+recovery tests, `build-for-testing`, bundled-resource verification,
+focused UI tests):
+
+- `9346b1d` (first attempt): transient toolchain failure (`xcodebuild` SDK
+  not located) before anything compiled; Xcode 27.2 verified healthy
+  immediately after. No code conclusion.
+- `c76b571`: parser suite reported 9 FAILs, all in the new sanitizer
+  checks (path rebuild prefixed an extra `/`; slug fallback missed
+  `_p<digits>` suffixes) — both fixed in that commit's own fixes carried
+  forward; recovery suite failed to compile (`try` inside a `check`
+  autoclosure in the new variant test) — fixed.
+- `dac8a2c`, `3c811bd`, `0963b25`, `2ab6e89`: parser rc=0 ("All 162 parser
+  fixtures, 884 dictionary aliases and focused parser regressions
+  passed", including the new sanitizer/classifier/matcher/queue/off-Inbox
+  checks), recovery rc=0 ("PASS: 2060 native recovery, reset-boundary and
+  diagnostics checks", up from 2050, including browser ingestion and the
+  V6-to-V7 migration), `** TEST BUILD SUCCEEDED **`, bundled verifier
+  "PASS: all 35 JSON and 1 JavaScript resources match canonical files",
+  release-metadata 6/6 and bundled-resources 9/9 (Linux and Mac).
+  `LPLinkMetadata` loading was removed at `dac8a2c` (SDK 27 Swift
+  `NSItemProviderReading` conformance gone; share-extension file
+  typechecks clean alone).
+- UI at those revisions: 2 of 3 focused tests pass every run —
+  `testShareImportBrowserProductAddsExactItemToColes` (fixture queue to
+  Coles list, relaunch idempotence, row tap opens the shopping sheet)
+  and `testStoreResumeBrowserChecks` ("STORE_RESUME PASS: 34 store resume
+  checks", including the new exact-page checks:
+  `latestRequestedSearchURL == productURL`, `intendedURL == productURL`
+  after load, no search preload for exact-product items, and off-store
+  URL falling back to the store search URL). Fixture pages only; no
+  retailer was contacted, and no live product page has been rendered.
+
+System-share proof (`testShareSheetBrowserProductOpensDestinationList`):
+FAILED at `dac8a2c`, `3c811bd`, `0963b25` and `2ab6e89`, each time before
+the extension UI was reached. The failure hierarchies (xcresult bundles
+`~/share-browser-{dac8a2c,3c811bd,0963b25,2ab6e89}.xcresult` on the Mac)
+show the URL sheet presenting correctly — `UIActivityContentView` with
+the Safari icon and `LP.CaptionBar` caption `coles.com.au`, cells
+`Reminders`/`More` (`shareCell`) plus `Copy`/`Add to Reading List`
+(`actionGroupCell`) — and no ListRunner element in either the host or
+SpringBoard trees at assertion time; the expanded activity list was
+never captured. Root cause found after the `2ab6e89` run: the activation
+keys used since `9346b1d` (`NSExtensionActivationSupportsWebURL`,
+`NSExtensionActivationSupportsWebPageWithURL`, booleans) are not
+recognised by the system. Apple's documented keys are the integer
+`NSExtensionActivationSupportsWebURLWithMaxCount` and
+`NSExtensionActivationSupportsWebPageWithMaxCount`. The built appex at
+`2ab6e89` carried the wrong keys, so ListRunner was almost certainly
+absent from the eligible extensions for webpage shares (not merely a
+harness tap failure); text activation (`SupportsText`) was unaffected.
+Fixed in `c53fc43` (plist + metadata test + plan wording; Linux
+release-metadata passes). **Not yet Mac-proven**: per lead instruction,
+no further Mac run was started after this finding; the rerun at
+`c53fc43` (or combined with PR #43's final SHA) must prove the sheet
+offers ListRunner for a URL/page and drive it end to end.
+
+Inbox-off fallback: parser checks for `effectiveDestinations` and
+`allowsIngestion` pass (in the parser suite at `2ab6e89`); RecoveryTests
+prove unknown-site ingestion into Inbox keeps the sanitized URL with no
+origin. Discoverability is code-traced, not UI-driven: the item lands in
+the permanent Inbox list, navigation policy keeps All items available
+for rows on inaccessible lists, All items grouping surfaces an Inbox
+group, and tapping the row opens Edit Item with its re-sanitized
+"Open product page" button. The extension off-Inbox picker/confirmation
+UI itself has not been driven in the simulator.
+
+Remaining: rerun the locked Mac job at `c53fc43` (system-share
+activation + UI proof, built-appex activation-rule readback), real
+Safari/Chrome/Firefox device check, and combined checks with PR #43
+(Amazon AU / 99bikes registration) once its final SHA lands. OpenPencil
+was unreachable throughout (desktop app not connected); the review UI
+follows the existing native share-sheet patterns.
