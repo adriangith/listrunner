@@ -6928,6 +6928,14 @@ final class ShareOpenButtonTests: XCTestCase {
         if addressField.waitForExistence(timeout: 10) {
             addressField.tap()
         }
+        // The compact capsule field may not expand from its text field
+        // alone (observed at 20a8e87: value stayed host-only); tap the
+        // capsule bar container itself, then re-read the field.
+        let capsule = safari.otherElements
+            .matching(NSPredicate(format: "identifier CONTAINS[cd] %@", "CapsuleNavigationBar")).firstMatch
+        if capsule.waitForExistence(timeout: 5) {
+            capsule.tap()
+        }
         let asinInAddressBar = safari.textFields
             .matching(NSPredicate(format: "value CONTAINS[cd] %@", "B01CAADVJO")).firstMatch
         XCTAssertTrue(asinInAddressBar.waitForExistence(timeout: 10),
