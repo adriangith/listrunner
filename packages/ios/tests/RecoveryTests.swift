@@ -2599,6 +2599,45 @@ struct RecoveryTests {
                   "a V7 product URL persists on the migrated row")
         }
 
+        do {
+            // Deterministic editor handoff proof (no Safari chrome):
+            // an Amazon AU product saved to the off Inbox keeps its
+            // exact sanitized URL across a container relaunch, and the
+            // string the editor re-sanitizes before opening is that
+            // identical URL (https/host/path/ASIN exact). Source id is
+            // a plain string here so this runs standalone on #42.
+            let relaunchURL = root.appendingPathComponent("browser-relaunch.store")
+            do {
+                let launched = try ShoppingLists.open(
+                    configuration: ModelConfiguration(url: relaunchURL, cloudKitDatabase: .none))
+                try ShoppingLists.prepare(launched.mainContext, legacySelectedID: nil)
+                let rows = ShareImportIngestion.ingestBrowserProduct(
+                    SharedBrowserProduct(name: "OffInbox Amazon Sample",
+                                         url: "https://www.amazon.com.au/dp/B01CAADVJO?utm_source=relaunch",
+                                         sourceStoreID: "amazonAU", quantity: 1),
+                    to: .inbox, allItems: [], context: launched.mainContext, definition: nil)
+                check(rows?.first?.productURL == "https://www.amazon.com.au/dp/B01CAADVJO"
+                      && rows?.first?.originStoreID == nil
+                      && rows?.first?.listIDs == [ListOwner.inboxListID],
+                      "off-Inbox Amazon product ingests with exact sanitized URL and no origin")
+                try launched.mainContext.save()
+            }
+            let reopened = try ShoppingLists.open(
+                configuration: ModelConfiguration(url: relaunchURL, cloudKitDatabase: .none))
+            let saved = try reopened.mainContext.fetch(FetchDescriptor<GroceryItem>())
+                .first { $0.name == "OffInbox Amazon Sample" }
+            let savedURL = saved.flatMap { URL(string: $0.productURL ?? "") }
+            check(saved != nil
+                  && saved?.productURL == "https://www.amazon.com.au/dp/B01CAADVJO"
+                  && savedURL?.scheme == "https"
+                  && savedURL?.host == "www.amazon.com.au"
+                  && savedURL?.path == "/dp/B01CAADVJO"
+                  && savedURL?.lastPathComponent == "B01CAADVJO"
+                  && saved.flatMap { ShareBrowserProductParser.sanitizeURL($0.productURL ?? "") }
+                      == "https://www.amazon.com.au/dp/B01CAADVJO",
+                  "saved Amazon AU URL survives relaunch in Inbox and re-sanitizes identically for the editor open action")
+        }
+
          let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)
         let nextItem = GroceryItem(name: "Next", position: 1, listID: StoreID.coles.listID)
         check(ShoppingLists.selection(afterRemoving: fromItem.id, from: [fromItem, nextItem]) == nextItem.id, "deletion/move selection uses next Pending row")

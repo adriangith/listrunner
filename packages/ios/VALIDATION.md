@@ -5372,3 +5372,26 @@ and UI 7/7 including system-share flows for Coles, Amazon AU and 99 Bikes
 plus the off-Inbox fixture flow. See the combined section on that branch.
 Real Safari/Chrome hosts and live product-page rendering remain device
 checks.
+
+**Final proof mapping (combined runs at `260aa4d` and `89cc5b8`/`20a8e87`
+on the integration branches):**
+
+- System sheet → review → Add → open correct list: proven for Coles and
+  99 Bikes (enabled) and for text shares, in the real extension on the
+  simulator (DEBUG ListRunner presenter as host, not Safari).
+- Hidden Amazon AU (search disabled at #43 `08fc447`): system share
+  offers only the explicit off-Inbox destination, saves with the exact
+  sanitized link, and the item is findable after relaunch via View saved
+  items → All items → Inbox; tapping Open product page live-loaded the
+  exact Amazon product page in Safari (observed page identity recorded
+  at `20a8e87`). The compact Safari address field did not visually
+  expand to the ASIN under XCUI tap — that strict assertion failure is
+  retained above as evidence, not pursued further.
+- Deterministic exact-URL proof at the app handoff boundary (no Safari):
+  parser checks (host/path/ASIN/components + re-sanitize idempotence)
+  and the file-backed relaunch recovery check (saved Inbox URL survives
+  container reopen byte-identical) were added on this branch; they run
+  in the next full Mac validation.
+- Remaining gaps: real Safari/Chrome/Firefox hosts on device; Amazon AU
+  enabled-case system landing (separable ref, pending #43 re-enable);
+  Mac proof of the newest native checks above.

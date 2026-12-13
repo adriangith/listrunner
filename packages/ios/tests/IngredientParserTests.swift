@@ -401,6 +401,18 @@ struct IngredientParserTests {
                     urls: ["https://www.amazon.com.au/dp/B01CAADVJO"]))?.urlString
                   == "https://www.amazon.com.au/dp/B01CAADVJO",
               "the Amazon AU sample URL survives sanitizing exactly with no invented name")
+        // Editor handoff boundary (deterministic, no Safari chrome):
+        // the URL the editor re-sanitizes before opening is identical,
+        // with host, path and ASIN exact.
+        let amazonSanitized = BrowserParser.sanitizeURL("https://www.amazon.com.au/dp/B01CAADVJO?utm_source=handoff")
+        let amazonURL = amazonSanitized.flatMap(URL.init(string:))
+        check(amazonSanitized == "https://www.amazon.com.au/dp/B01CAADVJO"
+              && amazonSanitized.flatMap(BrowserParser.sanitizeURL) == amazonSanitized
+              && amazonURL?.scheme == "https"
+              && amazonURL?.host == "www.amazon.com.au"
+              && amazonURL?.path == "/dp/B01CAADVJO"
+              && amazonURL?.lastPathComponent == "B01CAADVJO",
+              "editor handoff re-sanitizes the saved Amazon AU URL identically (https/host/path/ASIN exact)")
         let knownColes = ShareKnownStore(storeID: "coles", displayName: "Coles",
                                          hosts: ["www.coles.com.au", "coles.com.au"])
         let knownBunnings = ShareKnownStore(storeID: "bunnings", displayName: "Bunnings",
