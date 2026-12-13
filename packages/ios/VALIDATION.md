@@ -570,6 +570,13 @@ Branch `feat/siri-support` merged current `main` (`009f4e5`: App Group storage `
 - **Behaviour (`SiriIntentTests`, AppIntentsTesting, iOS 27):** the new test in `ListRunnerUITests` passed at `6b07dc3` against the installed simulator app with the isolated `stores` fixture. `suggestedEntities()` returned Coles/Bunnings/Woolworths with Inbox absent; Add Items (`eggs and milk`, Coles) returned `[eggs, milk]`; Read List returned `[eggs, milk, 2 Coles fixture item]`; Open List brought the app forward on Coles with the added row visible.
 - **Not re-exercised:** real voice Siri on a device (each phrase, with/without a list name, under each `Add to` setting) and Open List from a cold launch — the November Shortcuts-app checks above remain the evidence for spoken-dialogue behaviour. No physical-iPhone install, TestFlight/Xcode Cloud action, or App Store Connect change was made; App Intents need no Siri capability (entitlements unchanged: App Groups only).
 
+### Phone baseline (13 December 2026)
+
+- Shortcuts on Adrian's iPhone lists Add Items, Read List and Open List plus per-list variants (Inbox, Coles, etc.): App Shortcut discovery/indexing is confirmed on device. The phone's build number was not confirmed.
+- Direct-tap proof: tapping the plus Inbox action in Shortcuts added "shampoo bar" to the ListRunner Inbox on the phone. Intent execution and the Inbox destination work without voice.
+- Voice failure: "Hey Siri, add items in ListRunner" produced "I didn't find a 'Runner' list. Do you want to create one?" — the Reminders claim, not a ListRunner prompt or confirmation.
+- Baseline only: the additive "Stock up in ListRunner" phrase on `fix/siri-distinct-add-phrase` is not yet built on the Mac or proven by voice on the phone; spoken routing must not be claimed until a build containing it is tested on the real phone.
+
 ## iCloud sync and list sharing: sync model (25 November 2026)
 
 Branch `feat/list-sharing`, tested in Mac worktree `~/Projects/listrunner-worktrees/list-sharing` (offline only; no iCloud account, capability or network involved yet).
