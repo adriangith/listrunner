@@ -1,3 +1,16 @@
+## US Albertsons registration — offline only (13 December 2026)
+
+Albertsons (`albertsons`, www/bare `albertsons.com`) registered as an
+independent disabled US destination on `feat/us-kroger-banners`: generated
+random permanent UUIDs, schema-7 `grocery`, exact-store hosts/homepage and
+diagnostic-host entries. All capabilities off, `cart: null`; the
+`/search?query={query}` template is a dormant unverified candidate and no
+Safeway/platform behaviour is inherited by assertion — each banner needs
+its own Mac probe. Hidden from search-verified discovery until verified.
+Offline: `test-store-categories.py` passes (41 destinations / 39 brands /
+14 hidden). Probe plan (not run):
+`/tmp/opencode/us-remaining-drafts/plans/albertsons.json`.
+
 ## US Safeway registration — offline only (13 December 2026)
 
 Branch `feat/us-kroger-banners`. Safeway (`safeway`, www/bare `safeway.com`)

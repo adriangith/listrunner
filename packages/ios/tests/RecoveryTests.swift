@@ -657,9 +657,9 @@ struct RecoveryTests {
             check((try? StoreDefinition.decodeConfiguration(from: JSONSerialization.data(withJSONObject: object))) == nil,
                   "IKEA snapshot contract rejects incompatible engines, foreign locales and unknown keys")
         }
-        check(allProductionDefinitions.count == 40
+        check(allProductionDefinitions.count == 41
               && allProductionDefinitions.allSatisfy { [7, 8].contains($0.schemaVersion) && $0.category != nil && $0.isConfigurationValid },
-              "all 40 production destinations retain valid single categories in schemas 7 and 8")
+              "all 41 production destinations retain valid single categories in schemas 7 and 8")
         for definition in allProductionDefinitions {
             let roundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(definition))
             check(roundTrip.id == definition.id && roundTrip.categories == definition.categories
@@ -733,9 +733,9 @@ struct RecoveryTests {
               "NZ authorization data belongs only to the NZ session reset boundary")
         check(expansionDefinitions.count == 20 && Set(allProductionDefinitions.map(\.id)) == Set(StoreID.allCases),
               "all twenty additions and every legacy store have a canonical validated resource")
-        check(StoreBrand.catalogue(allProductionDefinitions).count == 38,
-               "40 regional destinations form 38 brands with isolated Costco and Bunnings regions")
-        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .costcoUS, .newWorld, .paknsave, .boots, .cvs, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .safeway]
+        check(StoreBrand.catalogue(allProductionDefinitions).count == 39,
+               "41 regional destinations form 39 brands with isolated Costco and Bunnings regions")
+        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .costcoUS, .newWorld, .paknsave, .boots, .cvs, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .safeway, .albertsons]
         check(Set(allProductionDefinitions.filter { !$0.isAvailableForShopping }.map(\.id)) == hiddenShoppingIDs,
                "only destinations without verified search are hidden, without deleting registrations")
         let shoppingAvailability = StoreShoppingAvailability(definitions: allProductionDefinitions)

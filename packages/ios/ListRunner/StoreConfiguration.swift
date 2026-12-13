@@ -18,6 +18,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     case frys
     case kingSoopers
     case safeway
+    case albertsons
     var id: String { rawValue }
     // Reviewed native ceilings: bundled data cannot enable unreviewed store automation.
     var permitsSearch: Bool {
@@ -96,6 +97,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .frys: "Fry’s"
         case .kingSoopers: "King Soopers"
         case .safeway: "Safeway"
+        case .albertsons: "Albertsons"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "Example Hardware"
         #endif
@@ -173,8 +175,9 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ralphs: ["www.ralphs.com", "ralphs.com"]
         case .smiths: ["www.smithsfoodanddrug.com", "smithsfoodanddrug.com"]
         case .frys: ["www.frysfood.com", "frysfood.com"]
-        case .kingSoopers: ["www.kingsoopers.com", "kingsoopers.com"]
+        case .kingSoopers, .albertsons: ["www.kingsoopers.com", "kingsoopers.com"]
         case .safeway: ["www.safeway.com", "safeway.com"]
+        case .albertsons: ["www.albertsons.com", "albertsons.com"]
         #if STORE_REGISTRY_PROOF
         case .synthetic: ["www.store.example"]
         #endif
@@ -222,12 +225,14 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .frys: "frysfood.com"
         case .kingSoopers: "kingsoopers.com"
         case .safeway: "safeway.com"
+        case .albertsons: "albertsons.com"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "store.example"
         #endif
         }
     }
     var home: URL {
+        if self == .albertsons { return URL(string: "https://www.albertsons.com")! }
         if self == .safeway { return URL(string: "https://www.safeway.com")! }
         if self == .kingSoopers { return URL(string: "https://www.kingsoopers.com")! }
         if self == .frys { return URL(string: "https://www.frysfood.com")! }
@@ -283,6 +288,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .frys: value = "793A82D3-6C80-42C9-99CA-10A265E8974A"
         case .kingSoopers: value = "3A584338-FF67-496A-9065-C83DEC73CA01"
         case .safeway: value = "8A281848-7B62-4FB7-9869-39FC39A95782"
+        case .albertsons: value = "5BBCB558-CE4D-4FD9-8790-07E26C89063E"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "10000000-0000-4000-8000-000000000099"
         #endif
@@ -332,6 +338,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .frys: value = "4A5421EA-3C18-4DA7-9F4D-ACC1A58B3DD2"
         case .kingSoopers: value = "1CC980C3-BCCF-457F-9621-53B453D4E532"
         case .safeway: value = "3C7AD408-C43D-416C-87DB-C299391105BC"
+        case .albertsons: value = "51855598-2C57-43E8-BE77-9390B47EC863"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "20000000-0000-4000-8000-000000000099"
         #endif
@@ -1132,6 +1139,7 @@ struct StoreDefinition: Codable {
                                         case .frys: AddedColor(red: 0, green: 75, blue: 141)
                                         case .kingSoopers: AddedColor(red: 0, green: 75, blue: 141)
                                         case .safeway: AddedColor(red: 205, green: 16, blue: 47)
+                                        case .albertsons: AddedColor(red: 0, green: 82, blue: 155)
                                         #if STORE_REGISTRY_PROOF
                                         case .synthetic: AddedColor(red: 64, green: 64, blue: 64)
                                         #endif
