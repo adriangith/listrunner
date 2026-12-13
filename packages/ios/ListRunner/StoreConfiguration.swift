@@ -11,6 +11,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     // Only compiled by the standalone extensibility proof, never the app.
     case synthetic
     #endif
+    case bikes99AU
+    case amazonAU
     var id: String { rawValue }
     // Reviewed native ceilings: bundled data cannot enable unreviewed store automation.
     var permitsSearch: Bool {
@@ -26,6 +28,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .costcoUS: StoreID.costco.rawValue
         case .bunningsNZ: StoreID.bunnings.rawValue
+        case .amazonAU: StoreID.amazon.rawValue
         default: rawValue
         }
     }
@@ -33,6 +36,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .costcoUS: "Costco"
         case .bunningsNZ: "Bunnings"
+        case .amazon, .amazonAU: "Amazon"
         default: displayName
         }
     }
@@ -42,6 +46,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .costcoUS: "US"
         case .bunnings: "AU"
         case .bunningsNZ: "NZ"
+        case .amazon: "US"
+        case .amazonAU: "AU"
         default: nil
         }
     }
@@ -82,6 +88,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .walgreens: "Walgreens"
         case .cvs: "CVS"
         case .ikeaAU: "IKEA"
+        case .bikes99AU: "99 Bikes"
+        case .amazonAU: "Amazon AU"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "Example Hardware"
         #endif
@@ -97,7 +105,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
             .clothingHome
         case .ikeaAU:
             .homeFurniture
-        case .amazon:
+        case .amazon, .amazonAU:
             .onlineMarketplace
         case .bunnings, .bunningsNZ:
             .hardwareGarden
@@ -111,7 +119,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
             .petSupplies
         case .supercheapAuto:
             .automotive
-        case .bcf:
+        case .bcf, .bikes99AU:
             .outdoorCamping
         #if STORE_REGISTRY_PROOF
         case .synthetic:
@@ -154,6 +162,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .walgreens: ["www.walgreens.com", "walgreens.com"]
         case .cvs: ["www.cvs.com", "cvs.com"]
         case .ikeaAU: ["www.ikea.com", "ikea.com"]
+        case .bikes99AU: ["99bikes.com.au", "www.99bikes.com.au"]
+        case .amazonAU: ["www.amazon.com.au", "amazon.com.au"]
         #if STORE_REGISTRY_PROOF
         case .synthetic: ["www.store.example"]
         #endif
@@ -194,12 +204,16 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .walgreens: "walgreens.com"
         case .cvs: "cvs.com"
         case .ikeaAU: "ikea.com"
+        case .bikes99AU: "99bikes.com.au"
+        case .amazonAU: "amazon.com.au"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "store.example"
         #endif
         }
     }
     var home: URL {
+        if self == .amazonAU { return URL(string: "https://www.amazon.com.au")! }
+        if self == .bikes99AU { return URL(string: "https://99bikes.com.au")! }
         if self == .ikeaAU { return URL(string: "https://www.ikea.com/au/en/")! }
         if self == .asda { return URL(string: "https://www.asda.com/groceries")! }
         if self == .morrisons { return URL(string: "https://groceries.morrisons.com")! }
@@ -241,6 +255,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .walgreens: value = "10000000-0000-4000-8000-000000000031"
         case .cvs: value = "10000000-0000-4000-8000-000000000032"
         case .ikeaAU: value = "10000000-0000-4000-8000-000000000033"
+        case .bikes99AU: value = "10000000-0000-4000-8000-000000000034"
+        case .amazonAU: value = "10000000-0000-4000-8000-000000000035"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "10000000-0000-4000-8000-000000000099"
         #endif
@@ -283,6 +299,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .walgreens: value = "20000000-0000-4000-8000-000000000031"
         case .cvs: value = "20000000-0000-4000-8000-000000000032"
         case .ikeaAU: value = "20000000-0000-4000-8000-000000000033"
+        case .bikes99AU: value = "20000000-0000-4000-8000-000000000034"
+        case .amazonAU: value = "20000000-0000-4000-8000-000000000035"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "20000000-0000-4000-8000-000000000099"
         #endif
@@ -1076,6 +1094,8 @@ struct StoreDefinition: Codable {
                                              .supercheapAuto, .bcf, .bunningsNZ, .theWarehouse, .newWorld, .paknsave,
                                              .sainsburys, .asda, .morrisons, .ocado, .waitrose, .boots, .walgreens, .cvs:
                                             AddedColor(red: 64, green: 64, blue: 64)
+                                        case .bikes99AU: AddedColor(red: 220, green: 36, blue: 30)
+                                        case .amazonAU: AddedColor(red: 35, green: 47, blue: 62)
                                         #if STORE_REGISTRY_PROOF
                                         case .synthetic: AddedColor(red: 64, green: 64, blue: 64)
                                         #endif

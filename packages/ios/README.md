@@ -309,6 +309,31 @@ isolated guest storage. They reject optional cookies and stop on an unreviewed
 consent category. Resource/archive verification audits the JavaScript byte-for-byte
 as well as every canonical JSON file.
 
+### 99 Bikes and Amazon Australia (13 December 2026)
+
+`bikes99AU` (99 Bikes) and `amazonAU` (Amazon AU) join the catalogue as new
+Australian destinations with their own permanent list and website-data IDs
+(ending `000034` and `000035`). 99 Bikes is a Shopify storefront: the canonical
+host is the apex `99bikes.com.au` (`www` redirects to it), search uses
+`https://99bikes.com.au/search?q={query}`, and its card brings the
+`search.fieldSelector` `input[type="search"][name="q"]`. Amazon AU is the
+Australian region of the existing Amazon brand (shared brand row **Amazon**,
+region **AU**; Amazon US keeps its `amazon` identity, hosts and hidden state
+unchanged): search uses `https://www.amazon.com.au/s?k={query}` with field
+selector `#twotabsearchtextbox`. Both ship schema-8 `productSelection` rules
+independent of cart automation — 99 Bikes reads `.product-card` tiles and the
+`h1.product__title` heading for its `/products/<handle>` identity, Amazon AU
+reads `div.s-result-item[data-asin]` tiles and `#productTitle` for its
+ten-character ASIN (`/dp/<ASIN>` or `/gp/product/<ASIN>`) — so an exact product
+can be saved to that store's list from the website, or recognised by the
+browser share flow through the same store registration, without changing any
+retailer cart. Cart detection and retailer-cart Undo stay off for both; manual
+Mark Added/Skip/local Undo remain the shopping controls. Automatic search
+stays off in both the bundled JSON and the native policy until each store's
+live route passes its own native WebKit probe; registration alone does not
+make either store selectable in discovery. See `VALIDATION.md` for the probe
+outcomes and remaining verification.
+
 ### Twenty-store expansion (1 November 2026 — partial delivery)
 
 Native store definitions use retailer JSON schema 7 (schema 8 for opt-in website
