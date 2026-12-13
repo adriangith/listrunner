@@ -4491,6 +4491,11 @@ final class StoreSelectionTests: XCTestCase {
         assertGroceryInputIsEmpty(input)
     }
 
+    // TEMPORARY diagnostic helper: join the segmented event-log overlays.
+    private func rapidDiagSegments() -> String {
+        (0..<8).map { app.staticTexts["diaglog-\($0)"].label }.joined()
+    }
+
     // TEMPORARY diagnostic (reverted after the Mac experiment): one-burst
     // typing, then print the editor value and the DEBUG overlay counters
     // (delegate edits/chars received, publishes, editor makes/dismantles).
@@ -4505,8 +4510,10 @@ final class StoreSelectionTests: XCTestCase {
         let status = app.staticTexts["item-reveal-status"]
         _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 5)
         print("RAPID-DIAG-BURST1 typed='\(burst)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
+        print("RAPID-DIAG-SEG1_BEGIN\n\(rapidDiagSegments())\nRAPID-DIAG-SEG1_END")
         _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 5)
         print("RAPID-DIAG-BURST2 typed='\(burst)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
+        print("RAPID-DIAG-SEG2_BEGIN\n\(rapidDiagSegments())\nRAPID-DIAG-SEG2_END")
     }
 
     // TEMPORARY diagnostic control: same editor, same string, settle-paced.
@@ -4535,6 +4542,7 @@ final class StoreSelectionTests: XCTestCase {
         func settlePrint(_ tag: String) {
             _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 3)
             print("RAPID-DIAG-\(tag) value='\(input.value ?? "nil")' overlay='\(status.label)'")
+            print("RAPID-DIAG-SEG-\(tag)_BEGIN\n\(rapidDiagSegments())\nRAPID-DIAG-SEG-\(tag)_END")
         }
         settlePrint("SCROLL0-pre")
         input.typeText("scroll")

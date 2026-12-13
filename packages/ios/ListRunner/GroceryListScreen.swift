@@ -3378,11 +3378,18 @@ struct GroceryListScreen: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.environment["LISTRUNNER_REVEAL_TEST_FIXTURE"] == "enabled" {
-                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles); up=\(ProcessInfo.processInfo.systemUptime); lastMake=\(ProductEntryEditor.Coordinator.diagnosticLastMakeUptime); lastDismantle=\(ProductEntryEditor.Coordinator.diagnosticLastDismantleUptime); ENDHDR diagLog=\(ProductEntryEditor.Coordinator.diagnosticLog)")
+                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles); up=\(ProcessInfo.processInfo.systemUptime); lastMake=\(ProductEntryEditor.Coordinator.diagnosticLastMakeUptime); lastDismantle=\(ProductEntryEditor.Coordinator.diagnosticLastDismantleUptime)")
                     .accessibilityIdentifier("item-reveal-status")
                     .frame(width: 1, height: 1)
                     .opacity(0.01)
                     .allowsHitTesting(false)
+                ForEach(0..<8, id: \.self) { segment in
+                    Text(verbatim: ProductEntryEditor.Coordinator.diagSegment(segment))
+                        .accessibilityIdentifier("diaglog-\(segment)")
+                        .frame(width: 1, height: 1)
+                        .opacity(0.01)
+                        .allowsHitTesting(false)
+                }
             }
             if ProcessInfo.processInfo.environment["LISTRUNNER_ENTRY_ANIMATION_TEST_FIXTURE"] == "enabled" {
                 Text(entryDismissalAnimationStatus)
@@ -4300,6 +4307,9 @@ private struct ProductEntryRevealGeometry {
 @MainActor
 private final class ProductEntryFocus {
     weak var view: UITextView?
+    // Incremented on every editor make; lets a publish tell a superseded
+    // editor from the current one even while focusControl.view lags.
+    var generation = 0
 
     func resignFirstResponder() {
         if let view, view.isFirstResponder { view.resignFirstResponder() }
@@ -4390,6 +4400,8 @@ private struct ProductEntryEditor: UIViewRepresentable {
         Coordinator.diagLog("MAKE id=\(ObjectIdentifier(view)) makes=\(Coordinator.diagnosticMakes) up=\(ProcessInfo.processInfo.systemUptime) seedLen=\(text.count) super=\(view.superview != nil)")
         #endif
         focusControl.view = view
+        focusControl.generation += 1
+        context.coordinator.generation = focusControl.generation
         view.delegate = context.coordinator
         view.backgroundColor = .clear
         view.textColor = .label
@@ -4456,6 +4468,14 @@ private struct ProductEntryEditor: UIViewRepresentable {
         #endif
         coordinator.isDismantled = true
         coordinator.stopObservingListScroll()
+        // A dismantled editor must not keep the keyboard: keystrokes it
+        // still received were published by nobody (guard below), losing
+        // whole segments when a remake landed mid-burst. Resigning here
+        // shrinks that window to the remake itself; the replacement
+        // editor is refocused by synchronizeFocus. isDismantled is
+        // already true, so the resulting didEndEditing cannot flip the
+        // shared isFocused binding off.
+        if view.isFirstResponder { view.resignFirstResponder() }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: EntryTextView, context: Context) -> CGSize? {
@@ -4480,10 +4500,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
         static var diagnosticLog = ""
         static func diagLog(_ entry: String) {
             diagnosticLog += entry + "\n"
-            if diagnosticLog.count > 6000 { diagnosticLog = String(diagnosticLog.suffix(6000)) }
+            if diagnosticLog.count > 3200 { diagnosticLog = String(diagnosticLog.suffix(3200)) }
+        }
+        static func diagSegment(_ index: Int) -> String {
+            let chunk = 400
+            let start = diagnosticLog.index(diagnosticLog.startIndex, offsetBy: index * chunk, limitedBy: diagnosticLog.endIndex) ?? diagnosticLog.endIndex
+            let end = diagnosticLog.index(start, offsetBy: chunk, limitedBy: diagnosticLog.endIndex) ?? diagnosticLog.endIndex
+            return String(diagnosticLog[start..<end])
         }
         #endif
         var parent: ProductEntryEditor
+        var generation = 0
         var isDismantled = false
         private var focusUpdateScheduled = false
         private weak var listPan: UIPanGestureRecognizer?
@@ -4554,7 +4581,25 @@ private struct ProductEntryEditor: UIViewRepresentable {
                 self.focusUpdateScheduled = false
                 guard !self.isDismantled, let view, view.window != nil,
                       self.parent.focusControl.view === view else { return }
-                if self.parent.isFocused && !view.isFirstResponder { view.becomeFirstResponder() }
+                if self.parent.isFocused && !view.isFirstResponder {
+                    // A remade editor was seeded from the binding at make
+                    // time; the superseded editor may have accepted more
+                    // keystrokes since. Focusing before updateUIView
+                    // applies the latest binding would strand those
+                    // segments in the old editor and regress the draft
+                    // to this editor's shorter text on its next publish.
+                    // Re-apply the live binding synchronously here (main
+                    // thread: no keystroke can interleave), then focus.
+                    if view.text != self.parent.text, view.markedTextRange == nil {
+                        #if DEBUG
+                        Self.diagLog("FOCUSAPPLY id=\(ObjectIdentifier(view)) oldLen=\((view.text as NSString).length) newLen=\((self.parent.text as NSString).length) up=\(ProcessInfo.processInfo.systemUptime)")
+                        #endif
+                        view.text = self.parent.text
+                        view.invalidateIntrinsicContentSize()
+                        view.selectedRange = NSRange(location: (self.parent.text as NSString).length, length: 0)
+                    }
+                    view.becomeFirstResponder()
+                }
                 else if !self.parent.isFocused && view.isFirstResponder { view.resignFirstResponder() }
             }
         }
@@ -4585,7 +4630,21 @@ private struct ProductEntryEditor: UIViewRepresentable {
             // from before the remake. Adopt the responder instead; a
             // view that is not first responder receives no edits.
             guard !isDismantled else { return }
-            if parent.focusControl.view !== textView, textView.isFirstResponder {
+            if parent.focusControl.view !== textView {
+                // Only the current editor may publish. A superseded editor
+                // that is no longer first responder can still be asked to
+                // publish (programmatic text changes, lagging delegate
+                // calls); its frozen text must not overwrite the live
+                // draft. A superseded editor that IS first responder is
+                // the one receiving keystrokes during the remake lag, so
+                // adopt it (the replacement editor then receives the
+                // advanced binding via updateUIView/focus-sync apply).
+                guard textView.isFirstResponder else {
+                    #if DEBUG
+                    Self.diagLog("DROP-PUB id=\(ObjectIdentifier(textView)) gen=\(generation) curGen=\(parent.focusControl.generation) len=\((textView.text as NSString).length)")
+                    #endif
+                    return
+                }
                 parent.focusControl.view = textView
             }
             parent.text = textView.text
