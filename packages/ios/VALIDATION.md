@@ -5336,3 +5336,41 @@ registration wait for a separate cleared slot at the pushed SHA.
   `containerIdentifier` or `project.pbxproj`, so rebase/revalidation
   after it lands should be limited to re-running these checks plus
   the Mac build at the merged SHA.
+
+### Mac verification at `2d6f334` (13 December 2026, slot1)
+
+Run under `~/listrunner-locks/slot1.lock` (blocking flock, bounded
+20-minute load gate, `taskpolicy -b` builds, dedicated simulator
+booted only inside the lock and shut down before release; logs in
+`~/sharing-test-verify-20261213/verify.log` on the Mac). The first
+Mac attempt caught the missing-comma pbxproj error above, fixed in
+`2d6f334`.
+
+- **Compile: both schemes build.** `ListRunner` and
+  `ListRunnerSharingTest` Debug simulator builds succeeded
+  (unsigned, `CODE_SIGNING_ALLOWED=NO`); the main app target is
+  unaffected by the variant conditionals.
+- **Simulator isolation: proven.** Dedicated
+  `ListRunnerSharingTestSim` (iPhone 17, iOS 27.2,
+  `6ECC3C6E-CB75-4D49-8782-F367687834BC`, state kept, shut down): the
+  test app installs and launches with no environment, creates its
+  store at `Library/Application Support/ListRunnerSharingTest/
+  shopping.store` (+ `diagnostics.json`) inside its own data
+  container, uses bundle-specific preferences
+  (`com.adrianzafir.listrunner.sharingtest.plist`), and has **no**
+  `group.com.adrianzafir.listrunner` container (lookup fails).
+  Notes for future runs: `simctl bootstatus` takes `-b` *after* the
+  UDID, and `taskpolicy -b simctl install` hung for 300 s — install
+  without taskpolicy completed in seconds.
+- **Registration: blocked on a signed-in Xcode account.** Neither
+  SSH `xcodebuild` nor the desktop-Xcode MCP instance has an Apple
+  account signed in, so both fail the signed generic-iOS build with
+  "No Accounts" plus the Team profile missing Push, iCloud, the
+  `…sharingtest` container and those entitlements. No identifiers
+  were registered by these attempts. Next step (separate cleared
+  slot): build `ListRunnerSharingTest` for Any iOS Device from the
+  signed-in desktop GUI Xcode (Signing & Capabilities under team
+  `KWV4SPU7LX`), then re-read the codesigned entitlements and
+  embedded profile. Entitlement readback is therefore still pending;
+  the earlier simulator "Sign to Run Locally" build proved nothing
+  about provisioning and is not relied on.
