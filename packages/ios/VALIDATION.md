@@ -5239,3 +5239,39 @@ fix-sheet Mac worktree was left in place: it carries an uncommitted
 +49-line `StoreSelectionTests.swift` modification, so no-force removal
 refused it — preserved for the #37 fix iteration. The shared Linux
 checkout was fast-forwarded to final `main` and left clean.
+
+## Integration follow-up: #39, #37 round-2 re-gate and split (13 December 2026)
+
+Branch `docs/integration-followup`. Two further merges after the entry
+above, plus a correction to its #37 wording:
+
+- **#39** `fix/ui-test-flakes` → merge `d5c3a72`. Branch updated with
+  `main` (only this file conflicted; both entries kept), pushed, usual
+  checks pass at `e08fd60` (core 90/90 + typecheck; JS 581/581; Python
+  all; Mac recovery 2050, build + verifier PASS). Smoke pair passed
+  under slot1: `testPreloadSearchIsPromotedAfterCooldown` (78 s) and
+  `testFirstStoreWelcomePersistsUntilStoreEnabled` (55 s).
+- **#37 round-2 re-gate** at updated head `68e3693` (usual checks all
+  pass; recovery 2050): `testStoreResumePreservesPageAndScrollAfterHandleDismissal`
+  passed in-body (95 s), but the restructured
+  `testFocusedProductEntryRapidTypingPreservesExactText` still failed
+  in-body at `:4407` — expected `scroll`, got `scll` — with the Mac
+  load average down to ~14 and slot1 held alone. Round 2's baseline
+  (bug session) showed the same burst scramble on unmodified `main`
+  (slow per-character typing passes), so this is pre-existing
+  harness/load fragility rather than a #37 regression; it still does
+  not pass at the head, so #37 was not merged under the gate.
+- **#37 split:** the store-sheet dismiss-strip hit-area change only
+  (full-width handle → centred 120 pt zone) plus its fixture test
+  `testDismissStripLetsRetailerCloseWorkIndependently` (and the one-line
+  setUp fixture activation it needs) merged separately as PR #40,
+  merge `4e08811`, at head `4fe1dd5`: usual checks pass (recovery
+  2050, build + verifier PASS) and both
+  `testDismissStripLetsRetailerCloseWorkIndependently` (passed 81 s
+  after one setUp welcome-settle timeout retry) and
+  `testStoreResumePreservesPageAndScrollAfterHandleDismissal`
+  (passed 161 s) pass. This corrects the entry above: the hit-area
+  piece of #37 **is** now in `main`. The editor/typing changes remain
+  in PR #37, converted to draft with a gate-results comment
+  (`scll` in-body at load ~14 on `68e3693`; scramble also on `main`
+  under load), pending resolution of the rapid-typing behaviour.
