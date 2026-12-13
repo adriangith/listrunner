@@ -389,6 +389,18 @@ struct IngredientParserTests {
         check(BrowserParser.editableNameFallback(forSanitizedURL: "https://www.bunnings.com.au/example-product_p123456") == "example product"
               && BrowserParser.editableNameFallback(forSanitizedURL: "https://www.amazon.com.au/dp/B012345678") == nil,
               "slug fallback names readable product slugs and nothing for bare ASIN paths")
+        check(BrowserParser.sanitizeURL("https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022")
+              == "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022"
+              && BrowserParser.editableNameFallback(forSanitizedURL: "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022")
+              == "met vinci mips helmet white 2022",
+              "the 99 Bikes sample URL survives sanitizing exactly with a readable slug")
+        check(BrowserParser.sanitizeURL("https://www.amazon.com.au/dp/B01CAADVJO")
+              == "https://www.amazon.com.au/dp/B01CAADVJO"
+              && BrowserParser.editableNameFallback(forSanitizedURL: "https://www.amazon.com.au/dp/B01CAADVJO") == nil
+              && BrowserParser.candidate(from: ShareBrowserProductInput(
+                    urls: ["https://www.amazon.com.au/dp/B01CAADVJO"]))?.urlString
+                  == "https://www.amazon.com.au/dp/B01CAADVJO",
+              "the Amazon AU sample URL survives sanitizing exactly with no invented name")
         let knownColes = ShareKnownStore(storeID: "coles", displayName: "Coles",
                                          hosts: ["www.coles.com.au", "coles.com.au"])
         let knownBunnings = ShareKnownStore(storeID: "bunnings", displayName: "Bunnings",

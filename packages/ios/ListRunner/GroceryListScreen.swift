@@ -232,7 +232,9 @@ struct ShoppingRootScreen: View {
             // Release builds contain none of this.
             .onAppear {
                 if ProcessInfo.processInfo.arguments.contains("--share-open-proof")
-                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-product") {
+                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-product")
+                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-amazonau")
+                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-99bikes") {
                     showingShareProof = true
                 }
             }
@@ -505,6 +507,16 @@ private struct ShareProofActivityView: UIViewControllerRepresentable {
         if ProcessInfo.processInfo.arguments.contains("--share-open-proof-product"),
            let url = URL(string: "https://www.coles.com.au/product/share-browser-milk-1234567?utm_source=proof") {
             return UIActivityViewController(activityItems: ["Share Browser Milk 2L | Coles", url],
+                                            applicationActivities: nil)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--share-open-proof-amazonau"),
+           let url = URL(string: "https://www.amazon.com.au/dp/B01CAADVJO") {
+            return UIActivityViewController(activityItems: ["Sample Amazon Product | Amazon AU", url],
+                                            applicationActivities: nil)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--share-open-proof-99bikes"),
+           let url = URL(string: "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022") {
+            return UIActivityViewController(activityItems: ["Met Vinci MIPS Helmet White 2022", url],
                                             applicationActivities: nil)
         }
         return UIActivityViewController(activityItems: ["shareopenmilk\nshareopeneggs"],
