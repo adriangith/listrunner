@@ -33,7 +33,16 @@ struct ShareAcceptanceRequest: Identifiable, Equatable, Sendable {
 // started, and without an iCloud account it stays idle.
 @MainActor
 final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelegate {
-    static let containerIdentifier = "iCloud.com.adrianzafir.listrunner"
+    // The sharing-test variant (separate bundle ID, Debug-only target) uses
+    // its own development container so test records can never mix with the
+    // real app's container or zones.
+    static let containerIdentifier: String = {
+        #if LISTRUNNER_SHARING_TEST
+        return "iCloud.com.adrianzafir.listrunner.sharingtest"
+        #else
+        return "iCloud.com.adrianzafir.listrunner"
+        #endif
+    }()
 
     @Published private(set) var availability: SyncAvailability = .unknown
     @Published private(set) var pendingAcceptances: [ShareAcceptanceRequest] = []

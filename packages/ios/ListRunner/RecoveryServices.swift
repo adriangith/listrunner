@@ -29,6 +29,19 @@ final class LocalDataController: ObservableObject {
     }
 
     private static func makeForApp() -> LocalDataController {
+        #if LISTRUNNER_SHARING_TEST
+        // Sharing-test variant: always this app's own persistent,
+        // app-private store (separate bundle ID, no App Group entitlement),
+        // on every launch including cold launches from a share link. The
+        // canonical App Group store is never opened, so real lists cannot
+        // sync or migrate from the test app. Deleting the test app deletes
+        // this store; the sync sidecar lives beside it (see syncSidecarURL).
+        let supportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let directory = supportDirectory.appendingPathComponent("ListRunnerSharingTest", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return LocalDataController(configuration: ModelConfiguration(schema: ShoppingLists.schema, url: directory.appendingPathComponent("shopping.store"), cloudKitDatabase: .none),
+                                   diagnostics: DiagnosticStore(fileURL: directory.appendingPathComponent("diagnostics.json")), defaults: .standard)
+        #endif
         #if DEBUG
         if let raw = ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_SESSION"], let token = UUID(uuidString: raw) {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ListRunnerUITests/" + token.uuidString)
