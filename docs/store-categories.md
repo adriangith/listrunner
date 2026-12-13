@@ -27,11 +27,11 @@ Schema 7 is independent of SwiftData schema V3. `automationSchemaVersion`, capab
 
 ## Approved assignments
 
-These assignments cover all 41 registered destinations in the planning baseline, including temporarily unavailable stores. Regional destinations retain independent lists and sessions even when they share one category.
+These assignments cover all 42 registered destinations in the planning baseline, including temporarily unavailable stores. Regional destinations retain independent lists and sessions even when they share one category.
 
 | Category | Destinations |
 |---|---|
-| Grocery | Coles, Woolworths AU, Fred Meyer, Fry’s, King Soopers, Kroger, Morrisons, New World, Ocado, PAK’nSAVE, Pick ’n Save, Ralphs, Sainsbury’s, Smith’s, Tesco, Waitrose, Safeway, Albertsons |
+| Grocery | Coles, Woolworths AU, Fred Meyer, Fry’s, King Soopers, Kroger, Morrisons, New World, Ocado, PAK’nSAVE, Pick ’n Save, Ralphs, Sainsbury’s, Smith’s, Tesco, Waitrose, Safeway, Albertsons, H-E-B |
 | Groceries & Home | Costco AU, Costco US, Walmart, Asda, Target US |
 | Clothing & Home | Kmart AU, Target Australia, BIG W, The Warehouse |
 | Home & Furniture | IKEA Australia |

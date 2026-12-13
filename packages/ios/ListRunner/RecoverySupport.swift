@@ -143,6 +143,7 @@ struct DiagnosticEntry: Codable, Equatable {
         case smiths = "www.smithsfoodanddrug.com", smithsBare = "smithsfoodanddrug.com"
         case frys = "www.frysfood.com", frysBare = "frysfood.com"
         case kingSoopers = "www.kingsoopers.com", kingSoopersBare = "kingsoopers.com"
+        case heb = "www.heb.com", hebBare = "heb.com"
         case albertsons = "www.albertsons.com", albertsonsBare = "albertsons.com"
         case safeway = "www.safeway.com", safewayBare = "safeway.com"
     }

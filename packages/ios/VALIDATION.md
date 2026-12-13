@@ -1,3 +1,15 @@
+## US H-E-B registration — offline only (13 December 2026)
+
+H-E-B (`heb`, www/bare `heb.com`) registered as an independent disabled US
+destination on `feat/us-kroger-banners`: generated random permanent UUIDs,
+schema-7 `grocery`, exact-store hosts/homepage and diagnostic-host entries.
+All capabilities off, `cart: null`; the `/search?query={query}` template is
+a dormant unverified candidate. Hidden from search-verified discovery
+until a Mac read-only probe verifies the route. Offline:
+`test-store-categories.py` passes (42 destinations / 40 brands / 15
+hidden). Probe plan (not run):
+`/tmp/opencode/us-remaining-drafts/plans/heb.json`.
+
 ## US Albertsons registration — offline only (13 December 2026)
 
 Albertsons (`albertsons`, www/bare `albertsons.com`) registered as an
