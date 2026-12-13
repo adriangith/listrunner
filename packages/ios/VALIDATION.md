@@ -5548,3 +5548,22 @@ relaunch) but the test looked for the row on the restored no-stores
 screen; the saved item is reachable there via "View saved items" /
 Back to All items. Test-only navigation fix follows; rerun pending
 slot clearance. The Safari exact-link leg was not reached in this run.
+
+Focused rerun at `20a8e87` (only the hidden-Amazon test; parser/recovery
+reused from `89cc5b8` as only UI test code changed since): lock held,
+loadavg 8.0 then 5.4 when held, TEST BUILD SUCCEEDED, bundled PASS,
+activation readback correct. The test passed every leg through
+relaunch -> View saved items -> All items row -> editor -> tap Open
+product page, and Safari foreground-loaded the live Amazon product
+page for the sample ASIN (page title "Lavazza, Espresso Barista Gran
+Crema, Coffee Beans, 1 kg ... : Amazon.com.au: Everything Else",
+"Visit the Lavazza Store", breadcrumbs Grocery > Drinks > Coffee >
+Whole Coffee Beans > Roasted). It then failed the final visual assert:
+observed address field (`TabBarItemTitle`, label "Address") value is
+the compact host only, "amazon.com.au", even after a tap on that field
+— the full intended URL `https://www.amazon.com.au/dp/B01CAADVJO` was
+not visually displayed in the field. Observed (host + loaded product
+page identity) is therefore recorded separately from intended (full
+URL in field); the capsule container tap is the next observation tweak,
+pending clearance for one more focused rerun. No retailer controls were
+touched; the only live navigation was Safari loading the saved link.
