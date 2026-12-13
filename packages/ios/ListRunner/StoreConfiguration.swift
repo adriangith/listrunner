@@ -21,7 +21,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         #endif
         return [.coles, .woolworths, .bunnings, .costco, .tesco, .walmart, .kmart, .bigW, .kroger, .target,
          .chemistWarehouse, .priceline, .officeworks, .jbHiFi, .targetAU, .petbarn, .supercheapAuto, .bcf,
-         .bunningsNZ, .theWarehouse, .sainsburys, .asda, .morrisons, .ocado, .waitrose, .walgreens, .ikeaAU].contains(self)
+         .bunningsNZ, .theWarehouse, .sainsburys, .asda, .morrisons, .ocado, .waitrose, .walgreens, .ikeaAU, .amazonAU].contains(self)
     }
     // Brand grouping is reviewed native identity, never inferred from a name or host.
     var brandID: String {

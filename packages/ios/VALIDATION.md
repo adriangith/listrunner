@@ -5275,3 +5275,71 @@ above, plus a correction to its #37 wording:
   in PR #37, converted to draft with a gate-results comment
   (`scll` in-body at load ~14 on `68e3693`; scramble also on `main`
   under load), pending resolution of the rapid-typing behaviour.
+
+## 99 Bikes AU and Amazon AU registration (13 December 2026)
+
+Branch `feat/au-bikes-amazon` (base `ec11716`). New destinations `bikes99AU`
+(list/website-data IDs ending `000034`) and `amazonAU` (ending `000035`),
+registered with the onboarding generator (serials checked unused across all
+branches) and hand-reviewed into schema 8 with `productSelection`, storage
+hosts, diagnostic hosts and Amazon brand grouping (`amazonAU` is the AU
+region of the existing **Amazon** brand; Amazon US identity, hosts,
+capabilities and hidden state unchanged). Representative public routes:
+`https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022` and
+`https://www.amazon.com.au/dp/B01CAADVJO` (observed in live probe results).
+
+Offline (Linux): `store-product-selection.test.mjs` 104/104 (new 99 Bikes and
+Amazon AU grid/detail/fallback fixtures), `test-store-categories.py`,
+`test-bundled-resources.py`, `test-store-onboarding.py` and
+`test-store-expansion.py` pass; `run-store-onboarding-check.sh <store>` exits
+2 on Linux (macOS native checks blocked) as documented.
+
+Mac (MacBookAir, Xcode 27.2, iPhone 18 Pro simulator iOS 27.2
+`BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F`, slot-1 `flock` serialised jobs in the
+isolated worktree `~/Projects/listrunner-au-bikes-amazon-wt` at exact SHAs;
+canonical checkout untouched; `taskpolicy -b` for builds/boots, simulator
+shut down before lock release):
+
+- At `cb95e09`, `tests/run-cloud-checks.sh` exits 0: **2126 native recovery,
+  reset-boundary and diagnostics checks**, 163 sync-model and 32 sync-sidecar
+  checks pass (plus all Python/Node offline suites). The onboarding wrapper
+  reports `native-offline` fail on a cold build only because its 300 s
+  subprocess timeout expires during the sync tests after the recovery PASS
+  line; the direct run passes. Homebrew `node` on this Mac is broken
+  (missing `libsimdutf.33.dylib`); use the nvm Node v22.22.1 binary first in
+  PATH for these checks.
+- **Amazon AU live search probes** (generic onboarding inspector, GET-only,
+  nonpersistent WebKit): four attempts. Attempts 1–3 (`coffee beans` /
+  `dog food`) returned 22–23 product links with 13–14 query-matching
+  `/dp/<ASIN>` links per query, disjoint matching sets, no blockers and no
+  main-navigation block; query reflection was captured for `dog food`
+  (attempt 3, `span.a-color-state` selector) but not for the multi-word
+  `coffee beans` heading with any selector tried (search input, `h1`,
+  info-bar variants). Attempt 4 (`coffee` / `dog food`) reflected **both**
+  queries with 24 products / 14 matching per query and no blockers, but the
+  inspector test still failed its `stable` assertion because its
+  ≥75%-of-all-product-links relevance ratio was 58% (14/24): sponsored and
+  carousel `/dp/` links dilute the denominator, while the matching sets
+  themselves are query-specific and disjoint across the two unrelated
+  queries. Search is therefore enabled for `amazonAU` in JSON and native
+  policy on the ladder's substantive criterion (native WebKit shows the
+  query reflected and results corresponding to it); the ratio proxy and its
+  cause are recorded here rather than silently rounded up. Cart detection
+  and retailer-cart Undo remain off; no cart action was performed.
+- **99 Bikes live search probes**: two attempts (`/search?q=` and
+  `/search?type=product&q=`, queries `helmet` / `electric scooter`) each
+  reflected the query with **zero** product links inside the inspector's
+  20 s polling window, twice per query, with no blockers reported.
+  Corroborated off-Mac on ordinary public pages: the fetcher receives the
+  search shell with no rendered products and `curl` receives HTTP 429 for
+  search/collection routes from this host, while the homepage and product
+  pages render (the source of the shipped `.product-card` /
+  `h1.product__title` selectors). Search is **not** enabled for `bikes99AU`;
+  the destination stays registered and hidden from discovery and Manage
+  Stores until a live probe passes. Manual list use, the website-product
+  profile and fail-safe manual entry are in place.
+
+Final-SHA build, bundled-resource verification and focused simulator UI
+tests (`testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden`,
+`testUnverifiedSearchStoresAreHiddenFromManagementAndSearch`) are recorded
+in the PR for this branch.

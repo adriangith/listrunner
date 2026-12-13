@@ -680,10 +680,10 @@ struct RecoveryTests {
               && amazonAU.id.listID.uuidString.hasSuffix("000035") && amazonAU.id.websiteDataID.uuidString.hasSuffix("000035")
               && amazonAU.id.home == amazonAU.homepage && amazonAU.homepage.host() == "www.amazon.com.au",
               "Amazon AU has its own reviewed registration with isolated Australian identities")
-        check(!amazonAU.capabilities.search && !amazonAU.capabilities.cartDetection && !amazonAU.capabilities.cartUndo
-              && !StoreID.amazonAU.permitsSearch && !StoreID.amazonAU.permitsCartDetection && !StoreID.amazonAU.permitsCartUndo
-              && amazonAU.cart == nil && !amazonAU.isAvailableForShopping,
-              "Amazon AU stays browsing/manual-only until its live search route is verified")
+        check(amazonAU.capabilities.search && !amazonAU.capabilities.cartDetection && !amazonAU.capabilities.cartUndo
+              && StoreID.amazonAU.permitsSearch && !StoreID.amazonAU.permitsCartDetection && !StoreID.amazonAU.permitsCartUndo
+              && amazonAU.cart == nil && amazonAU.isAvailableForShopping,
+              "Amazon AU live-probed search is enabled in JSON and native policy; cart capabilities stay off")
         check(amazonAU.productSelection?.productURLPattern == "(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/|$)"
               && amazonAU.productSelection?.grid.containerSelector == "div.s-result-item[data-asin]"
               && amazonAU.productSelection?.grid.titleSelector == "h2"
@@ -801,7 +801,7 @@ struct RecoveryTests {
               "all twenty additions and every legacy store have a canonical validated resource")
         check(StoreBrand.catalogue(allProductionDefinitions).count == 32,
                "35 regional destinations form 32 brands with isolated Costco, Bunnings and Amazon regions")
-        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .amazonAU, .bikes99AU, .costcoUS, .newWorld, .paknsave, .boots, .cvs]
+        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .bikes99AU, .costcoUS, .newWorld, .paknsave, .boots, .cvs]
         check(Set(allProductionDefinitions.filter { !$0.isAvailableForShopping }.map(\.id)) == hiddenShoppingIDs,
                "only destinations without verified search are hidden, without deleting registrations")
         let shoppingAvailability = StoreShoppingAvailability(definitions: allProductionDefinitions)
@@ -822,9 +822,9 @@ struct RecoveryTests {
         malformedColes.capabilities.cartUndo = true
         check(StoreShoppingAvailability(definitions: [malformedColes]).availableIDs.isEmpty,
               "availability snapshots never bypass malformed configuration or native capability policy")
-        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 27
-               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 26,
-                "shopping catalogue has 27 verified destinations grouped into 26 brands")
+        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 28
+               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 27,
+                "shopping catalogue has 28 verified destinations grouped into 27 brands")
         for country in [nil, "AU", "US", "NZ", "GB"] as [String?] {
             let stores = StoreCatalogue.sections(allProductionDefinitions, countryCode: country).flatMap(\.stores)
             let brands = StoreBrand.sections(allProductionDefinitions, countryCode: country, search: "",

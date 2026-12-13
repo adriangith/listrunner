@@ -3850,7 +3850,7 @@ final class StoreSelectionTests: XCTestCase {
     func testUnverifiedSearchStoresAreHiddenFromManagementAndSearch() {
         app.buttons["Settings"].tap()
         app.buttons["Manage Stores"].tap()
-        for (id, name) in [("amazon", "Amazon"), ("costcoUS", "Costco US"),
+        for (id, name) in [("bikes99AU", "99 Bikes"), ("costcoUS", "Costco US"),
                            ("newWorld", "New World"), ("paknsave", "PAK’nSAVE"), ("boots", "Boots"), ("cvs", "CVS")] {
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 3))
@@ -3914,6 +3914,40 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["store-picker"].tap()
         XCTAssertFalse(app.buttons["Costco US"].exists)
         XCTAssertFalse(app.buttons["Tesco"].exists)
+    }
+
+    func testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden() {
+        app.buttons["store-picker"].tap()
+        app.buttons["Manage Stores"].tap()
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "manage-store-amazon").count, 1)
+        XCTAssertFalse(app.switches["store-visibility-amazonAU"].exists, "Regional websites share a single brand switch")
+        setStoreVisibility("amazon", shown: true)
+        app.navigationBars.buttons.firstMatch.tap()
+        choose("Amazon AU")
+        let input = app.descendants(matching: .any)["grocery-input"]
+        input.tap()
+        input.typeText("Australian Amazon item")
+        app.buttons["Add Items"].tap()
+        XCTAssertTrue(row("Australian Amazon item", status: "Pending").waitForExistence(timeout: 3))
+        app.buttons["store-picker"].tap()
+        app.buttons["Manage Stores"].tap()
+        openStoreSettings("amazon")
+        XCTAssertFalse(app.buttons["store-region-picker-amazon"].exists)
+        XCTAssertFalse(app.buttons["store-region-amazon"].exists)
+        XCTAssertTrue(app.buttons["Reset Amazon AU Session"].exists)
+        XCTAssertTrue(app.staticTexts["Search, Included"].exists)
+        XCTAssertTrue(app.staticTexts["Cart Undo, Not included"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Amazon AU settings — only verified Australian website offered"
+        shot.lifetime = .keepAlways
+        add(shot)
+        tapNavigationBack()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(row("Australian Amazon item", status: "Pending").waitForExistence(timeout: 3))
+        app.terminate(); app.launch()
+        XCTAssertTrue(row("Australian Amazon item", status: "Pending").waitForExistence(timeout: 5))
+        app.buttons["store-picker"].tap()
+        XCTAssertFalse(app.buttons["Amazon US"].exists)
     }
 
     func testBunningsRegionalWebsitePickerAccessibility() throws {

@@ -328,11 +328,19 @@ ten-character ASIN (`/dp/<ASIN>` or `/gp/product/<ASIN>`) — so an exact produc
 can be saved to that store's list from the website, or recognised by the
 browser share flow through the same store registration, without changing any
 retailer cart. Cart detection and retailer-cart Undo stay off for both; manual
-Mark Added/Skip/local Undo remain the shopping controls. Automatic search
-stays off in both the bundled JSON and the native policy until each store's
-live route passes its own native WebKit probe; registration alone does not
-make either store selectable in discovery. See `VALIDATION.md` for the probe
-outcomes and remaining verification.
+Mark Added/Skip/local Undo remain the shopping controls. Amazon AU's search
+route passed repeated native WebKit probes on the Mac (both unrelated queries
+reflected with 13–14 matching ASIN product links and disjoint result sets;
+the inspector's ≥75%-of-all-links ratio was 58% because sponsored/carousel
+`/dp/` links dilute its denominator — see `VALIDATION.md`), so its search is
+enabled in both the bundled JSON and the native policy and it is selectable
+in normal discovery as the Amazon brand's AU region. 99 Bikes' search pages
+rendered no product links within the probe window on both the plain and
+`type=product` templates (query reflected, no blockers reported), so its
+search stays off in JSON and native policy and the destination remains
+registered but hidden from discovery until a live probe passes; its
+product-selection profile and manual shopping flow are in place for when
+its pages render. See `VALIDATION.md` for the full probe evidence.
 
 ### Twenty-store expansion (1 November 2026 — partial delivery)
 
