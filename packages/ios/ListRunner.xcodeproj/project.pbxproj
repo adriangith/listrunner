@@ -104,6 +104,7 @@
 		1B98BF924E916F65E9FDEC5F /* smiths.json in Resources */ = {isa = PBXBuildFile; fileRef = 866DB0F6E177A593269DBD91; };
 		FDFB449834AD8F112B7E3A8F /* frys.json in Resources */ = {isa = PBXBuildFile; fileRef = 591E789D63CD68A5FC4280C8; };
 		16E37A26E6ED3E65C46770FA /* kingSoopers.json in Resources */ = {isa = PBXBuildFile; fileRef = F1D1CBE0FC83402A60302372; };
+		ECAAA6795E7CFF943B3C80B2 /* safeway.json in Resources */ = {isa = PBXBuildFile; fileRef = 7AB688C0A7F1DDA969508B71; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -234,6 +235,7 @@
 		866DB0F6E177A593269DBD91 /* smiths.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/smiths.json; sourceTree = SOURCE_ROOT; };
 		591E789D63CD68A5FC4280C8 /* frys.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/frys.json; sourceTree = SOURCE_ROOT; };
 		F1D1CBE0FC83402A60302372 /* kingSoopers.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/kingSoopers.json; sourceTree = SOURCE_ROOT; };
+		7AB688C0A7F1DDA969508B71 /* safeway.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/safeway.json; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -269,6 +271,7 @@
 		D10000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				7AB688C0A7F1DDA969508B71 /* safeway.json */,
 				F1D1CBE0FC83402A60302372 /* kingSoopers.json */,
 				591E789D63CD68A5FC4280C8 /* frys.json */,
 				866DB0F6E177A593269DBD91 /* smiths.json */,
@@ -525,6 +528,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ECAAA6795E7CFF943B3C80B2 /* safeway.json in Resources */,
 				16E37A26E6ED3E65C46770FA /* kingSoopers.json in Resources */,
 				FDFB449834AD8F112B7E3A8F /* frys.json in Resources */,
 				1B98BF924E916F65E9FDEC5F /* smiths.json in Resources */,

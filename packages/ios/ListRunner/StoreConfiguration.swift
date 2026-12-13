@@ -17,6 +17,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     case smiths
     case frys
     case kingSoopers
+    case safeway
     var id: String { rawValue }
     // Reviewed native ceilings: bundled data cannot enable unreviewed store automation.
     var permitsSearch: Bool {
@@ -94,6 +95,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .smiths: "Smith’s"
         case .frys: "Fry’s"
         case .kingSoopers: "King Soopers"
+        case .safeway: "Safeway"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "Example Hardware"
         #endif
@@ -101,7 +103,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     }
     var defaultCategory: StoreCategory? {
         switch self {
-        case .coles, .woolworths, .kroger, .morrisons, .newWorld, .ocado, .paknsave, .sainsburys, .tesco, .waitrose, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers:
+        case .coles, .woolworths, .kroger, .morrisons, .newWorld, .ocado, .paknsave, .sainsburys, .tesco, .waitrose, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .safeway:
             .grocery
         case .costco, .costcoUS, .walmart, .asda, .target:
             .groceryHome
@@ -172,6 +174,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .smiths: ["www.smithsfoodanddrug.com", "smithsfoodanddrug.com"]
         case .frys: ["www.frysfood.com", "frysfood.com"]
         case .kingSoopers: ["www.kingsoopers.com", "kingsoopers.com"]
+        case .safeway: ["www.safeway.com", "safeway.com"]
         #if STORE_REGISTRY_PROOF
         case .synthetic: ["www.store.example"]
         #endif
@@ -218,12 +221,14 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .smiths: "smithsfoodanddrug.com"
         case .frys: "frysfood.com"
         case .kingSoopers: "kingsoopers.com"
+        case .safeway: "safeway.com"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "store.example"
         #endif
         }
     }
     var home: URL {
+        if self == .safeway { return URL(string: "https://www.safeway.com")! }
         if self == .kingSoopers { return URL(string: "https://www.kingsoopers.com")! }
         if self == .frys { return URL(string: "https://www.frysfood.com")! }
         if self == .smiths { return URL(string: "https://www.smithsfoodanddrug.com")! }
@@ -277,6 +282,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .smiths: value = "9E57D602-BF6C-484E-B01E-DD294A6653B4"
         case .frys: value = "793A82D3-6C80-42C9-99CA-10A265E8974A"
         case .kingSoopers: value = "3A584338-FF67-496A-9065-C83DEC73CA01"
+        case .safeway: value = "8A281848-7B62-4FB7-9869-39FC39A95782"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "10000000-0000-4000-8000-000000000099"
         #endif
@@ -325,6 +331,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .smiths: value = "6D791A47-BA65-4013-B3F1-39B662A1AE22"
         case .frys: value = "4A5421EA-3C18-4DA7-9F4D-ACC1A58B3DD2"
         case .kingSoopers: value = "1CC980C3-BCCF-457F-9621-53B453D4E532"
+        case .safeway: value = "3C7AD408-C43D-416C-87DB-C299391105BC"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "20000000-0000-4000-8000-000000000099"
         #endif
@@ -1124,6 +1131,7 @@ struct StoreDefinition: Codable {
                                         case .smiths: AddedColor(red: 0, green: 75, blue: 141)
                                         case .frys: AddedColor(red: 0, green: 75, blue: 141)
                                         case .kingSoopers: AddedColor(red: 0, green: 75, blue: 141)
+                                        case .safeway: AddedColor(red: 205, green: 16, blue: 47)
                                         #if STORE_REGISTRY_PROOF
                                         case .synthetic: AddedColor(red: 64, green: 64, blue: 64)
                                         #endif

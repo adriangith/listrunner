@@ -1,3 +1,17 @@
+## US Safeway registration — offline only (13 December 2026)
+
+Branch `feat/us-kroger-banners`. Safeway (`safeway`, www/bare `safeway.com`)
+registered as an independent disabled US destination: generated random
+permanent list/website-data UUIDs, schema-7 `grocery`, exact-store
+hosts/homepage, diagnostic-host entries. All capabilities off in JSON and
+native ceilings, `cart: null`; the `/search?query={query}` template is a
+dormant unverified candidate (shared-platform assumptions with Albertsons
+are not proof) and no selectors/cart behaviour are inherited from any other
+store. Hidden from search-verified discovery until a Mac read-only probe
+verifies the route. Offline: `test-store-categories.py` passes (40
+destinations / 38 brands / 13 hidden-shopping IDs); probe plan generated
+offline at `/tmp/opencode/us-remaining-drafts/plans/safeway.json` (not run).
+
 ## US Kroger banner registrations — offline only (13 December 2026)
 
 Branch `feat/us-kroger-banners`, based on verified `origin/main`
