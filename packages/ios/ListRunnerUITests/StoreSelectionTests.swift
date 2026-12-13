@@ -1804,6 +1804,9 @@ final class StoreSelectionTests: XCTestCase {
         // or loses text nondeterministically and stranded this test in
         // setup before promotion was ever reached. Exact-name rows are
         // asserted at full strength; typing-add is covered elsewhere.
+        // Seeded items live on Coles; setUp's welcome flow leaves the
+        // last-enabled store (Woolworths) selected, so choose explicitly.
+        choose("Coles")
         XCTAssertTrue(row("Apples", status: "Pending").waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(row("Pears", status: "Pending").exists)
         let showStore = app.buttons["Show Store"]
