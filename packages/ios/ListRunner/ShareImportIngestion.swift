@@ -47,7 +47,8 @@ enum ShareImportIngestion {
         let quantity = min(max(product.quantity ?? 1, 1), 999)
         var originStoreID: String?
         if let store = owner.store, product.sourceStoreID == store.rawValue,
-           let definition, definition.id == store, definition.allows(url) {
+           let definition, definition.id == store, definition.allows(url),
+           !ShareBrowserProductParser.scopedContextBlocksGenericOrigin(forSanitizedURL: sanitized) {
             originStoreID = store.rawValue
         }
         return ShoppingLists.stageAddBrowserProduct(

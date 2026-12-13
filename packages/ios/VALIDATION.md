@@ -1,3 +1,37 @@
+## Scoped Fresh/Instacart share links — integration branch (13 December 2026)
+
+Branch `feat/us-share-scoped-links` combines PR #42
+(`feat/share-browser-product` @ `284c460`) with the US drafts
+(`feat/us-kroger-banners` @ `63cbdd0`, clean merge `73723b0`); neither
+base branch was modified. Verified existing behaviour first: the PR #42
+sanitizer already preserves `almBrandId` (Amazon Fresh) and
+`retailerSlug` (Instacart) verbatim, drops only tracking params
+(incl. Amazon `content-id`/`ref=`), merge identity is the exact
+sanitized URL within the destination list, destinations are
+search-available enabled owners only (Amazon US and Instacart remain
+hidden while their search is disabled), unmatched browser products gain
+an explicit off-Inbox destination, ingestion records origin only for
+the owning store via `definition.allows()`, and no-origin/fallback items
+reopen the exact sanitized URL via Edit Item → Open product page.
+Narrow additions in shared parser/ingestion code only: Fresh scope
+requires exactly one exact `almBrandID=QW1hem9uIEZyZXNo` on amazon.com
+(bare ASIN, other brand, conflicting or foreign-host markers never
+qualify and any `almBrandId`-scoped Amazon link matches no generic
+store); Instacart context requires exactly one valid `retailerSlug`
+(same product ID at different retailers stays distinct by exact URL);
+Fresh/Instacart-product shares with no matched destination preselect
+the explicit Inbox fallback instead of the first list; ingestion never
+grants a generic origin to brand-scoped Amazon links or slug-less
+Instacart product links. No new UI, no StoreID/capability/host changes,
+no retailer hardcoded, nothing enabled. Representative regression
+checks added in `IngredientParserTests.swift` (parser) and
+`RecoveryTests.swift` (ingestion/merge/origin) — **not executed on
+Linux (no swiftc/Xcode)**, Mac run pending. Irreducible limits: Fresh
+guided search/storefront session (ZIP-scoped) and Instacart
+retailer-slug search still need the reviewed designs recorded earlier;
+reopening a no-origin item opens the exact external page rather than an
+in-app Fresh/Instacart storefront session.
+
 ## US public-page route evidence — dormant candidates corrected (13 December 2026)
 
 Light read-only checks from Linux only: direct fetches of the six banner
