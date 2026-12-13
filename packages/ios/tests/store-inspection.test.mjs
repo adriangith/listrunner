@@ -4,11 +4,13 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../tools/inspect-store.js', import.meta.url), 'utf8');
-function inspect({ links = [], reflected = 'milk', dialogs = [], controls = [], query = 'milk', identityPattern = null } = {}) {
-  const node = (text, href, visible = true) => ({
+function inspect({ links = [], reflected = 'milk', dialogs = [], controls = [], query = 'milk', identityPattern = null,
+                     headings = [], searchInputs = [], diagnosticReflection = false } = {}) {
+  const node = (text, href, visible = true, attrs = {}) => ({
     textContent: text, getClientRects: () => visible ? [{}] : [],
     getAttribute: key => key === 'href' ? href : null,
-    tagName: 'BUTTON', closest: () => null
+    tagName: attrs.tagName || 'BUTTON', value: attrs.value || '', id: attrs.id || '',
+    className: attrs.className || '', closest: () => null
   });
   const context = vm.createContext({ URL, location: new URL('https://shop.example/search?q=milk'),
     getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
@@ -16,12 +18,16 @@ function inspect({ links = [], reflected = 'milk', dialogs = [], controls = [], 
       if (selector === 'products') return links.map(([text, href, visible]) => node(text, href, visible));
       if (selector === 'query') return [node(reflected)];
       if (selector === 'adds') return controls.map(text => node(text));
+      if (selector === 'h1') return headings.map(h => node(h.text, null, h.visible !== false,
+        { tagName: 'H1', id: h.id, className: h.className, value: h.value }));
+      if (selector.startsWith('input[name=')) return searchInputs.map(s => node(s.text || '', null, s.visible !== false,
+        { tagName: 'INPUT', id: s.id, className: s.className, value: s.value }));
       return dialogs.map(text => node(text));
     } }
   });
   return JSON.parse(JSON.stringify(vm.runInContext(`(${source})`, context)({
     query, productSelector: 'products', querySelector: 'query',
-    addSelector: 'adds', containerSelector: 'cards', identityPattern
+    addSelector: 'adds', containerSelector: 'cards', identityPattern, diagnosticReflection
   })));
 }
 test('inspection finds distinct product identities, matching query and blocker categories without raw text', () => {
@@ -97,6 +103,42 @@ test('without an identity pattern, pathname counting is unchanged', () => {
   ] });
   assert.equal(result.productCount, 2);
   assert.equal(result.matchingCount, 1);
+});
+test('diagnostic reflection evidence is bounded, opt-in and does not change the verdict', () => {
+  const base = { query: 'coffee beans', reflected: 'coffee bean', links: [
+    ['Coffee Beans 1kg', '/Lavazza/dp/B012345678/ref=mp_s_a_1_1'],
+    ['Dog Food Lamb', '/BlackHawk/dp/B099999999/ref=mp_s_a_1_2'],
+  ], headings: [
+    { text: '1-16 of over 3,000 results for "coffee bean"', id: 'search-title', className: 'a-size-base' },
+    { text: 'x'.repeat(300), visible: false },
+  ], searchInputs: [
+    { value: 'coffee beans', id: 'twotabsearchtextbox', className: 'nav-input' },
+  ] };
+  const off = inspect({ ...base, diagnosticReflection: false });
+  const on = inspect({ ...base, diagnosticReflection: true });
+  assert.deepEqual(off.reflectionEvidence, []);
+  for (const key of ['productCount', 'matchingCount', 'queryReflected', 'paths', 'matching', 'overflow', 'blockers']) {
+    assert.deepEqual(on[key], off[key], key);
+  }
+  assert.equal(on.queryReflected, false);
+  const texts = on.reflectionEvidence.map(e => e.text);
+  assert.ok(texts.includes('1-16 of over 3,000 results for "coffee bean"'), JSON.stringify(on.reflectionEvidence));
+  assert.ok(texts.includes('coffee beans'));
+  assert.ok(on.reflectionEvidence.length <= 12);
+  assert.ok(on.reflectionEvidence.every(e => e.text.length <= 160));
+  const heading = on.reflectionEvidence.find(e => e.id === 'search-title');
+  assert.deepEqual({ tag: heading.tag, visible: heading.visible }, { tag: 'h1', visible: true });
+  const input = on.reflectionEvidence.find(e => e.id === 'twotabsearchtextbox');
+  assert.equal(input.tag, 'input');
+});
+test('diagnostic evidence excludes unrelated fields and secrets', () => {
+  const result = inspect({ query: 'coffee beans', reflected: 'coffee beans',
+    dialogs: ['Account greeting for member secret'], controls: ['GiftCardPin secret'],
+    headings: [{ text: 'Results for "coffee beans"' }], diagnosticReflection: true });
+  const serialized = JSON.stringify(result.reflectionEvidence);
+  assert.equal(serialized.includes('secret'), false);
+  assert.equal(serialized.includes('Account greeting'), false);
+  assert.equal(serialized.includes('GiftCardPin'), false);
 });
 test('inspection contains no mutation, credential or storage primitives', () => {
   assert.doesNotMatch(source, /\.click\s*\(|\.submit\s*\(|\bfetch\s*\(|XMLHttpRequest|document\.cookie|localStorage|sessionStorage/);

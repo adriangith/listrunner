@@ -45,6 +45,36 @@ options => {
   }
   const numericPathCandidates = paths.filter(path => /(?:[-/])\d{1,32}\/?$/.test(path)).length;
   const reflected = pick(options.querySelector).some(element => matches(element.value || element.textContent || ''));
+  // Verification-only diagnostic (plan opt-in; never affects the verdict
+  // above): bounded text of the reflection candidate elements themselves —
+  // the plan's query selector, headings, and the storefront search fields —
+  // so a reflection miss can be attributed (singularised/corrected query,
+  // split heading text, hidden/absent heading, empty search field) from
+  // evidence instead of speculation. Text is whitespace-normalised and
+  // capped; no other form fields, attributes, storage or page content are
+  // read, and at most 12 entries are returned.
+  let reflectionEvidence = [];
+  if (options.diagnosticReflection) {
+    const seen = new Set();
+    for (const selector of [options.querySelector, 'h1', 'input[name="field-keywords"]', 'input[name="q"]']) {
+      if (!selector) continue;
+      for (const element of [...document.querySelectorAll(selector)].slice(0, 6)) {
+        const entry = {
+          tag: element.tagName.toLowerCase(),
+          id: String(element.id || '').slice(0, 60),
+          className: typeof element.className === 'string' ? element.className.slice(0, 80) : '',
+          visible: visible(element),
+          text: (element.value || element.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+        };
+        const key = entry.tag + '|' + entry.id + '|' + entry.text;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        reflectionEvidence.push(entry);
+        if (reflectionEvidence.length >= 12) break;
+      }
+      if (reflectionEvidence.length >= 12) break;
+    }
+  }
   const controls = pick(options.addSelector).slice(0, 40).map(element => ({
     tag: element.tagName.toLowerCase(), disabled: Boolean(element.disabled),
     hasProductContainer: Boolean(element.closest(options.containerSelector))
@@ -57,7 +87,7 @@ options => {
     return 'dialog';
   });
   return {origin: location.origin, path: location.pathname, queryReflected: reflected,
-    productCount: paths.length, matchingCount: matching.length, paths, matching,
+    productCount: paths.length, matchingCount: matching.length, paths, matching, reflectionEvidence,
     overflow, controls, blockers,
     strategyHints: {
       numericPathCandidates, quantityContainers: quantityContainers.size,

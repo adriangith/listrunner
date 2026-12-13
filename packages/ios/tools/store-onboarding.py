@@ -312,7 +312,8 @@ def probe_plan(args):
         options = dict(query=query, productSelector=args.product_selector,
                        querySelector=args.query_selector, addSelector=args.add_selector,
                        containerSelector=args.container_selector,
-                       identityPattern=identity_pattern)
+                       identityPattern=identity_pattern,
+                       diagnosticReflection=bool(getattr(args, 'diagnostic_reflection', False)))
         entry = dict(query=query, url=config['search']['template'].replace('{query}', quote(query, safe='-._~')),
                      script='(' + script + ')(' + json.dumps(options) + ')')
         if args.fixture:
@@ -448,6 +449,8 @@ def main():
     plan.add_argument('--add-selector', default='button[data-testid="add-to-cart"]')
     plan.add_argument('--container-selector', default='article')
     plan.add_argument('--fixture', action='store_true', help='Generate synthetic network-blocked HTML instead of live routes')
+    plan.add_argument('--diagnostic-reflection', action='store_true',
+                      help='Verification-only: also capture bounded heading/search-field text as reflection evidence; never affects the verdict')
     plan.add_argument('--output', type=Path, required=True)
     native = commands.add_parser('probe', help='Run only the generic iOS WebKit inspection test on a selected simulator')
     native.add_argument('--plan', type=Path, required=True)

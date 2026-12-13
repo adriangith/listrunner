@@ -102,6 +102,15 @@ The two unrelated queries need stable predominantly relevant results, query refl
 and less than 50% catalogue overlap; matching links in a fixed catalogue cannot pass.
 This is a baseline search proof, not proof of all catalogue types or cart support.
 
+When a probe fails only on reflection, `--diagnostic-reflection` on `probe-plan`
+opts into bounded `reflectionEvidence` in the inspection result: tag/id/class and
+whitespace-normalised text (160-char cap, ≤12 entries) for the plan's query
+selector elements, headings, and the storefront search fields (`field-keywords`/`q`)
+only. It exists to attribute a reflection miss (singularised/corrected query, split
+heading text, hidden heading, empty search field) from evidence. It never feeds the
+verdict — thresholds and negative controls are unchanged — and reads no other form
+fields, attributes, storage, or page content.
+
 On a dedicated Mac simulator (never use one owned by another task):
 
 ```bash
