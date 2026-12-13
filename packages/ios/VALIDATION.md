@@ -1,3 +1,196 @@
+## US public-page route evidence — dormant candidates corrected (13 December 2026)
+
+Light read-only checks from Linux only: direct fetches of the six banner
+`/search?query=milk` candidates timed out in the fetch tool (one attempt
+each, no retries, no sign-in/ZIP/cart actions), so route evidence below
+is from search-indexed public retailer pages. That proves the indexed
+routes/URL shapes existed when indexed; it does **not** prove embedded
+iOS WebKit reflection, `%20` query encoding acceptance, blockers, or any
+cart behaviour. All ten new destinations remain `search: false` with
+`cart: null`; only dormant templates were corrected.
+
+- **Kroger banners (observed):** Pick ’n Save, Fred Meyer, Smith’s, Fry’s
+  and King Soopers search pages are `/q/<query>` (e.g.
+  https://www.picknsave.com/q/milk+1, https://www.fredmeyer.com/q/milk,
+  https://www.smithsfoodanddrug.com/q/milk+1, https://www.frysfood.com/q/gallon+milk,
+  https://www.kingsoopers.com/q/milk); Ralphs shows both `/q/...` and
+  `/search?query=milk&store=70300209`. Products observed as
+  `/p/<slug>/<13-digit>` on every banner (e.g.
+  https://www.picknsave.com/p/roundy-s-select-2-reduced-fat-milk/0001115015957),
+  matching Kroger's pathname identity shape. Templates corrected to
+  `https://www.<domain>/q/{query}` (Ralphs: `/q/` chosen as canonical;
+  `/search?query=` also indexed — Mac probe decides). Next: Mac probe
+  must verify `%20`-encoded multi-word reflection + `/p/` links, then
+  card-detection selectors per banner (not inherited).
+- **Safeway (observed):** search is
+  https://www.safeway.com/shop/search-results.html?q=dumplings ("Showing
+  228 results"); products in two shapes, `/shop/pd/<slug>/<id>` and
+  legacy `/shop/product-details.<id>.html`. Template corrected to
+  `/shop/search-results.html?q={query}`. **Albertsons (inferred):** same
+  `/shop/pd/` + `/shop/product-details.` shapes and aisles observed, but
+  no direct `/shop/search-results.html` URL was found (one targeted
+  search returned none) — same template applied as a shared-platform
+  hypothesis only. Next: Mac probes for both; resolve pd-vs-legacy
+  identity aliasing before any productSelection/cart pattern.
+- **H-E-B (observed):** https://www.heb.com/search?q=milk (286 results);
+  products `/product-detail/<slug>/<numeric-id>`. Template corrected to
+  `https://www.heb.com/search?q={query}` (previous `?query=` was wrong).
+  Next: Mac probe reflection + product-detail identity bounds.
+- **Instacart (observed, design gap stands):** search is
+  retailer-slug-scoped — https://www.instacart.com/store/aldi/s?k=milk
+  ("Results for milk"); products are
+  `/products/<numeric-id>-<slug>?retailerSlug=<slug>` (same product ID
+  recurs across retailers with different `retailerSlug`). No observed
+  retailer-agnostic `/store/s?k=` results page, and the fixed
+  single-`{query}` template cannot express the slug. The dormant
+  `/store/s?k={query}` candidate is retained only as a probe target;
+  enabling Instacart needs a reviewed design for slug source (per-retailer
+  destinations vs session-selected storefront) — not a template tweak.
+- **Amazon Fresh (observed, still unregistered):** landing
+  https://amazon.com/fresh exists and https://www.amazon.com/grocery
+  links Fresh via
+  https://amazon.com/alm/storefront/fresh/?almBrandId=QW1hem9uIEZyZXNo,
+  but Fresh product links are ordinary `/dp/<ASIN>` URLs carrying
+  `almBrandId=QW1hem9uIEZyZXNo` — not `/fresh/` paths. The earlier
+  `/fresh/`-prefix and `/fresh/search?k=` candidates are contradicted
+  and withdrawn in the `/tmp` draft. Minimum design is therefore
+  query-aware, not path-aware: native-gated exact `almBrandId`
+  requirement in `allows()`/origin checks, bare ambiguous amazon.com
+  links fail closed to generic/no-origin (never Fresh), PR #42 snapshot
+  publishes the requirement and its sanitizer preserves `almBrandId`
+  while stripping tracking params, diagnostics keyed by host+brand, and
+  a Mac probe of storefront-session search scoping (ZIP-dependent)
+  before any template/profile is chosen. No host access was broadened.
+
+Regenerated probe plans (corrected templates, candidate selectors):
+`/tmp/opencode/us-remaining-drafts/plans/*-v2.json` and
+`/tmp/opencode/us-kroger-drafts/plans/` superseded for the six banners.
+
+## US Amazon Fresh — scoped-route design gap, not registered (13 December 2026)
+
+Amazon Fresh was **not** registered on this branch. An unregistered
+`/tmp` draft (`/tmp/opencode/us-remaining-drafts/amazonFresh/`, candidate
+homepage `https://www.amazon.com/fresh/`, `requiredPathPrefix "/fresh/"`,
+hosts `www.amazon.com`/`amazon.com`, all capabilities off) records why.
+Concrete gaps before registration is safe alongside generic Amazon US:
+(1) shared-host identity — `DiagnosticEntry.Host` is keyed by exact host
+and cannot hold a second `www.amazon.com` case, so Fresh diagnostics
+would misattribute to generic Amazon (needs host+path attribution or a
+documented shared-attribution decision; named website-data stores remain
+isolated by ID); (2) PR #42 (`feat/share-browser-product`) extension-side
+`knownStore(forHost:)` preselection/source-store matching is host-only
+and first-match, indistinguishable between generic `/dp/` and Fresh
+pages (app-side `definition.allows()` already applies
+`requiredPathPrefix`, so origin fails closed, but the snapshot needs a
+path-aware match); (3) the Fresh search route and product identity are
+unverified — `/fresh/search?k=` is a candidate only, with no honest
+`productSelection` profile or reliance on generic Amazon's dormant
+template; (4) ZIP/store fulfilment scoping vs the BIG W-specific
+setup-prompt pattern is undecided. Generic Amazon (`amazon`) identity,
+hosts, ceilings and hidden state are unchanged; Fresh inherits no
+privileges from it. Full assessment:
+`/tmp/opencode/us-remaining-drafts/amazonFresh/STATUS.md`. Registration
+revisit requires a Mac read-only probe proving route + identity and
+decisions on (1)–(2).
+
+## US Instacart registration — offline only (13 December 2026)
+
+Instacart (`instacart`, www/bare `instacart.com`) registered as an
+independent disabled US destination on `feat/us-kroger-banners`: generated
+random permanent UUIDs, schema-7 `grocery`, exact-store hosts/homepage and
+diagnostic-host entries. All capabilities off, `cart: null`. The
+`/store/s?k={query}` template is a dormant unverified candidate only:
+Instacart search is expected to be retailer-storefront-scoped, and whether
+a retailer-agnostic route exists in embedded WebKit (vs a location/store
+selection wall) is a first-order Mac probe question — no third-party
+delivery behaviour is trusted or claimed. Hidden from search-verified
+discovery until verified. Offline: `test-store-categories.py` passes (43
+destinations / 41 brands / 16 hidden). Probe plan (not run):
+`/tmp/opencode/us-remaining-drafts/plans/instacart.json`.
+
+## US H-E-B registration — offline only (13 December 2026)
+
+H-E-B (`heb`, www/bare `heb.com`) registered as an independent disabled US
+destination on `feat/us-kroger-banners`: generated random permanent UUIDs,
+schema-7 `grocery`, exact-store hosts/homepage and diagnostic-host entries.
+All capabilities off, `cart: null`; the `/search?query={query}` template is
+a dormant unverified candidate. Hidden from search-verified discovery
+until a Mac read-only probe verifies the route. Offline:
+`test-store-categories.py` passes (42 destinations / 40 brands / 15
+hidden). Probe plan (not run):
+`/tmp/opencode/us-remaining-drafts/plans/heb.json`.
+
+## US Albertsons registration — offline only (13 December 2026)
+
+Albertsons (`albertsons`, www/bare `albertsons.com`) registered as an
+independent disabled US destination on `feat/us-kroger-banners`: generated
+random permanent UUIDs, schema-7 `grocery`, exact-store hosts/homepage and
+diagnostic-host entries. All capabilities off, `cart: null`; the
+`/search?query={query}` template is a dormant unverified candidate and no
+Safeway/platform behaviour is inherited by assertion — each banner needs
+its own Mac probe. Hidden from search-verified discovery until verified.
+Offline: `test-store-categories.py` passes (41 destinations / 39 brands /
+14 hidden). Probe plan (not run):
+`/tmp/opencode/us-remaining-drafts/plans/albertsons.json`.
+
+## US Safeway registration — offline only (13 December 2026)
+
+Branch `feat/us-kroger-banners`. Safeway (`safeway`, www/bare `safeway.com`)
+registered as an independent disabled US destination: generated random
+permanent list/website-data UUIDs, schema-7 `grocery`, exact-store
+hosts/homepage, diagnostic-host entries. All capabilities off in JSON and
+native ceilings, `cart: null`; the `/search?query={query}` template is a
+dormant unverified candidate (shared-platform assumptions with Albertsons
+are not proof) and no selectors/cart behaviour are inherited from any other
+store. Hidden from search-verified discovery until a Mac read-only probe
+verifies the route. Offline: `test-store-categories.py` passes (40
+destinations / 38 brands / 13 hidden-shopping IDs); probe plan generated
+offline at `/tmp/opencode/us-remaining-drafts/plans/safeway.json` (not run).
+
+## US Kroger banner registrations — offline only (13 December 2026)
+
+Branch `feat/us-kroger-banners`, based on verified `origin/main`
+`ec1171628792ae5b9157dd050a59cf30977b7a39`. Registered six Kroger banners as
+independent disabled destinations via `store-onboarding.py scaffold` +
+generated `register` patches (reviewed, then applied): Pick ’n Save
+(`picknSave`, www/bare `picknsave.com`), Fred Meyer (`fredMeyer`,
+`fredmeyer.com`), Ralphs (`ralphs`, `ralphs.com`), Smith’s (`smiths`,
+`smithsfoodanddrug.com`), Fry’s (`frys`, `frysfood.com`) and King Soopers
+(`kingSoopers`, `kingsoopers.com`). Each has generated random permanent
+list/website-data UUIDs in `StoreConfiguration.swift` (no serial suffixes;
+PR #43's AU serials 34/35 and PRs #42/#45 are unaffected by construction),
+schema-7 `grocery` category, `serviceArea` US, exact-store hosts/homepage,
+data-domain reset scope and closed diagnostic-host entries. **No capability
+is enabled**: JSON and native ceilings both keep search, cart detection and
+retailer-cart Undo off and `cart: null`; the per-banner
+`/search?query={query}` templates are dormant unverified candidates. No
+Kroger selectors, 13-digit identity, `login.kroger.com` navigation exception
+or product-selection profile were copied to any banner, and existing
+Kroger/Walmart resources and behaviour are byte-unchanged. The six therefore
+stay hidden from search-verified discovery/chooser/regional groups
+(`isAvailableForShopping` false), preserving uncluttered US selection;
+available US catalogue counts are unchanged (27 destinations / 26 brands).
+
+Offline evidence (Linux worktree, this revision): `test-store-categories.py`
+(2), `test-store-expansion.py` (3), `test-bundled-resources.py` (9),
+`test-store-onboarding.py` (21) and `test-cloud-ci.py` (12) pass (contracts
+updated for 39 destinations / 37 brands / 12 hidden-shopping IDs);
+`store-onboarding.py check picknSave` passes registration, resources,
+tooling, cloud-contracts, strategies and inspection suites and reports
+`BLOCKED: native offline checks require macOS/Xcode` (exit 2, expected on
+Linux). A direct contract check confirms all 80 list/site UUIDs are unique,
+the six are absent from `permitsSearch`/`permitsCartDetection`/
+`permitsCartUndo`, and every bundled banner JSON is schema 7 with all
+capabilities false. Read-only two-query probe plans (whole milk / sourdough
+bread, Kroger-pattern candidate selectors, explicitly unverified) were
+generated offline under `/tmp/opencode/us-kroger-drafts/plans/` for later
+Mac runs; no website was visited.
+
+**Not verified:** Mac build/native offline suite, UI tests, live search
+routes, exact product links/identity, cart detection, Undo, product
+selection and physical-device behaviour for all six banners. Registration
+is not automated support (`docs/adding-a-store.md` capability ladder).
+
 ## December UI proposal batch — docs only (11 December 2026)
 
 Branch `design-dec-ui-batch`, PR #34 (not merged). App

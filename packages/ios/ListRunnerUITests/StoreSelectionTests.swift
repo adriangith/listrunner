@@ -4049,7 +4049,7 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Lists…"].tap()
         XCTAssertTrue(app.buttons["lists-row-costco"].waitForExistence(timeout: 3),
                       "Search-verified/manual-cart stores remain valid list options")
-        for name in ["Amazon US", "Costco US", "New World", "PAK’nSAVE", "Boots", "CVS", "Kmart"] {
+        for name in ["Amazon US", "Costco US", "New World", "PAK’nSAVE", "Boots", "CVS", "Kmart", "Pick ’n Save", "Fred Meyer", "Ralphs", "Smith’s", "Fry’s", "King Soopers", "Safeway", "Albertsons", "H-E-B", "Instacart"] {
             XCTAssertFalse(app.buttons.matching(identifier: "lists-row-" + name).firstMatch.exists
                            || app.buttons[name].exists, name)
         }
