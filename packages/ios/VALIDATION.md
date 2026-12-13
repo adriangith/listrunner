@@ -4790,7 +4790,12 @@ promotion budget covers the fixture's state waits.
   first item after the visible search settles; poll preload readiness
   for the full pacing-plus-load budget without abandoning on transient
   inactive browsing; UI-test stores get 60 DOM-readiness attempts
-  instead of the production 15 (production behaviour unchanged).
+  instead of the production 15 (production behaviour unchanged). The
+  preload fixture also seeds its two Pending Coles items
+  deterministically: failure hierarchies showed simulator typing
+  scrambling/losing the typed setup text under load, stranding the
+  test before promotion was ever reached; the test now chooses Coles
+  explicitly (setUp's welcome flow leaves Woolworths selected).
 - Test helpers: wait for hittable/settled before tapping (Back, welcome
   enable, Manage Stores, menu options); re-check switch value before
   each toggle retry; swipe Manage Stores only while a fully-visible,
@@ -4818,13 +4823,50 @@ simulator still shutting down from the previous run — excluded below):
 - `testStoreProductScrollingKeepsShieldsAlignedAndSelectsVisibleProduct`:
   5/5 valid passed across batches (2 + 3; other rows rc=64).
 
-After-fix (`fbdfdfe`): AFTER_TBD
+After-fix at `26d82dbc` (3 runs per test, slot1 lock released between
+runs, simulator booted only inside the lock): **all executed runs
+passed** —
+
+- `testPreloadSearchIsPromotedAfterCooldown`: **3/3**.
+- `testPreloadResultsScrollPositionsBeforePromotion`: **3/3** (plus one
+  earlier pass at `ca52bdc` before the Coles-choice fix; two rc=70
+  no-execution rows in that batch excluded).
+- `testPaprikaGuidedImportReturnsWithGroceriesAndPersists`: **3/3**
+  (at `960fdd5`; unchanged since except preload-only paths).
+- `testPaprikaImportUsesSelectedStoreAndIsIdempotent`: **3/3**.
+- `testPaprikaShareImportAddsItemsToColes`: **3/3 valid** (one run in
+  the `960fdd5` batch was suspended by the Mac sleeping mid-test and
+  failed on wake — excluded as environment-invalid; the approved
+  replacement run passed at `e27e843`).
+- `testFirstStoreWelcomePersistsUntilStoreEnabled`: **3/3**.
+- `testStoreProductRightAddsToEnd`: **3/3** and
+  `testStoreProductScrollingKeepsShieldsAlignedAndSelectsVisibleProduct`:
+  **3/3** (at `fbdfdfe`; later commits touch only welcome/preload paths
+  these tests do not exercise — their setUp uses the scope-picker wait
+  from `fbdfdfe` and the seeded-presence path is fixture-gated away).
+
+Two intermediate iterations are recorded honestly: a predicate-based
+stopped-row wait in `openStoreSettings` failed every welcome-path test
+in setUp under load (restored to the proven synchronous swipe loops in
+`960fdd5`), and typed preload setup proved nondeterministic under load
+(failure hierarchies show scrambled spellings and zero-row losses), so
+the preload fixture now seeds its items deterministically in DEBUG
+(`ca52bdc`) and the test chooses Coles explicitly (`26d82db`).
 
 Offline: `test-bundled-resources.py` 9/9 on Linux. Mac
-`build-for-testing` at `fbdfdfe`: **TEST BUILD SUCCEEDED** (zero
-errors); bundled-resource verifier against the built app: PASS
+`build-for-testing` at `fbdfdfe`, `960fdd5`, `e27e843`, `ca52bdc` and
+`26d82dbc`: **TEST BUILD SUCCEEDED** each time (zero errors);
+bundled-resource verifier against the built app: PASS at each SHA
 (35 JSON + 1 JavaScript byte-identical, no legacy `-v2` resources).
 
 ### Not verified
 
-UNVERIFIED_TBD
+- The full UI suite was not run; only the 8 affected tests above,
+  repeatedly, on one simulator clone under heavy shared-Mac load
+  (load averages 50–600 during parts of the runs). Passes under that
+  load are the point, but a quiet-Mac full-suite run is still owed.
+- rc=64/rc=70 no-execution rows (simulator boot/test-runner failures
+  under overload) are excluded from pass rates above; they are
+  infrastructure failures, not test passes.
+- No live retailer, device, TestFlight/Xcode Cloud or App Store
+  action was performed; all runs used local HTML fixtures.
