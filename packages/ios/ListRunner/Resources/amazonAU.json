@@ -13,7 +13,7 @@
     "primary": {"red": 35, "green": 47, "blue": 62},
     "highlight": {"red": 255, "green": 153, "blue": 0}
   },
-  "capabilities": {"search": true, "cartDetection": false, "cartUndo": false},
+  "capabilities": {"search": false, "cartDetection": false, "cartUndo": false},
   "productSelection": {
     "productURLPattern": "(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/|$)",
     "grid": {

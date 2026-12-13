@@ -5318,14 +5318,27 @@ shut down before lock release):
   info-bar variants). Attempt 4 (`coffee` / `dog food`) reflected **both**
   queries with 24 products / 14 matching per query and no blockers, but the
   inspector test still failed its `stable` assertion because its
-  ≥75%-of-all-product-links relevance ratio was 58% (14/24): sponsored and
-  carousel `/dp/` links dilute the denominator, while the matching sets
-  themselves are query-specific and disjoint across the two unrelated
-  queries. Search is therefore enabled for `amazonAU` in JSON and native
-  policy on the ladder's substantive criterion (native WebKit shows the
-  query reflected and results corresponding to it); the ratio proxy and its
-  cause are recorded here rather than silently rounded up. Cart detection
-  and retailer-cart Undo remain off; no cart action was performed.
+  ≥75%-of-all-product-links relevance ratio was 58% (14/24). **Correction
+  (13 December 2026):** the earlier attribution of the non-matching links to
+  sponsored/carousel modules was not substantiated by the inspector output
+  and is withdrawn. What the saved reports prove is denominator anatomy:
+  `productCount` counts unique *pathnames*, and attempt 4's 24 paths contain
+  only 14 unique ASINs — every non-matching path is a
+  `/ref=pv_2d_sr_<ASIN>` duplicate of an ASIN that matches via its
+  `/ref=mp_s_a_1_*` path (attempt 1: likewise 14 unique ASINs, 13 matching
+  for `coffee beans`, 14/14 for `dog food`; path-set overlap between the
+  unrelated queries is 0 in both attempts). Module origin of the duplicate
+  links is not determinable from inspector output. All four inspector
+  attempts **failed** their verdict; attempt 4 also substituted the query
+  `coffee` for `coffee beans`, and `coffee beans` reflection was never
+  captured (attempts 1–3). Search is therefore **disabled** for `amazonAU`
+  in JSON and native policy pending a passing identity-scoped re-probe with
+  the original queries and unchanged thresholds (see the scoped identity
+  rule in `tools/inspect-store.js` / `store-onboarding.py` probe-plan:
+  profile-supplied ASIN capture canonicalises same-product ref variants
+  only; unmatched paths keep full pathnames and are never merged or
+  dropped, and non-matching products remain in the denominator). Cart
+  detection and retailer-cart Undo remain off; no cart action was performed.
 - **99 Bikes live search probes**: two attempts (`/search?q=` and
   `/search?type=product&q=`, queries `helmet` / `electric scooter`) each
   reflected the query with **zero** product links inside the inspector's

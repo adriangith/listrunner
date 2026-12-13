@@ -397,7 +397,7 @@ function amazonFixture({detail = false} = {}) {
 test('Amazon AU opts into explicit ASIN grid/detail selection without cart capabilities or trust changes', () => {
   assert.equal(amazonAU.schemaVersion, 8);
   assert.equal(amazonAU.automationSchemaVersion, 2);
-  assert.deepEqual(amazonAU.capabilities, {search: true, cartDetection: false, cartUndo: false});
+  assert.deepEqual(amazonAU.capabilities, {search: false, cartDetection: false, cartUndo: false});
   assert.equal(amazonAU.cart, null);
   assert.deepEqual(amazonAU.allowedHosts, ['www.amazon.com.au', 'amazon.com.au']);
   assert.equal(amazonAU.productSelection.productURLPattern, '(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/|$)');

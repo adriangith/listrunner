@@ -329,12 +329,17 @@ can be saved to that store's list from the website, or recognised by the
 browser share flow through the same store registration, without changing any
 retailer cart. Cart detection and retailer-cart Undo stay off for both; manual
 Mark Added/Skip/local Undo remain the shopping controls. Amazon AU's search
-route passed repeated native WebKit probes on the Mac (both unrelated queries
-reflected with 13–14 matching ASIN product links and disjoint result sets;
-the inspector's ≥75%-of-all-links ratio was 58% because sponsored/carousel
-`/dp/` links dilute its denominator — see `VALIDATION.md`), so its search is
-enabled in both the bundled JSON and the native policy and it is selectable
-in normal discovery as the Amazon brand's AU region. 99 Bikes' search also
+route returned query-specific ASIN results in repeated native WebKit probes
+(13–14 matching ASIN links per query, disjoint result sets), but no probe
+passed the inspector's unchanged acceptance criteria — its ≥75% ratio over
+unique *pathnames* was 58% because duplicate `/ref=pv_2d_sr_*` link variants
+of the same ASINs inflate the denominator (14 unique ASINs in 24 paths;
+see `VALIDATION.md`) — so Amazon AU search is **disabled** in JSON and
+native policy, and the brand stays hidden from discovery, pending an
+identity-scoped re-probe with the original queries. With an explicit
+profile-supplied identity pattern the inspector now counts same-product
+ref variants once (never merging or dropping unrecognised paths and never
+filtering non-matches); thresholds are unchanged. 99 Bikes' search also
 passed its native probe once the probe web view was attached to a window
 (the site's search app injects results only under viewport-gated rendering,
 which a detached probe web view never triggers; see `VALIDATION.md`):

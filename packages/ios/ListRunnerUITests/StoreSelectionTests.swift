@@ -3860,7 +3860,7 @@ final class StoreSelectionTests: XCTestCase {
     func testUnverifiedSearchStoresAreHiddenFromManagementAndSearch() {
         app.buttons["Settings"].tap()
         app.buttons["Manage Stores"].tap()
-        for (id, name) in [("costcoUS", "Costco US"),
+        for (id, name) in [("amazon", "Amazon"), ("costcoUS", "Costco US"),
                            ("newWorld", "New World"), ("paknsave", "PAK’nSAVE"), ("boots", "Boots"), ("cvs", "CVS")] {
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 3))
@@ -3929,6 +3929,20 @@ final class StoreSelectionTests: XCTestCase {
     func testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden() {
         app.buttons["store-picker"].tap()
         app.buttons["Manage Stores"].tap()
+        // While Amazon AU search is unverified the whole Amazon brand stays
+        // hidden; verify that state here and stop. Once a passing probe
+        // enables it, the relaunch flow below runs instead.
+        let brandSearch = app.searchFields.firstMatch
+        XCTAssertTrue(brandSearch.waitForExistence(timeout: 3))
+        brandSearch.tap(); brandSearch.typeText("Amazon")
+        if app.staticTexts["No stores found"].waitForExistence(timeout: 3) {
+            XCTAssertFalse(manageRow("amazon").exists)
+            app.buttons["Clear Search"].tap()
+            tapNavigationBack()
+            return
+        }
+        app.buttons["Clear Search"].tap()
+        XCTAssertTrue(manageRow("amazon").waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "manage-store-amazon").count, 1)
         XCTAssertFalse(app.switches["store-visibility-amazonAU"].exists, "Regional websites share a single brand switch")
         setStoreVisibility("amazon", shown: true)
