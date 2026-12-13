@@ -300,7 +300,8 @@ struct ShoppingRootScreen: View {
             knownStores: sessions.definitions.map { definition in
                 ShareKnownStore(storeID: definition.id.rawValue, displayName: definition.displayName,
                                 hosts: definition.allowedHosts.map { $0.lowercased() })
-            }))
+            },
+            inboxListID: ListOwner.inboxListID))
     }
 
     // Drain the share queue through the manual-add path. A file is deleted
@@ -318,7 +319,11 @@ struct ShoppingRootScreen: View {
                 continue
             }
             guard let owner = ownersByListID[request.destinationListID],
-                  availableOwners.contains(owner) else {
+                  ShareImportDestinationChoice.allowsIngestion(
+                      destinationListID: request.destinationListID,
+                      availableListIDs: availableOwners.map(\.listID),
+                      inboxListID: ListOwner.inboxListID,
+                      isBrowserProduct: request.browserProduct != nil) else {
                 unavailable.append(request)
                 continue
             }

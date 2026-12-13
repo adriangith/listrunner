@@ -401,6 +401,32 @@ struct IngredientParserTests {
         check(BrowserParser.destination(for: knownColes, in: [destInbox, destColes])?.id == destColes.id
               && BrowserParser.destination(for: knownBunnings, in: [destInbox, destColes]) == nil,
               "a disabled known store has no destination to suggest")
+        let offInboxID = UUID()
+        let withOffInbox = BrowserParser.effectiveDestinations(
+            [destColes], inboxListID: offInboxID, matchedDestinationID: nil)
+        check(withOffInbox.count == 2 && withOffInbox.last?.id == offInboxID
+              && withOffInbox.last?.name == "Inbox",
+              "an unmatched browser product gains an explicit off-Inbox destination")
+        check(BrowserParser.effectiveDestinations([destColes], inboxListID: offInboxID,
+                                                  matchedDestinationID: destColes.id) == [destColes]
+              && BrowserParser.effectiveDestinations([destInbox], inboxListID: destInbox.id,
+                                                     matchedDestinationID: nil) == [destInbox]
+              && BrowserParser.effectiveDestinations([], inboxListID: nil,
+                                                     matchedDestinationID: nil).isEmpty,
+              "no off-Inbox entry when matched, already offered, or unknown to the snapshot")
+        check(ShareImportDestinationChoice.allowsIngestion(
+                destinationListID: destColes.id, availableListIDs: [destColes.id],
+                inboxListID: offInboxID, isBrowserProduct: false)
+              && ShareImportDestinationChoice.allowsIngestion(
+                destinationListID: offInboxID, availableListIDs: [destColes.id],
+                inboxListID: offInboxID, isBrowserProduct: true)
+              && !ShareImportDestinationChoice.allowsIngestion(
+                destinationListID: offInboxID, availableListIDs: [destColes.id],
+                inboxListID: offInboxID, isBrowserProduct: false)
+              && !ShareImportDestinationChoice.allowsIngestion(
+                destinationListID: destColes.id, availableListIDs: [],
+                inboxListID: offInboxID, isBrowserProduct: true),
+              "only browser products may ingest into an off Inbox; everything else needs an available list")
         // Queue compatibility: older files without browserProduct decode,
         // browser files round-trip, and retargeting preserves the product.
         let legacyJSON = """

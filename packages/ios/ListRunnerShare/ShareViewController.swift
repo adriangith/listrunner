@@ -283,6 +283,27 @@ private struct ShareReviewRoot: View {
         destinations.first { $0.id == destinationID } ?? destinations.first
     }
 
+    // Browser-product destinations: the snapshot destinations plus, when
+    // the page's store has no enabled destination, an explicit Inbox
+    // entry (even while Inbox is off) so the exact link always has a
+    // usable home. Plain-text shares never see the extra entry.
+    private var productDestinations: [ShareImportDestination] {
+        guard browserCandidate != nil else { return destinations }
+        let matchedID = ShareBrowserProductParser.destination(
+            for: matchedKnownStore, in: destinations)?.id
+        return ShareBrowserProductParser.effectiveDestinations(
+            destinations, inboxListID: snapshot?.inboxListID, matchedDestinationID: matchedID)
+    }
+
+    private var selectedProductDestination: ShareImportDestination? {
+        productDestinations.first { $0.id == destinationID } ?? productDestinations.first
+    }
+
+    private func isOffInboxDestination(_ destination: ShareImportDestination) -> Bool {
+        destination.id == snapshot?.inboxListID
+            && !destinations.contains(where: { $0.id == destination.id })
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -295,6 +316,15 @@ private struct ShareReviewRoot: View {
                              ? "Added to \(confirmedName). Open ListRunner to see them."
                              : "Added to \(confirmedName).")
                             .multilineTextAlignment(.center)
+                        if confirmedDestination == nil, browserCandidate != nil {
+                            // Saved to an off Inbox: there is no list to
+                            // open yet, and turning Inbox on stays the
+                            // person's explicit choice in ListRunner.
+                            Text("Turn Inbox on in ListRunner to see it.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
                         if let confirmedDestination, !openFailed {
                             Button {
                                 // The share file was atomically queued in
@@ -322,10 +352,14 @@ private struct ShareReviewRoot: View {
                 } else if !loaded {
                     ProgressView("Reading shared text…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if browserCandidate != nil {
+                    if productDestinations.isEmpty {
+                        message("Open ListRunner and choose a store first.")
+                    } else {
+                        productReview
+                    }
                 } else if destinations.isEmpty {
                     message("Open ListRunner and choose a store first.")
-                } else if browserCandidate != nil {
-                    productReview
                 } else if items.isEmpty {
                     message("No items found in the shared text.")
                 } else {
@@ -340,12 +374,13 @@ private struct ShareReviewRoot: View {
                         Button("Cancel", action: cancel)
                             .accessibilityIdentifier("share-cancel")
                     }
-                    if loaded, confirmedName == nil, !destinations.isEmpty,
+                    if loaded, confirmedName == nil,
+                       !destinations.isEmpty || !productDestinations.isEmpty,
                        browserCandidate != nil || !items.isEmpty {
                         ToolbarItem(placement: .confirmationAction) {
                             if browserCandidate != nil {
                                 Button("Add Item") { addProduct() }
-                                    .disabled(productNameIsEmpty || selectedDestination == nil)
+                                    .disabled(productNameIsEmpty || selectedProductDestination == nil)
                                     .accessibilityIdentifier("share-add-product")
                             } else {
                                 Button(addTitle) { add() }
@@ -420,9 +455,9 @@ private struct ShareReviewRoot: View {
             }
             Section {
                 Picker("Add to", selection: Binding(
-                    get: { selectedDestination?.id ?? destinations[0].id },
+                    get: { selectedProductDestination?.id ?? productDestinations[0].id },
                     set: { destinationID = $0 })) {
-                    ForEach(destinations) { destination in
+                    ForEach(productDestinations) { destination in
                         Text(destination.name).tag(destination.id)
                     }
                 }
@@ -435,16 +470,21 @@ private struct ShareReviewRoot: View {
     /// enabled and chosen, its store is enabled but another list was
     /// picked, its store is registered but off, or the site is unknown.
     private var productNote: String {
+        if let selected = selectedProductDestination, isOffInboxDestination(selected) {
+            let intro = matchedKnownStore.map { "\($0.displayName) is off in ListRunner." }
+                ?? "This site isn't a registered store in ListRunner yet."
+            return intro + " It will save to Inbox with this link kept — turn Inbox on in ListRunner to see it there."
+        }
         guard let known = matchedKnownStore else {
             return "This site isn't a registered store in ListRunner yet. Adding it keeps a plain item with this link — opening it uses your browser."
         }
         guard destinations.contains(where: { $0.storeID == known.storeID }) else {
             return "\(known.displayName) is off in ListRunner. Adding it here keeps a plain item with this link — turn \(known.displayName) on in ListRunner to shop it as a \(known.displayName) product."
         }
-        if selectedDestination?.storeID == known.storeID {
+        if selectedProductDestination?.storeID == known.storeID {
             return "This is a \(known.displayName) product page. It will stay on the \(known.displayName) list and reopen this exact page."
         }
-        return "This is a \(known.displayName) product page. Adding it to \(selectedDestination?.name ?? "another list") keeps the link, but it won't be tied to \(known.displayName) shopping."
+        return "This is a \(known.displayName) product page. Adding it to \(selectedProductDestination?.name ?? "another list") keeps the link, but it won't be tied to \(known.displayName) shopping."
     }
 
     private func message(_ text: String) -> some View {
@@ -516,7 +556,7 @@ private struct ShareReviewRoot: View {
     }
 
     private func addProduct() {
-        guard let candidate = browserCandidate, let destination = selectedDestination,
+        guard let candidate = browserCandidate, let destination = selectedProductDestination,
               let sanitized = ShareBrowserProductParser.sanitizeURL(candidate.urlString)
         else { return }
         let name = productName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -530,8 +570,16 @@ private struct ShareReviewRoot: View {
         guard enqueue(request) else { return }
         groupDefaults?.set(destination.id.uuidString, forKey: "shareImportLastDestination.v1")
         confirmedName = destination.name
-        confirmedDestination = destination
-        UIAccessibility.post(notification: .announcement,
-                             argument: "Added to \(destination.name). Tap Open ListRunner to see it.")
+        if isOffInboxDestination(destination) {
+            // No list to open: Inbox stays off until the person turns
+            // it on in ListRunner (see the confirmation hint).
+            confirmedDestination = nil
+            UIAccessibility.post(notification: .announcement,
+                                 argument: "Added to Inbox. Turn Inbox on in ListRunner to see it.")
+        } else {
+            confirmedDestination = destination
+            UIAccessibility.post(notification: .announcement,
+                                 argument: "Added to \(destination.name). Tap Open ListRunner to see it.")
+        }
     }
 }

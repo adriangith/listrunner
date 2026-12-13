@@ -36,11 +36,16 @@ struct ShareImportSnapshot: Codable, Equatable, Sendable {
     /// Every registered store, enabled or not. Optional so a snapshot
     /// written by an older build (destinations only) still decodes.
     var knownStores: [ShareKnownStore]? = nil
+    /// The permanent Inbox list id, published even while Inbox is off so
+    /// a browser product whose store is unavailable can be saved there
+    /// explicitly (see effectiveDestinations). Optional for the same
+    /// backward-compatibility reason as knownStores.
+    var inboxListID: UUID? = nil
 
     init(destinations: [ShareImportDestination], preferredListID: UUID?,
-         knownStores: [ShareKnownStore]? = nil) {
+         knownStores: [ShareKnownStore]? = nil, inboxListID: UUID? = nil) {
         self.destinations = destinations; self.preferredListID = preferredListID
-        self.knownStores = knownStores
+        self.knownStores = knownStores; self.inboxListID = inboxListID
     }
 }
 
@@ -51,6 +56,17 @@ enum ShareImportDestinationChoice {
     static func preferredID(lastAddListID: UUID?, availableListIDs: [UUID]) -> UUID? {
         if let lastAddListID, availableListIDs.contains(lastAddListID) { return lastAddListID }
         return availableListIDs.first
+    }
+
+    /// Whether a queued request may ingest into its destination now.
+    /// Destinations must be currently available, with one explicit
+    /// exception: a browser product the person reviewed against an
+    /// off Inbox saves into Inbox (link kept, no store enabled) instead
+    /// of waiting as unavailable. Plain-text shares keep the old rule.
+    static func allowsIngestion(destinationListID: UUID, availableListIDs: [UUID],
+                                inboxListID: UUID?, isBrowserProduct: Bool) -> Bool {
+        if availableListIDs.contains(destinationListID) { return true }
+        return isBrowserProduct && destinationListID == inboxListID
     }
 
     static func selectedID(destinations: [ShareImportDestination],
@@ -466,6 +482,21 @@ enum ShareBrowserProductParser {
                             in destinations: [ShareImportDestination]) -> ShareImportDestination? {
         guard let knownStore else { return nil }
         return destinations.first { $0.storeID == knownStore.storeID }
+    }
+
+    /// Destinations offered for a browser product. When no enabled
+    /// destination matches the page's store (the store is off or
+    /// unregistered, or nothing is enabled at all) and Inbox is not
+    /// already offered, an explicit Inbox destination is appended so
+    /// the person always has somewhere usable to save the exact link
+    /// without silently enabling any store. Inbox being offered while
+    /// on is the ordinary destination entry, never a duplicate.
+    static func effectiveDestinations(_ destinations: [ShareImportDestination],
+                                      inboxListID: UUID?,
+                                      matchedDestinationID: UUID?) -> [ShareImportDestination] {
+        guard let inboxListID, matchedDestinationID == nil,
+              !destinations.contains(where: { $0.id == inboxListID }) else { return destinations }
+        return destinations + [ShareImportDestination(id: inboxListID, name: "Inbox", rgb: nil)]
     }
 }
 
