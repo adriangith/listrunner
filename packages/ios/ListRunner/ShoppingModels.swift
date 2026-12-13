@@ -53,6 +53,11 @@ final class GroceryItem {
     // Website products stay with the store whose site they were picked on.
     // Older items have no recorded origin and are treated as typed items.
     var originStoreID: String? = nil
+    // Sanitized product-page URL for items shared from a browser (schema
+    // V7). In-app website picks still store no URL and reopen by search;
+    // a browser-shared item carries the exact link the person shared so
+    // it can reopen that page. Like `paprikaReminderID`, it never syncs.
+    var productURL: String? = nil
     var statusRevision: UUID? = nil
     var widgetTickRevision: UUID? = nil
     var widgetPreviousStatusRevision: UUID? = nil

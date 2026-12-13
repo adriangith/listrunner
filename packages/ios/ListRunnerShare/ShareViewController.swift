@@ -1,18 +1,27 @@
+import LinkPresentation
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
 // Share-sheet review for shared text (Paprika grocery shares, Notes, and any
-// other app that shares plain text). Lines are parsed with the app's
+// other app that shares plain text) and for single browser product pages
+// (Safari and other iOS browsers). Text lines are parsed with the app's
 // IngredientParser — the same parser Paprika reminder titles use — and the
-// ticked raw lines are queued for the containing app to ingest. This
-// extension never opens a retailer website or requests Reminders access.
+// ticked raw lines are queued for the containing app to ingest; a product
+// page queues one SharedBrowserProduct instead (see ShareImport.swift for
+// the pure classifier). This extension never opens a retailer website,
+// follows a short link, or requests Reminders access.
 private struct SharePayload {
     var text: String = ""
     /// Indexes into the text's newline-separated lines that are headings
     /// (note titles / Title/Heading/Subheading-styled lines). Their items
     /// start unticked in the review sheet.
     var headingLines: Set<Int> = []
+    /// URL representations (`public.url` / NSURL), in provider order.
+    var urls: [String] = []
+    /// Safari link-metadata title/URL when a provider vends them.
+    var metadataTitle: String?
+    var metadataURL: String?
 }
 
 final class ShareViewController: UIViewController {
@@ -69,13 +78,17 @@ final class ShareViewController: UIViewController {
         var combined = SharePayload()
         for provider in providers {
             guard let payload = await payload(from: provider) else { continue }
+            combined.urls.append(contentsOf: payload.urls)
+            if combined.metadataTitle == nil { combined.metadataTitle = payload.metadataTitle }
+            if combined.metadataURL == nil { combined.metadataURL = payload.metadataURL }
             if !combined.text.isEmpty {
                 combined.text += "\n"
                 let offset = combined.text.components(separatedBy: .newlines).count
                 combined.headingLines.formUnion(payload.headingLines.map { $0 + offset })
                 combined.text += payload.text
             } else {
-                combined = payload
+                combined.text = payload.text
+                combined.headingLines = payload.headingLines
             }
         }
         return combined
@@ -89,6 +102,42 @@ final class ShareViewController: UIViewController {
     // Attributed payloads also contribute heading lines (below); plain
     // payloads use the first-line-title fallback in ShareTextDecoding.
     private func payload(from provider: NSItemProvider) async -> SharePayload? {
+        var result = SharePayload()
+        // URL and Safari link-metadata representations are gathered
+        // alongside (never instead of) the text representations below:
+        // browsers vend title and URL as separate representations of one
+        // provider, and either alone is only half a product share.
+        if provider.canLoadObject(ofClass: NSURL.self),
+           let url: NSURL = await loadItem(NSURL.self, from: provider) {
+            result.urls.append((url as URL).absoluteString)
+        } else if provider.registeredTypeIdentifiers.contains("public.url"),
+                  let data = await loadData("public.url", from: provider),
+                  let string = String(data: data, encoding: .utf8)?
+                      .trimmingCharacters(in: .whitespacesAndNewlines),
+                  !string.isEmpty {
+            result.urls.append(string)
+        }
+        if provider.canLoadObject(ofClass: LPLinkMetadata.self),
+           let metadata: LPLinkMetadata = await loadItem(LPLinkMetadata.self, from: provider) {
+            result.metadataTitle = metadata.title
+            result.metadataURL = (metadata.url ?? metadata.originalURL)?.absoluteString
+        }
+        if let text = await textPayload(from: provider) {
+            result.text = text.text
+            result.headingLines = text.headingLines
+        }
+        if result.text.isEmpty, result.urls.isEmpty,
+           result.metadataTitle == nil, result.metadataURL == nil {
+            return nil
+        }
+        return result
+    }
+
+    // The text representations, in their established priority order (see
+    // the representation-order note on `payload(from:)`). A URL-only
+    // provider no longer falls through to "URL string as text" here —
+    // the URL reaches the classifier through `urls` instead.
+    private func textPayload(from provider: NSItemProvider) async -> SharePayload? {
         if provider.canLoadObject(ofClass: NSString.self),
            let string: NSString = await loadItem(NSString.self, from: provider),
            let readable = ShareTextDecoding.readableText(string as String) {
@@ -121,12 +170,6 @@ final class ShareViewController: UIViewController {
         if let attributed: NSAttributedString = await loadItem(NSAttributedString.self, from: provider),
            let readable = ShareTextDecoding.readableText(attributed.string) {
             return SharePayload(text: readable, headingLines: headingLines(in: attributed))
-        }
-        if provider.canLoadObject(ofClass: NSURL.self),
-           let url: NSURL = await loadItem(NSURL.self, from: provider),
-           let readable = ShareTextDecoding.readableText((url as URL).absoluteString) {
-            return SharePayload(text: readable,
-                                headingLines: ShareTextDecoding.plainTextHeadingLines(in: readable))
         }
         return nil
     }
@@ -222,6 +265,12 @@ private struct ShareReviewRoot: View {
 
     @State private var items: [ShareTextItem] = []
     @State private var ticked: Set<Int> = []
+    /// Non-nil when the share classified as one browser product page;
+    /// the review then edits this product instead of text lines.
+    @State private var browserCandidate: ShareBrowserProductCandidate?
+    @State private var matchedKnownStore: ShareKnownStore?
+    @State private var productName: String = ""
+    @State private var productQuantity: Int = 1
     @State private var destinationID: UUID?
     @State private var loaded = false
     @State private var confirmedName: String?
@@ -274,6 +323,8 @@ private struct ShareReviewRoot: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if destinations.isEmpty {
                     message("Open ListRunner and choose a store first.")
+                } else if browserCandidate != nil {
+                    productReview
                 } else if items.isEmpty {
                     message("No items found in the shared text.")
                 } else {
@@ -288,11 +339,18 @@ private struct ShareReviewRoot: View {
                         Button("Cancel", action: cancel)
                             .accessibilityIdentifier("share-cancel")
                     }
-                    if loaded, confirmedName == nil, !destinations.isEmpty, !items.isEmpty {
+                    if loaded, confirmedName == nil, !destinations.isEmpty,
+                       browserCandidate != nil || !items.isEmpty {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(addTitle) { add() }
-                                .disabled(ticked.isEmpty || selectedDestination == nil)
-                                .accessibilityIdentifier("share-add-items")
+                            if browserCandidate != nil {
+                                Button("Add Item") { addProduct() }
+                                    .disabled(productNameIsEmpty || selectedDestination == nil)
+                                    .accessibilityIdentifier("share-add-product")
+                            } else {
+                                Button(addTitle) { add() }
+                                    .disabled(ticked.isEmpty || selectedDestination == nil)
+                                    .accessibilityIdentifier("share-add-items")
+                            }
                         }
                     }
                 }
@@ -335,6 +393,59 @@ private struct ShareReviewRoot: View {
         }
     }
 
+    private var productNameIsEmpty: Bool {
+        productName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var productReview: some View {
+        List {
+            Section {
+                TextField("Name", text: $productName)
+                    .accessibilityIdentifier("share-product-name")
+                Stepper(value: $productQuantity, in: 1...99) {
+                    Text("Quantity \(productQuantity)")
+                }
+                .accessibilityIdentifier("share-product-quantity")
+                if let candidate = browserCandidate,
+                   let host = ShareBrowserProductParser.host(ofSanitizedURL: candidate.urlString) {
+                    Text(host)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Product")
+            } footer: {
+                Text(productNote)
+            }
+            Section {
+                Picker("Add to", selection: Binding(
+                    get: { selectedDestination?.id ?? destinations[0].id },
+                    set: { destinationID = $0 })) {
+                    ForEach(destinations) { destination in
+                        Text(destination.name).tag(destination.id)
+                    }
+                }
+                .accessibilityIdentifier("share-product-destination-picker")
+            }
+        }
+    }
+
+    /// Honest copy for the three matching cases: the page's store is
+    /// enabled and chosen, its store is enabled but another list was
+    /// picked, its store is registered but off, or the site is unknown.
+    private var productNote: String {
+        guard let known = matchedKnownStore else {
+            return "This site isn't a registered store in ListRunner yet. Adding it keeps a plain item with this link — opening it uses your browser."
+        }
+        guard destinations.contains(where: { $0.storeID == known.storeID }) else {
+            return "\(known.displayName) is off in ListRunner. Adding it here keeps a plain item with this link — turn \(known.displayName) on in ListRunner to shop it as a \(known.displayName) product."
+        }
+        if selectedDestination?.storeID == known.storeID {
+            return "This is a \(known.displayName) product page. It will stay on the \(known.displayName) list and reopen this exact page."
+        }
+        return "This is a \(known.displayName) product page. Adding it to \(selectedDestination?.name ?? "another list") keeps the link, but it won't be tied to \(known.displayName) shopping."
+    }
+
     private func message(_ text: String) -> some View {
         VStack(spacing: 16) {
             Text(text)
@@ -354,6 +465,28 @@ private struct ShareReviewRoot: View {
 
     private func load() async {
         let payload = await loadPayload()
+        let input = ShareBrowserProductInput(text: payload.text, urls: payload.urls,
+                                             metadataTitle: payload.metadataTitle,
+                                             metadataURL: payload.metadataURL)
+        if let candidate = ShareBrowserProductParser.candidate(from: input) {
+            browserCandidate = candidate
+            let host = ShareBrowserProductParser.host(ofSanitizedURL: candidate.urlString) ?? ""
+            let known = ShareBrowserProductParser.knownStore(
+                forHost: host, in: snapshot?.knownStores ?? [])
+            matchedKnownStore = known
+            productName = ShareBrowserProductParser.cleanedTitle(
+                    candidate.title, host: host, matchedStoreName: known?.displayName)
+                ?? ShareBrowserProductParser.editableNameFallback(forSanitizedURL: candidate.urlString)
+                ?? ""
+            let last = groupDefaults?.string(forKey: "shareImportLastDestination.v1")
+                .flatMap(UUID.init(uuidString:))
+            destinationID = ShareBrowserProductParser.destination(for: known, in: destinations)?.id
+                ?? ShareImportDestinationChoice.selectedID(
+                    destinations: destinations, lastShareListID: last,
+                    snapshotPreferredListID: snapshot?.preferredListID)
+            loaded = true
+            return
+        }
         items = ShareTextParser.items(in: payload.text, parser: parser,
                                       headingLines: payload.headingLines)
         ticked = Set(items.indices.filter { items[$0].startsTicked })
@@ -379,5 +512,25 @@ private struct ShareReviewRoot: View {
                              argument: "Added to \(destination.name). Tap Open ListRunner to see them.")
         // Stay open until the person taps Open ListRunner (the intent
         // foregrounds the app on that list) or Done.
+    }
+
+    private func addProduct() {
+        guard let candidate = browserCandidate, let destination = selectedDestination,
+              let sanitized = ShareBrowserProductParser.sanitizeURL(candidate.urlString)
+        else { return }
+        let name = productName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.utf8.count <= 512 else { return }
+        let product = SharedBrowserProduct(name: name, url: sanitized,
+                                           sourceStoreID: matchedKnownStore?.storeID,
+                                           quantity: productQuantity)
+        let request = ShareImportRequest(id: UUID(), createdAt: Date(),
+                                         destinationListID: destination.id, lines: [name],
+                                         browserProduct: product)
+        guard enqueue(request) else { return }
+        groupDefaults?.set(destination.id.uuidString, forKey: "shareImportLastDestination.v1")
+        confirmedName = destination.name
+        confirmedDestination = destination
+        UIAccessibility.post(notification: .announcement,
+                             argument: "Added to \(destination.name). Tap Open ListRunner to see it.")
     }
 }

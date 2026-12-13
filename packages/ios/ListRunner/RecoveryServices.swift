@@ -62,14 +62,29 @@ final class LocalDataController: ObservableObject {
             // "paprika" mimics a Paprika plain-text grocery share; "notes"
             // keeps common list markers for the app-side re-parse to strip.
             if let fixture = ProcessInfo.processInfo.environment["LISTRUNNER_SHARE_IMPORT_FIXTURE"],
-               ["paprika", "notes"].contains(fixture) {
+               ["paprika", "notes", "browser"].contains(fixture) {
                 let base = Date(timeIntervalSince1970: 1_700_000_000)
                 let lines: [String] = fixture == "paprika"
                     ? ["2L milk", "weetbix", "Hoisin Sauce"]
-                    : ["- [ ] 2L milk", "• eggs", "500 g penne pasta"]
+                    : fixture == "browser"
+                        ? ["ShareBrowser Milk 2L"]
+                        : ["- [ ] 2L milk", "• eggs", "500 g penne pasta"]
+                // The browser fixture carries an explicit tracking
+                // parameter so tests prove ingestion stores the sanitized
+                // URL, never the queued string verbatim.
+                let product = fixture == "browser" ? SharedBrowserProduct(
+                    name: "ShareBrowser Milk 2L",
+                    url: "https://www.coles.com.au/product/sharebrowser-milk-1234567?utm_source=fixture",
+                    sourceStoreID: StoreID.coles.rawValue, quantity: 1) : nil
+                let fixtureID = fixture == "paprika"
+                    ? "60000000-0000-4000-8000-000000000001"
+                    : fixture == "browser"
+                        ? "60000000-0000-4000-8000-000000000003"
+                        : "60000000-0000-4000-8000-000000000002"
                 try? controller.shareQueue.enqueue(ShareImportRequest(
-                    id: UUID(uuidString: fixture == "paprika" ? "60000000-0000-4000-8000-000000000001" : "60000000-0000-4000-8000-000000000002")!,
-                    createdAt: base, destinationListID: StoreID.coles.listID, lines: lines))
+                    id: UUID(uuidString: fixtureID)!,
+                    createdAt: base, destinationListID: StoreID.coles.listID, lines: lines,
+                    browserProduct: product))
             }
             // Fake shared-list acceptance for UI tests (step 4): publishes
             // one pending "Sam shared Woolworths" choice without iCloud.

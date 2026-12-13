@@ -327,6 +327,106 @@ struct IngredientParserTests {
         check(queue.pending().isEmpty, "share queue clear removes every pending request")
         try? FileManager.default.removeItem(at: queueDirectory)
 
+        // Browser product shares: pure sanitizer, classifier and matcher.
+        typealias BrowserParser = ShareBrowserProductParser
+        check(BrowserParser.sanitizeURL("https://www.coles.com.au/product/milk-123?utm_source=x&fbclid=y")
+              == "https://www.coles.com.au/product/milk-123",
+              "tracking query parameters are dropped from a shared product URL")
+        check(BrowserParser.sanitizeURL("https://www.amazon.com.au/dp/B012345678/ref=sr_1_1?keywords=milk&qid=9&th=1&psc=1&color_name=Red")
+              == "https://www.amazon.com.au/dp/B012345678?th=1&psc=1&color_name=Red",
+              "Amazon ref path and search-session parameters drop while variant selections stay")
+        check(BrowserParser.sanitizeURL("http://www.bunnings.com.au/example-product_p123456")
+              == "https://www.bunnings.com.au/example-product_p123456",
+              "http product links upgrade to https")
+        check(BrowserParser.sanitizeURL("https://user:pass@www.coles.com.au/product/milk-1") == nil
+              && BrowserParser.sanitizeURL("https://www.coles.com.au:8443/product/milk-1") == nil
+              && BrowserParser.sanitizeURL("listrunner://lists/abc") == nil
+              && BrowserParser.sanitizeURL("https://www.coles.com.au/") == nil,
+              "credentialed, odd-port, non-web and homepage URLs are rejected")
+        check(BrowserParser.sanitizeURL("https://www.coles.com.au/product/milk-1#reviews")
+              == "https://www.coles.com.au/product/milk-1"
+              && BrowserParser.sanitizeURL("https://shop.example/p/abc#/product/abc")
+              == "https://shop.example/p/abc#/product/abc",
+              "tracking fragments drop while SPA route fragments stay")
+        let sanitizedOnce = BrowserParser.sanitizeURL("https://www.99bikes.com.au/products/example-bike?variant=42&utm_medium=x")
+        check(sanitizedOnce == "https://www.99bikes.com.au/products/example-bike?variant=42"
+              && sanitizedOnce.flatMap(BrowserParser.sanitizeURL) == sanitizedOnce,
+              "variant query parameters stay and sanitizing is idempotent")
+        let urlOnly = BrowserParser.candidate(from: ShareBrowserProductInput(
+            text: "", urls: ["https://www.coles.com.au/product/milk-123"]))
+        check(urlOnly?.urlString == "https://www.coles.com.au/product/milk-123" && urlOnly?.title == nil,
+              "a URL-only share classifies as a browser product with no invented title")
+        let titleAndURL = BrowserParser.candidate(from: ShareBrowserProductInput(
+            text: "Full Cream Milk 2L | Coles\nhttps://www.coles.com.au/product/milk-123"))
+        check(titleAndURL?.title == "Full Cream Milk 2L | Coles"
+              && titleAndURL?.urlString == "https://www.coles.com.au/product/milk-123",
+              "title-plus-URL text classifies as one browser product")
+        let separate = BrowserParser.candidate(from: ShareBrowserProductInput(
+            text: "Full Cream Milk 2L",
+            urls: ["https://www.coles.com.au/product/milk-123"],
+            metadataTitle: "Full Cream Milk 2L | Coles",
+            metadataURL: "https://www.coles.com.au/product/milk-123?utm_source=safari"))
+        check(separate?.title == "Full Cream Milk 2L | Coles"
+              && separate?.urlString == "https://www.coles.com.au/product/milk-123",
+              "redundant URL/title/metadata representations collapse to one product")
+        let oneLine = BrowserParser.candidate(from: ShareBrowserProductInput(
+            text: "Full Cream Milk 2L https://www.coles.com.au/product/milk-123"))
+        check(oneLine?.title == "Full Cream Milk 2L" && oneLine?.urlString != nil,
+              "a title and URL on one line classify as one product")
+        check(BrowserParser.candidate(from: ShareBrowserProductInput(
+            text: "milk\neggs\nhttps://www.coles.com.au/product/milk-123")) == nil,
+              "a grocery list containing a link stays a plain-text share")
+        check(BrowserParser.candidate(from: ShareBrowserProductInput(
+            text: "https://www.coles.com.au/product/milk-123",
+            urls: ["https://www.woolworths.com.au/shop/productdetails/9"])) == nil,
+              "two distinct URLs never collapse into one product")
+        check(BrowserParser.candidate(from: ShareBrowserProductInput(
+            text: "challah")) == nil,
+              "ordinary one-line plain text is not a browser product")
+        check(BrowserParser.cleanedTitle("Milk 2L | Coles", host: "www.coles.com.au", matchedStoreName: "Coles") == "Milk 2L"
+              && BrowserParser.cleanedTitle("coles.com.au: Milk 2L", host: "coles.com.au", matchedStoreName: nil) == "Milk 2L",
+              "page titles drop the matched store suffix and a leading host prefix")
+        check(BrowserParser.editableNameFallback(forSanitizedURL: "https://www.bunnings.com.au/example-product_p123456") == "example product"
+              && BrowserParser.editableNameFallback(forSanitizedURL: "https://www.amazon.com.au/dp/B012345678") == nil,
+              "slug fallback names readable product slugs and nothing for bare ASIN paths")
+        let knownColes = ShareKnownStore(storeID: "coles", displayName: "Coles",
+                                         hosts: ["www.coles.com.au", "coles.com.au"])
+        let knownBunnings = ShareKnownStore(storeID: "bunnings", displayName: "Bunnings",
+                                            hosts: ["www.bunnings.com.au"])
+        let destColes = ShareImportDestination(id: UUID(), name: "Coles", rgb: nil, storeID: "coles")
+        let destInbox = ShareImportDestination(id: UUID(), name: "Inbox", rgb: nil)
+        check(BrowserParser.knownStore(forHost: "www.coles.com.au", in: [knownBunnings, knownColes])?.storeID == "coles"
+              && BrowserParser.knownStore(forHost: "amzn.to", in: [knownColes]) == nil,
+              "host matching finds the registered store and leaves short links unknown")
+        check(BrowserParser.destination(for: knownColes, in: [destInbox, destColes])?.id == destColes.id
+              && BrowserParser.destination(for: knownBunnings, in: [destInbox, destColes]) == nil,
+              "a disabled known store has no destination to suggest")
+        // Queue compatibility: older files without browserProduct decode,
+        // browser files round-trip, and retargeting preserves the product.
+        let legacyJSON = """
+        {"id":"60000000-0000-4000-8000-000000000010","createdAt":"2026-12-01T00:00:00Z","destinationListID":"60000000-0000-4000-8000-000000000011","lines":["milk"]}
+        """
+        let legacyDecoder = JSONDecoder(); legacyDecoder.dateDecodingStrategy = .iso8601
+        let legacyRequest = try? legacyDecoder.decode(
+            ShareImportRequest.self, from: Data(legacyJSON.utf8))
+        check(legacyRequest?.lines == ["milk"] && legacyRequest?.browserProduct == nil,
+              "an older queued share file still decodes as a plain-text request")
+        let browserQueue = ShareImportQueue(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShareBrowserQueueTests-\(UUID().uuidString)", isDirectory: true))
+        let browserRequest = ShareImportRequest(
+            id: UUID(), createdAt: Date(timeIntervalSince1970: 30),
+            destinationListID: destColes.id, lines: ["Milk 2L"],
+            browserProduct: SharedBrowserProduct(name: "Milk 2L", url: "https://www.coles.com.au/product/milk-123",
+                                                 sourceStoreID: "coles", quantity: 2))
+        try browserQueue.enqueue(browserRequest)
+        check(browserQueue.pending() == [browserRequest],
+              "a browser product request round-trips through the queue file")
+        try browserQueue.retarget(id: browserRequest.id, to: destInbox.id)
+        check(browserQueue.pending().first?.browserProduct == browserRequest.browserProduct
+              && browserQueue.pending().first?.destinationListID == destInbox.id,
+              "retargeting preserves the browser product payload")
+        browserQueue.clearAll()
+
         // Every bundled name/alias must
         // resolve to that ingredient, not merely survive the unknown-name fallback.
         var aliasChecks = 0

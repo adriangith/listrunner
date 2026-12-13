@@ -16,6 +16,10 @@
 			<dict>
 				<key>NSExtensionActivationSupportsText</key>
 				<true/>
+				<key>NSExtensionActivationSupportsWebURL</key>
+				<true/>
+				<key>NSExtensionActivationSupportsWebPageWithURL</key>
+				<true/>
 			</dict>
 		</dict>
 	</dict>

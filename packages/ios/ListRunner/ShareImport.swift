@@ -10,11 +10,38 @@ struct ShareImportDestination: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let name: String
     let rgb: UInt32?
+    /// Raw registry store id (`StoreID.rawValue`) for store destinations,
+    /// nil for Inbox. Kept as a plain string: this file must stay free of
+    /// store-registry types so the share extension can compile it.
+    var storeID: String? = nil
+
+    init(id: UUID, name: String, rgb: UInt32?, storeID: String? = nil) {
+        self.id = id; self.name = name; self.rgb = rgb; self.storeID = storeID
+    }
+}
+
+/// One registered store the containing app knows about, published so the
+/// share extension can tell "a Coles page, but Coles is off" apart from
+/// "a site ListRunner has never heard of" without registry code of its
+/// own. `hosts` are the store's allowed hosts, lowercased.
+struct ShareKnownStore: Codable, Equatable, Sendable {
+    let storeID: String
+    let displayName: String
+    let hosts: [String]
 }
 
 struct ShareImportSnapshot: Codable, Equatable, Sendable {
     let destinations: [ShareImportDestination]
     let preferredListID: UUID?
+    /// Every registered store, enabled or not. Optional so a snapshot
+    /// written by an older build (destinations only) still decodes.
+    var knownStores: [ShareKnownStore]? = nil
+
+    init(destinations: [ShareImportDestination], preferredListID: UUID?,
+         knownStores: [ShareKnownStore]? = nil) {
+        self.destinations = destinations; self.preferredListID = preferredListID
+        self.knownStores = knownStores
+    }
 }
 
 /// Destination preference, following plan.md: the last share destination,
@@ -188,11 +215,256 @@ enum ShareTextDecoding {
     }
 }
 
+/// One browser-shared product page, as queued by the share extension.
+/// `url` is already sanitized by `ShareBrowserProductParser` (https only,
+/// no credentials, tracking parameters dropped, variant parameters kept).
+/// `sourceStoreID` is the registered store whose hosts matched the URL,
+/// when one did — whether that store is currently enabled or not. The
+/// containing app re-validates all of this at ingestion; the extension
+/// copy is only a suggestion. `lines` on the enclosing request carries
+/// the reviewed name as a plain-text fallback, so an older build that
+/// cannot read `browserProduct` still adds the named item.
+struct SharedBrowserProduct: Codable, Equatable, Sendable {
+    var name: String
+    var url: String
+    var sourceStoreID: String?
+    var quantity: Int?
+
+    init(name: String, url: String, sourceStoreID: String? = nil, quantity: Int? = nil) {
+        self.name = name; self.url = url; self.sourceStoreID = sourceStoreID
+        self.quantity = quantity
+    }
+}
+
 struct ShareImportRequest: Codable, Equatable, Sendable {
     let id: UUID
     let createdAt: Date
     let destinationListID: UUID
     let lines: [String]
+    /// Nil for plain-text shares (every request written before browser
+    /// products existed decodes as nil) and for text fallback.
+    var browserProduct: SharedBrowserProduct? = nil
+
+    init(id: UUID, createdAt: Date, destinationListID: UUID, lines: [String],
+         browserProduct: SharedBrowserProduct? = nil) {
+        self.id = id; self.createdAt = createdAt
+        self.destinationListID = destinationListID; self.lines = lines
+        self.browserProduct = browserProduct
+    }
+}
+
+/// Everything the extension could learn about one share without opening
+/// anything: text representations, URL representations, and Safari's
+/// link metadata when a provider vends it. No networking ever happens
+/// here — a short link stays a short link until the person opens it.
+struct ShareBrowserProductInput: Equatable, Sendable {
+    var text: String = ""
+    var urls: [String] = []
+    var metadataTitle: String?
+    var metadataURL: String?
+}
+
+/// One sanitized product URL plus the raw page title that came with it
+/// (cleaned, but before any store-name suffix stripping).
+struct ShareBrowserProductCandidate: Equatable, Sendable {
+    var title: String?
+    var urlString: String
+}
+
+/// Pure classification and URL handling for browser shares. A share is a
+/// browser product only when it resolves to exactly one sanitized URL
+/// and no list text beyond an optional title line — anything else keeps
+/// the plain-text Paprika/Notes/OurGroceries behaviour untouched.
+enum ShareBrowserProductParser {
+    static func candidate(from input: ShareBrowserProductInput) -> ShareBrowserProductCandidate? {
+        var rawURLs = input.urls
+        if let metadataURL = input.metadataURL { rawURLs.append(metadataURL) }
+        var titleLines: [String] = []
+        for rawLine in input.text.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { continue }
+            if sanitizeURL(line) != nil {
+                rawURLs.append(line)
+                continue
+            }
+            // A title and its URL on one line ("Title https://…"), as
+            // some browsers share them. Only the final token is tried.
+            if let split = line.lastIndex(where: { $0 == " " || $0 == "\t" }),
+               sanitizeURL(String(line[line.index(after: split)...])) != nil {
+                rawURLs.append(String(line[line.index(after: split)...]))
+                titleLines.append(String(line[..<split]))
+                continue
+            }
+            titleLines.append(line)
+        }
+        var distinct: [String] = []
+        for raw in rawURLs {
+            guard let sanitized = sanitizeURL(raw), !distinct.contains(sanitized) else { continue }
+            distinct.append(sanitized)
+        }
+        guard distinct.count == 1, let urlString = distinct.first else { return nil }
+        // More than one non-URL text line means this is a list or a note
+        // that happens to contain a link, not a single product page.
+        guard titleLines.count <= 1 else { return nil }
+        let host = host(ofSanitizedURL: urlString)
+        let title = cleanedTitle(input.metadataTitle, host: host, matchedStoreName: nil)
+            ?? cleanedTitle(titleLines.first, host: host, matchedStoreName: nil)
+        return ShareBrowserProductCandidate(title: title, urlString: urlString)
+    }
+
+    /// The https URL to keep, or nil when `raw` is not a safe product
+    /// link. Rules: http is upgraded to https; credentials, non-443
+    /// ports, whitespace/control characters and paths that are only "/"
+    /// are rejected; known tracking/session query parameters and Amazon
+    /// `ref=` path segments are dropped; every other query parameter
+    /// (size/colour/variant selections) is kept verbatim and in order;
+    /// a fragment is kept only when it is a SPA-style "/route".
+    /// Idempotent: sanitizing a sanitized URL returns it unchanged.
+    static func sanitizeURL(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 2048 else { return nil }
+        for scalar in trimmed.unicodeScalars {
+            if scalar.value == 0xFFFD || scalar.value < 32 || (127...159).contains(scalar.value) {
+                return nil
+            }
+        }
+        guard !trimmed.contains(where: { $0 == " " || $0 == "\t" }) else { return nil }
+        guard var components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              components.user == nil, components.password == nil,
+              components.port == nil || components.port == 443,
+              let host = components.host?.lowercased(), !host.isEmpty else { return nil }
+        var path = components.percentEncodedPath
+        guard !path.isEmpty, path != "/" else { return nil }
+        // Amazon appends "/ref=…" (and similar) after the product path;
+        // it identifies the search session, not the product.
+        path = "/" + path.split(separator: "/", omittingEmptySubsequences: false)
+            .filter { !$0.lowercased().hasPrefix("ref=") }
+            .joined(separator: "/")
+        guard !path.isEmpty, path != "/" else { return nil }
+        var keptQuery: [String] = []
+        if let query = components.percentEncodedQuery, !query.isEmpty {
+            for item in query.split(separator: "&", omittingEmptySubsequences: false) {
+                guard !item.isEmpty else { continue }
+                let namePart = item.split(separator: "=", maxSplits: 1).first.map(String.init) ?? String(item)
+                let name = (namePart.removingPercentEncoding ?? namePart).lowercased()
+                if isTrackingParameter(name) { continue }
+                keptQuery.append(String(item))
+            }
+        }
+        components.scheme = "https"
+        components.host = host
+        components.port = nil
+        components.user = nil
+        components.password = nil
+        components.percentEncodedPath = path
+        components.percentEncodedQuery = keptQuery.isEmpty ? nil : keptQuery.joined(separator: "&")
+        if let fragment = components.percentEncodedFragment, fragment.hasPrefix("/") {
+            components.percentEncodedFragment = fragment
+        } else {
+            components.percentEncodedFragment = nil
+        }
+        guard let result = components.url?.absoluteString, result.count <= 2048 else { return nil }
+        return result
+    }
+
+    private static func isTrackingParameter(_ name: String) -> Bool {
+        if name.hasPrefix("utm_") || name.hasPrefix("pk_") { return true }
+        return trackingParameters.contains(name)
+    }
+
+    private static let trackingParameters: Set<String> = [
+        "fbclid", "gclid", "dclid", "msclkid", "yclid", "mc_cid", "mc_eid",
+        "igshid", "_gl", "_ga", "_gac",
+        // Amazon search-session and affiliate parameters; variant picks
+        // such as th/psc/colour/size are deliberately not in this set.
+        "ref", "qid", "sr", "sprefix", "keywords", "kwd", "crid", "ascsubtag",
+        "tag", "linkcode", "pd_rd_r", "pd_rd_w", "pd_rd_wg", "content-id",
+    ]
+
+    static func host(ofSanitizedURL urlString: String) -> String? {
+        URL(string: urlString)?.host?.lowercased()
+    }
+
+    /// A cleaned page title: whitespace collapsed, a leading
+    /// "<host>:" dropped, and a trailing "| <store>" / "– <store>" /
+    /// "- <store>" dropped when the matched store is known. Nil when
+    /// nothing usable remains. The result is only a starting point for
+    /// the editable review field, never an asserted identity.
+    static func cleanedTitle(_ raw: String?, host: String?, matchedStoreName: String?) -> String? {
+        guard let raw else { return nil }
+        var title = raw.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        if let host, !host.isEmpty, title.lowercased().hasPrefix(host.lowercased() + ":") {
+            title = String(title.dropFirst(host.count + 1))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let matchedStoreName, !matchedStoreName.isEmpty {
+            for separator in [" | ", " – ", " — ", " - "] {
+                let suffix = separator + matchedStoreName
+                if title.count > suffix.count,
+                   title.lowercased().hasSuffix(suffix.lowercased()) {
+                    title = String(title.dropLast(suffix.count))
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    break
+                }
+            }
+        }
+        guard !title.isEmpty else { return nil }
+        while title.utf8.count > 512, !title.isEmpty { title.removeLast() }
+        return title.isEmpty ? nil : title
+    }
+
+    /// Editable starting name for a URL-only share: the last meaningful
+    /// path segment (before a trailing "_p<digits>" or ".html"), with
+    /// separators turned into spaces. Pure identifier segments (ASINs,
+    /// numeric ids, "dp", …) yield nil, leaving the field for the person
+    /// to fill in before Add is enabled.
+    static func editableNameFallback(forSanitizedURL urlString: String) -> String? {
+        guard let url = URL(string: urlString), let host = url.host, !host.isEmpty else { return nil }
+        let segments = url.pathComponents
+        var fallback: String?
+        for rawSegment in segments {
+            var segment = rawSegment.trimmingCharacters(in: .whitespacesAndNewlines)
+            if segment.hasSuffix(".html") { segment = String(segment.dropLast(5)) }
+            if segment.hasSuffix(".htm") { segment = String(segment.dropLast(4)) }
+            if let underscore = segment.lastIndex(of: "_"), underscore > segment.startIndex {
+                let tail = segment[segment.index(after: underscore)...]
+                if !tail.isEmpty, tail.allSatisfy({ $0.isNumber }) {
+                    segment = String(segment[..<underscore])
+                }
+            }
+            let lowered = segment.lowercased()
+            if ["dp", "gp", "product", "products", "p", "item", "items", "buy", "shop", ""]
+                .contains(lowered) { continue }
+            if !segment.isEmpty, segment.allSatisfy({ $0.isNumber }) { continue }
+            if segment.count >= 8, segment.allSatisfy({ $0.isUppercase || $0.isNumber }) { continue }
+            let cleaned = segment.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == "+" })
+                .joined(separator: " ")
+                .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            guard cleaned.count >= 3,
+                  cleaned.contains(where: { $0.isLetter }) else { continue }
+            fallback = cleaned
+        }
+        guard var result = fallback else { return nil }
+        while result.utf8.count > 512, !result.isEmpty { result.removeLast() }
+        return result.isEmpty ? nil : result
+    }
+
+    /// The registered store owning `host`, enabled or not.
+    static func knownStore(forHost host: String, in knownStores: [ShareKnownStore]) -> ShareKnownStore? {
+        let needle = host.lowercased()
+        return knownStores.first { store in
+            store.hosts.contains { $0.lowercased() == needle }
+        }
+    }
+
+    /// The enabled destination for a known store, when it is offered.
+    static func destination(for knownStore: ShareKnownStore?,
+                            in destinations: [ShareImportDestination]) -> ShareImportDestination? {
+        guard let knownStore else { return nil }
+        return destinations.first { $0.storeID == knownStore.storeID }
+    }
 }
 
 struct ShareTextItem: Equatable, Sendable {
@@ -404,7 +676,8 @@ struct ShareImportQueue {
     func retarget(id: UUID, to destinationListID: UUID) throws {
         guard let request = pending().first(where: { $0.id == id }) else { return }
         try enqueue(ShareImportRequest(id: request.id, createdAt: request.createdAt,
-                                       destinationListID: destinationListID, lines: request.lines))
+                                       destinationListID: destinationListID, lines: request.lines,
+                                       browserProduct: request.browserProduct))
     }
 
     func clearAll() {

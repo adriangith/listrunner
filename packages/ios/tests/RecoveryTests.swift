@@ -201,6 +201,75 @@ struct RecoveryTests {
         shareQueue.clearAll()
         check(shareQueue.pending().isEmpty, "clearing the share queue removes pending files")
         try? FileManager.default.removeItem(at: shareDirectory)
+        // Browser product ingestion: the reviewed name stays literal,
+        // the URL is re-sanitized, origin is recorded only for the
+        // owning store, and identity is the exact URL — same title at a
+        // different URL (a variant) must not silently merge.
+        let browserData = try ShoppingLists.open(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let browserContext = browserData.mainContext
+        browserContext.autosaveEnabled = false
+        try ShoppingLists.prepare(browserContext, legacySelectedID: nil)
+        let colesDefinition = try StoreDefinition.decodeConfiguration(
+            from: Data(contentsOf: resources.appendingPathComponent("coles.json")))
+        func browserProduct(_ name: String, _ url: String, _ source: String?) -> SharedBrowserProduct {
+            SharedBrowserProduct(name: name, url: url, sourceStoreID: source, quantity: 1)
+        }
+        let milkURL = "https://www.coles.com.au/product/sharebrowser-milk-1234567?utm_source=fixture"
+        let milkRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", milkURL, "coles"), to: .store(.coles),
+            allItems: [], context: browserContext, definition: colesDefinition)
+        check(milkRows?.count == 1 && milkRows?.first?.name == "ShareBrowser Milk, 2L"
+              && milkRows?.first?.searchTerm == "ShareBrowser Milk, 2L"
+              && milkRows?.first?.originStoreID == "coles"
+              && milkRows?.first?.productURL == "https://www.coles.com.au/product/sharebrowser-milk-1234567"
+              && milkRows?.first?.quantityAmount == 1 && milkRows?.first?.status == .pending,
+              "browser product saves literally with the sanitized URL and its owning origin")
+        var browserItems = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        let againRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", "https://www.coles.com.au/product/sharebrowser-milk-1234567", "coles"),
+            to: .store(.coles), allItems: browserItems, context: browserContext, definition: colesDefinition)
+        check(againRows?.first?.id == milkRows?.first?.id && againRows?.first?.quantityAmount == 2,
+              "re-sharing the exact same URL merges quantity instead of duplicating the row")
+        browserItems = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        let variantRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", "https://www.coles.com.au/product/sharebrowser-milk-7654321", "coles"),
+            to: .store(.coles), allItems: browserItems, context: browserContext, definition: colesDefinition)
+        check(variantRows?.count == 1 && variantRows?.first?.id != milkRows?.first?.id
+              && ShoppingLists.orderedItems(in: StoreID.coles.listID, from: try browserContext.fetch(FetchDescriptor<GroceryItem>())).count == 2,
+              "the same title at a different URL stays a separate row")
+        browserItems = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        let wrongStoreRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", milkURL, "coles"), to: .store(.woolworths),
+            allItems: browserItems, context: browserContext, definition: colesDefinition)
+        check(wrongStoreRows?.first?.originStoreID == nil
+              && wrongStoreRows?.first?.productURL == "https://www.coles.com.au/product/sharebrowser-milk-1234567",
+              "a Coles link added to another store keeps the link but gains no Coles origin")
+        let unknownRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Example Widget", "https://www.example.com/product/widget-1", nil),
+            to: .inbox, allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(unknownRows?.first?.originStoreID == nil
+              && unknownRows?.first?.productURL == "https://www.example.com/product/widget-1"
+              && unknownRows?.first?.listIDs == [ListOwner.inboxListID],
+              "an unknown site falls back to a plain item that retains the safe link")
+        check(ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Bad", "https://user:pass@www.coles.com.au/product/x-1", "coles"),
+            to: .store(.coles), allItems: [], context: browserContext, definition: colesDefinition) == nil,
+              "a credentialed queued URL is rejected instead of stored")
+        let dispatched = ShareImportIngestion.ingest(
+            request: ShareImportRequest(id: UUID(), createdAt: Date(timeIntervalSince1970: 40),
+                                        destinationListID: StoreID.coles.listID, lines: ["Dispatched Milk"],
+                                        browserProduct: browserProduct("Dispatched Milk", "https://www.coles.com.au/product/dispatched-9", "coles")),
+            to: .store(.coles), allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, parser: safeParser, definition: colesDefinition)
+        check(dispatched.first?.originStoreID == "coles"
+              && dispatched.first?.productURL == "https://www.coles.com.au/product/dispatched-9",
+              "request dispatch ingests browser products with their validated origin")
+        try browserContext.save()
+        let persistedBrowser = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        check(persistedBrowser.contains { $0.productURL == "https://www.coles.com.au/product/dispatched-9" }
+              && persistedBrowser.contains { $0.productURL == "https://www.example.com/product/widget-1" },
+              "browser product URLs persist through save")
         let manualNames = ["500 g penne pasta", "Firm tofu thinly sliced", "2 eggs"]
         let manualRows = ShoppingLists.stageAdd(ParsedGrocery.productEntries(in: manualNames.joined(separator: "; ")),
                                                 to: .coles, allItems: [otherStoreItem], context: addContext)
@@ -2467,6 +2536,38 @@ struct RecoveryTests {
             let resetCount = try repair.container!.mainContext.fetchCount(FetchDescriptor<GroceryItem>())
             let privateAfterReset = try Data(contentsOf: originalURL)
             check(resetCount == 0 && privateAfterReset == privateBefore, "confirmed reset does not restore or delete the retained private copy")
+        }
+
+        do {
+            // V6 -> V7: a store written by the shipped V6 schema opens
+            // under the current schema, keeps its row, and the new
+            // productURL starts nil and persists when set.
+            let v6URL = root.appendingPathComponent("v6-store.store")
+            let itemID = UUID()
+            do {
+                let v6 = try ModelContainer(
+                    for: Schema(versionedSchema: ShoppingSchemaV6.self),
+                    configurations: ModelConfiguration(url: v6URL, cloudKitDatabase: .none))
+                let old = ShoppingSchemaV5.GroceryItem(id: itemID, name: "V6 Milk", position: 0,
+                                                       listID: StoreID.coles.listID)
+                old.originStoreID = "coles"
+                v6.mainContext.insert(old)
+                v6.mainContext.insert(ShoppingSchemaV5.GroceryMembership(
+                    id: UUID(), item: old, listID: StoreID.coles.listID, position: 0))
+                try v6.mainContext.save()
+            }
+            let migrated = try ShoppingLists.open(
+                configuration: ModelConfiguration(url: v6URL, cloudKitDatabase: .none))
+            let rows = try migrated.mainContext.fetch(FetchDescriptor<GroceryItem>())
+            check(rows.count == 1 && rows.first?.name == "V6 Milk" && rows.first?.originStoreID == "coles"
+                  && rows.first?.productURL == nil,
+                  "a V6 store migrates to V7 keeping its items with no product URL")
+            rows.first?.productURL = "https://www.coles.com.au/product/v6-milk-1"
+            try migrated.mainContext.save()
+            let reopened = try migrated.mainContext.fetch(
+                FetchDescriptor<GroceryItem>(predicate: #Predicate { $0.id == itemID }))
+            check(reopened.first?.productURL == "https://www.coles.com.au/product/v6-milk-1",
+                  "a V7 product URL persists on the migrated row")
         }
 
          let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)

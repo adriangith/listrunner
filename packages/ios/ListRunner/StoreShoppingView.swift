@@ -465,7 +465,7 @@ struct StoreShoppingView: View {
             browser.setBrowsingActive(scenePhase == .active)
             if selectedID == nil || !items.contains(where: { $0.id == selectedID }) { selectedID = items.first?.id }
             if let selected {
-                browser.resumeInteraction(itemID: selected.id, searchTerm: selected.searchTerm)
+                browser.resumeInteraction(itemID: selected.id, searchTerm: selected.searchTerm, productURL: validatedProductURL(for: selected))
             } else {
                 browser.loadIfNeeded()
             }
@@ -557,7 +557,7 @@ struct StoreShoppingView: View {
             browser.setBrowsingActive(phase == .active)
             if phase == .active && storeProductDraft == nil && !choosingStoreProduct {
                 if let selected {
-                    browser.resumeInteraction(itemID: selected.id, searchTerm: selected.searchTerm)
+                    browser.resumeInteraction(itemID: selected.id, searchTerm: selected.searchTerm, productURL: validatedProductURL(for: selected))
                 } else {
                     browser.loadIfNeeded()
                 }
@@ -1331,7 +1331,7 @@ struct StoreShoppingView: View {
         secondsRemaining = 3
         if let next = nextPending(after: selectedID) {
             browser.logPreload("Cooldown started; preloading next item")
-            browser.preloadSearch(itemID: next.id, searchTerm: next.searchTerm)
+            browser.preloadSearch(itemID: next.id, searchTerm: next.searchTerm, productURL: validatedProductURL(for: next))
         } else {
             browser.logPreload("Cooldown started; no pending item to preload")
         }
@@ -1415,6 +1415,15 @@ struct StoreShoppingView: View {
         }
     }
 
+    // The exact page for a browser-shared item, only when this store's
+    // configuration allows it; otherwise nil and the item searches by name.
+    private func validatedProductURL(for item: GroceryItem) -> URL? {
+        guard let raw = item.productURL,
+              let sanitized = ShareBrowserProductParser.sanitizeURL(raw),
+              let url = URL(string: sanitized), browser.store.allows(url) else { return nil }
+        return url
+    }
+
     private func select(_ item: GroceryItem, recordHistory: Bool = true) {
         // Tapping the active card also returns the rail from a product reveal.
         storeProductRevealID = nil
@@ -1430,7 +1439,7 @@ struct StoreShoppingView: View {
         manuallyPaused = false
         selectedID = item.id
         onSelectionChange(item.id)
-        browser.beginInteraction(itemID: item.id, searchTerm: item.searchTerm)
+        browser.beginInteraction(itemID: item.id, searchTerm: item.searchTerm, productURL: validatedProductURL(for: item))
     }
 
     private func collapse() {
@@ -1793,6 +1802,29 @@ final class StoreBrowser: ObservableObject {
             subject.resumeInteraction(itemID: item, searchTerm: "milk")
             check(subject.webView !== view && subject.interactionEnabled && subject.resumableSearch?.itemID == item,
                   "\(id) rebuilt browser starts fresh")
+            if id == .coles {
+                // Browser-shared products open their exact page, never a
+                // text search, and are not search-preloaded in a hidden
+                // web view. An off-store URL falls back to search.
+                let productURL = URL(string: "https://www.coles.com.au/product/sharebrowser-milk-1234567")!
+                subject.endInteraction()
+                subject.beginInteraction(itemID: item, searchTerm: "milk", productURL: productURL)
+                check(subject.pendingSearchTask != nil && subject.latestRequestedSearchURL == productURL
+                      && subject.latestRequestedSearchURL != subject.store.searchURL(for: "milk"),
+                      "browser-shared product opens its exact page instead of searching")
+                subject.preloadSearch(itemID: item, searchTerm: "milk", productURL: productURL)
+                check(subject.preloadedSearch == nil, "exact-product items are not search-preloaded")
+                for _ in 0..<120 {
+                    if subject.pendingSearchTask == nil && !subject.webView.isLoading { break }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                check(subject.intendedURL == productURL, "exact product page is the intended document")
+                subject.endInteraction()
+                let offStore = URL(string: "https://www.woolworths.com.au/shop/productdetails/123")!
+                subject.beginInteraction(itemID: item, searchTerm: "milk", productURL: offStore)
+                check(subject.latestRequestedSearchURL == subject.store.searchURL(for: "milk"),
+                      "off-store product URL falls back to search")
+            }
             subject.endInteraction()
             subject.webView.stopLoading()
         }
@@ -3406,7 +3438,7 @@ final class StoreBrowser: ObservableObject {
         loadStoreURL(store.homepage)
     }
 
-    func beginInteraction(itemID: UUID, searchTerm: String) {
+    func beginInteraction(itemID: UUID, searchTerm: String, productURL: URL? = nil) {
         guard canPresentStore, storeRecovery == nil else { return }
         guard !needsIdleBrowserRebuild || browsingActive else { return }
         prepareIdleBrowserIfNeeded()
@@ -3426,6 +3458,30 @@ final class StoreBrowser: ObservableObject {
         applyCartDetectionTestFixture()
         updateIsolatedContext()
         let effectiveTerm = effectiveSearchTerm(searchTerm)
+        // A browser-shared product reopens its exact page instead of
+        // running a text search — but only on a URL this store's own
+        // configuration allows. Anything else falls through to search.
+        if let productURL, store.allows(productURL) {
+            cancelPreload()
+            pendingSearchTask?.cancel()
+            let requestID = UUID()
+            searchRequestID = requestID
+            let generation = namingGeneration
+            latestRequestedSearchURL = productURL
+            searchUnavailable = false
+            hasLoaded = true
+            resultsScrollRequestAllowed = false
+            let delay = max(0.5, navigationPacing.delay(at: ProcessInfo.processInfo.systemUptime))
+            pendingSearchTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard let self, !Task.isCancelled, self.searchRequestID == requestID,
+                      self.namingGeneration == generation else { return }
+                self.pendingSearchTask = nil
+                guard !self.siteVerificationRequired else { return }
+                self.loadStoreURL(productURL, scrollResults: false)
+            }
+            return
+        }
         if let preload = preloadedSearch, preloadedSearchReady,
             preload.itemID == itemID, preload.term == searchTerm,
             preload.effectiveTerm == effectiveTerm, preload.namingGeneration == namingGeneration,
@@ -3460,9 +3516,16 @@ final class StoreBrowser: ObservableObject {
         search(for: searchTerm)
     }
 
-    func preloadSearch(itemID: UUID, searchTerm: String) {
+    func preloadSearch(itemID: UUID, searchTerm: String, productURL: URL? = nil) {
         guard !isLiveWebsiteProbe else { return }
         cancelPreload()
+        // Exact-product items open their page on selection; preloading a
+        // text search for them would navigate a hidden web view to a
+        // page nobody asked to see.
+        if let productURL, store.allows(productURL) {
+            logPreload("Skipped: exact product page opens on selection")
+            return
+        }
         guard canPresentStore, storeRecovery == nil, !siteVerificationRequired else {
             logPreload("Skipped: store is unavailable or verification is active")
             return
@@ -3485,7 +3548,7 @@ final class StoreBrowser: ObservableObject {
                       self.scheduledPreload?.term == searchTerm else { return }
                 self.pendingPreloadTask = nil
                 self.scheduledPreload = nil
-                self.preloadSearch(itemID: itemID, searchTerm: searchTerm)
+                self.preloadSearch(itemID: itemID, searchTerm: searchTerm, productURL: productURL)
             }
             return
         }
@@ -3548,13 +3611,13 @@ final class StoreBrowser: ObservableObject {
         preload.view.configuration.userContentController.removeAllUserScripts()
     }
 
-    func resumeInteraction(itemID: UUID, searchTerm: String) {
+    func resumeInteraction(itemID: UUID, searchTerm: String, productURL: URL? = nil) {
         guard canPresentStore, storeRecovery == nil else { return }
         if needsIdleBrowserRebuild || !hasLoaded
             || resumableSearch?.itemID != itemID
             || resumableSearch?.term != searchTerm
             || resumableSearch?.namingGeneration != namingGeneration {
-            beginInteraction(itemID: itemID, searchTerm: searchTerm)
+            beginInteraction(itemID: itemID, searchTerm: searchTerm, productURL: productURL)
             return
         }
         self.itemID = itemID

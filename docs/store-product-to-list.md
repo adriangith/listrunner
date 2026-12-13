@@ -122,7 +122,11 @@ Preserve the active card, page, history and website scroll position; only the ca
 rail reveals the successfully saved product. Reuse store-local
 duplicate merging, save-before-side-effects and store-promotion behavior. Do not
 split or ingredient-parse product names containing commas or quantities. Do not
-persist website URLs, prices, account data or image data in the shopping schema.
+persist website URLs, prices, account data or image data in the shopping schema
+for in-app picks. (Browser-shared products are the exception since schema V7:
+the sanitized link the person explicitly shared is stored so the exact page
+can reopen — see `plan.md` → Browser share-sheet product import. Prices,
+account data and image data are still never stored.)
 
 ## Data and safety
 

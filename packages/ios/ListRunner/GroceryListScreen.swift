@@ -231,7 +231,8 @@ struct ShoppingRootScreen: View {
             // explicit launch argument that is never saved in the scheme;
             // Release builds contain none of this.
             .onAppear {
-                if ProcessInfo.processInfo.arguments.contains("--share-open-proof") {
+                if ProcessInfo.processInfo.arguments.contains("--share-open-proof")
+                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-product") {
                     showingShareProof = true
                 }
             }
@@ -289,9 +290,17 @@ struct ShoppingRootScreen: View {
         shareImports.publishDestinations(ShareImportSnapshot(
             destinations: owners.map { owner in
                 let widget = widgetDescriptor(for: owner)
-                return ShareImportDestination(id: widget.id, name: widget.name, rgb: widget.rgb)
+                return ShareImportDestination(id: widget.id, name: widget.name, rgb: widget.rgb,
+                                              storeID: owner.store?.rawValue)
             },
-            preferredListID: preferred?.listID))
+            preferredListID: preferred?.listID,
+            // Registered-store hosts for browser-share matching, including
+            // stores that are currently off. New stores registered by the
+            // catalogue join automatically — no extension change needed.
+            knownStores: sessions.definitions.map { definition in
+                ShareKnownStore(storeID: definition.id.rawValue, displayName: definition.displayName,
+                                hosts: definition.allowedHosts.map { $0.lowercased() })
+            }))
     }
 
     // Drain the share queue through the manual-add path. A file is deleted
@@ -313,13 +322,27 @@ struct ShoppingRootScreen: View {
                 unavailable.append(request)
                 continue
             }
-            let entries = ShareTextParser.entries(fromLines: request.lines, parser: .application)
-            guard !entries.isEmpty else {
-                queue.remove(id: request.id)
-                continue
+            // Browser products keep their exact link and (only when the
+            // destination store really owns the URL) their store origin;
+            // an unusable queued product falls back to its plain-text
+            // name line through the ordinary text path below.
+            let promoted: [GroceryItem]
+            if let product = request.browserProduct,
+               let browserPromoted = ShareImportIngestion.ingestBrowserProduct(
+                   product, to: owner, allItems: allItems, context: modelContext,
+                   definition: owner.store.flatMap { store in
+                       sessions.definitions.first { $0.id == store }
+                   }) {
+                promoted = browserPromoted
+            } else {
+                let entries = ShareTextParser.entries(fromLines: request.lines, parser: .application)
+                guard !entries.isEmpty else {
+                    queue.remove(id: request.id)
+                    continue
+                }
+                promoted = ShareImportIngestion.ingest(entries: entries, to: owner,
+                                                         allItems: allItems, context: modelContext)
             }
-            let promoted = ShareImportIngestion.ingest(entries: entries, to: owner,
-                                                        allItems: allItems, context: modelContext)
             do {
                 try saveShoppingContext(modelContext)
             } catch {
@@ -470,7 +493,16 @@ struct ShoppingRootScreen: View {
 // way Paprika/Notes do, with plain-text token lines.
 private struct ShareProofActivityView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: ["shareopenmilk\nshareopeneggs"],
+        // --share-open-proof-product shares a page title plus its URL as
+        // two activity items, the way a browser's share sheet vends them
+        // (the presenting host is still ListRunner itself, not Safari —
+        // see ShareOpenButtonTests). The extension is exercised for real.
+        if ProcessInfo.processInfo.arguments.contains("--share-open-proof-product"),
+           let url = URL(string: "https://www.coles.com.au/product/share-browser-milk-1234567?utm_source=proof") {
+            return UIActivityViewController(activityItems: ["Share Browser Milk 2L | Coles", url],
+                                            applicationActivities: nil)
+        }
+        return UIActivityViewController(activityItems: ["shareopenmilk\nshareopeneggs"],
                                  applicationActivities: nil)
     }
 
@@ -4880,6 +4912,20 @@ private struct ItemEditorSheet: View {
                             Text("Ticking a store adds it to that list; unticking removes it from there. An item is in Inbox on its own, or on one or more stores.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
+                    }
+                }
+                if let productURL = item.productURL,
+                   let sanitized = ShareBrowserProductParser.sanitizeURL(productURL),
+                   let url = URL(string: sanitized) {
+                    Section {
+                        Button {
+                            UIApplication.shared.open(url)
+                        } label: {
+                            Label("Open product page", systemImage: "arrow.up.forward.app")
+                        }
+                        .accessibilityIdentifier("item-open-product-page")
+                    } footer: {
+                        Text("Opens the shared product page in your browser. It does not change any store cart.")
                     }
                 }
                 Section {

@@ -19,6 +19,9 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertTrue(self.info["NSRemindersFullAccessUsageDescription"])
 
     def test_share_extension_accepts_text_only(self):
+        # Text stays for Paprika/Notes/OurGroceries; WebURL and
+        # WebPageWithURL add browser product pages (Safari and other
+        # iOS browsers) — no files, images or movies are declared.
         ios = Path(__file__).resolve().parents[1]
         share_info = plistlib.loads((ios / "ListRunnerShare" / "Info.plist").read_bytes())
         extension = share_info["NSExtension"]
@@ -27,7 +30,11 @@ class ReleaseMetadataTests(unittest.TestCase):
             extension["NSExtensionPrincipalClass"], "$(PRODUCT_MODULE_NAME).ShareViewController")
         rule = extension["NSExtensionAttributes"]["NSExtensionActivationRule"]
         self.assertTrue(rule["NSExtensionActivationSupportsText"])
-        self.assertEqual(set(rule), {"NSExtensionActivationSupportsText"})
+        self.assertTrue(rule["NSExtensionActivationSupportsWebURL"])
+        self.assertTrue(rule["NSExtensionActivationSupportsWebPageWithURL"])
+        self.assertEqual(set(rule), {"NSExtensionActivationSupportsText",
+                                     "NSExtensionActivationSupportsWebURL",
+                                     "NSExtensionActivationSupportsWebPageWithURL"})
 
     def test_every_model_configuration_disables_cloudkit_mirroring(self):
         # Lead guard: SwiftData must never start its own CloudKit mirroring

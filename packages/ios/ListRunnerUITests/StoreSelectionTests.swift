@@ -470,7 +470,8 @@ final class StoreSelectionTests: XCTestCase {
             app.launchEnvironment["LISTRUNNER_PAPRIKA_TEST_FIXTURE"] = "enabled"
         }
         if name.contains("ShareImport") {
-            app.launchEnvironment["LISTRUNNER_SHARE_IMPORT_FIXTURE"] = name.contains("Notes") ? "notes" : "paprika"
+            app.launchEnvironment["LISTRUNNER_SHARE_IMPORT_FIXTURE"] =
+                name.contains("BrowserProduct") ? "browser" : name.contains("Notes") ? "notes" : "paprika"
         }
         if name.contains("FakeSharedListAcceptance") {
             app.launchEnvironment["LISTRUNNER_FAKE_SHARE_ACCEPTANCE"] = "1"
@@ -5990,6 +5991,34 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "milk, quantity 2 l")).count, 1)
     }
 
+    // Browser-product fixture share: the seeded queue request carries a
+    // SharedBrowserProduct (with a tracking parameter that ingestion must
+    // strip). The item must land literally on Coles, survive a relaunch
+    // exactly once, and tapping it must open the Coles shopping sheet —
+    // the exact-page path exercised in-process by
+    // testStoreResumeBrowserChecks. Fixture pages only; no retailer contact.
+    func testShareImportBrowserProductAddsExactItemToColes() {
+        let item = row("ShareBrowser Milk 2L", status: "Pending")
+        XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
+        let matching = app.buttons.matching(NSPredicate(
+            format: "label CONTAINS[cd] %@ AND label CONTAINS[cd] %@", "ShareBrowser Milk 2L", "Pending"))
+        XCTAssertEqual(matching.count, 1)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Browser share import"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        // The queue file was consumed: a relaunch must not add it again.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(row("ShareBrowser Milk 2L", status: "Pending").waitForExistence(timeout: 5))
+        XCTAssertEqual(matching.count, 1)
+        // Tapping the row opens this item in the Coles shopping sheet.
+        row("ShareBrowser Milk 2L", status: "Pending").tap()
+        XCTAssertTrue(app.otherElements["selected-shopping-card"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.webViews.staticTexts["Store browsing fixture"].waitUntilExists(timeout: 10), app.debugDescription)
+        dismissStoreSheet()
+    }
+
     func testNotesShareImportStripsMarkersAndAddsItemsToColes() {
         XCTAssertTrue(row("milk", status: "Pending").waitForExistence(timeout: 10))
         XCTAssertTrue(row("eggs", status: "Pending").exists)
@@ -6314,6 +6343,106 @@ final class ShareOpenButtonTests: XCTestCase {
         }
         let opened = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         opened.name = "ListRunner opened on destination list"
+        opened.lifetime = .keepAlways
+        add(opened)
+    }
+
+    // Browser product proof: the DEBUG presenter shares a page title plus
+    // its URL (the representations a browser vends) through the real
+    // system share sheet. The real extension must show the single-product
+    // review with the store suffix stripped from the editable name, Add
+    // must queue the product, and Open must land on the Coles list with
+    // the item ingested. The presenting host is ListRunner itself, not
+    // Safari — the simulator cannot drive Safari's share sheet here, so
+    // Safari/Chrome on a device remain manual checks (see VALIDATION.md).
+    func testShareSheetBrowserProductOpensDestinationList() {
+        app.launch()
+        if app.buttons["welcome-choose-store"].waitForExistence(timeout: 5) {
+            app.buttons["welcome-choose-store"].tap()
+            let table = app.tables["manage-stores-table"]
+            XCTAssertTrue(table.waitForExistence(timeout: 5), app.debugDescription)
+            let row = app.descendants(matching: .any)["manage-store-coles"].firstMatch
+            for _ in 0..<6 where !row.isHittable { table.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+            row.tap()
+            let enable = app.buttons["welcome-enable-store"]
+            XCTAssertTrue(enable.waitForExistence(timeout: 5), app.debugDescription)
+            enable.tap()
+        }
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+
+        let host: XCUIApplication = app
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func sheetElement(label: String) -> XCUIElement {
+            let apps = [host, springboard]
+            let candidates = apps.map {
+                $0.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+            }
+            return candidates.first(where: { $0.exists }) ?? candidates[0]
+        }
+        func listrunnerButton() -> XCUIElement { sheetElement(label: "ListRunner") }
+        app.launchArguments = ["--share-open-proof-product"]
+        app.launch()
+        var listrunner = listrunnerButton()
+        if !listrunner.waitForExistence(timeout: 8) {
+            let moreApps = sheetElement(label: "More")
+            XCTAssertTrue(moreApps.waitForExistence(timeout: 10), "Share sheet More missing\n\(host.debugDescription)\n\(springboard.debugDescription)")
+            moreApps.tap()
+            for _ in 0..<6 where !listrunner.exists {
+                for sheetApp in [host, springboard] {
+                    let rows = sheetApp.collectionViews.allElementsBoundByIndex
+                        .filter { $0.isHittable && $0.frame.minY > 200 }
+                    if let row = rows.last { row.swipeUp() }
+                }
+                listrunner = listrunnerButton()
+            }
+        }
+        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)\n\(springboard.debugDescription)")
+        listrunner.tap()
+
+        func element(_ identifier: String) -> XCUIElement {
+            let shareExt = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+            let inExt = shareExt.descendants(matching: .any)[identifier].firstMatch
+            if inExt.waitForExistence(timeout: 15) { return inExt }
+            let inHost = host.descendants(matching: .any)[identifier].firstMatch
+            if inHost.waitForExistence(timeout: 3) { return inHost }
+            return springboard.descendants(matching: .any)[identifier].firstMatch
+        }
+
+        let nameField = element("share-product-name")
+        XCTAssertTrue(nameField.waitForExistence(timeout: 15), "Product name field missing\n\(host.debugDescription)")
+        XCTAssertEqual(nameField.value as? String, "Share Browser Milk 2L",
+                       "Page title should prefill the editable name with the store suffix stripped")
+        let picker = element("share-product-destination-picker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), "Product destination picker missing\n\(host.debugDescription)")
+        let reviewShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        reviewShot.name = "Browser product share review"
+        reviewShot.lifetime = .keepAlways
+        add(reviewShot)
+
+        let addButton = element("share-add-product")
+        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "Product Add button missing\n\(host.debugDescription)")
+        XCTAssertTrue(addButton.isEnabled, "Product Add button disabled (empty name?)")
+        addButton.tap()
+
+        let shareExtApp = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
+        let openCandidates = [shareExtApp, host, springboard].map {
+            $0.descendants(matching: .any).matching(NSPredicate(format: "label == 'Open ListRunner'")).firstMatch
+        }
+        let open = openCandidates.first(where: { $0.waitForExistence(timeout: 15) }) ?? openCandidates[0]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Open ListRunner button missing\n\(host.debugDescription)\n\(shareExtApp.debugDescription)")
+        open.tap()
+
+        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 20),
+                      "App did not come to the foreground after Open\n\(app.debugDescription)")
+        XCTAssertEqual(app.buttons["store-picker"].label, "Coles")
+        let item = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[cd] %@", "Share Browser Milk 2L")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 20),
+                      "Opened Coles list does not show the shared product\n\(app.debugDescription)")
+        let opened = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opened.name = "Browser product opened on destination list"
         opened.lifetime = .keepAlways
         add(opened)
     }
