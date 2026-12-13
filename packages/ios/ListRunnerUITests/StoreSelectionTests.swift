@@ -6834,7 +6834,27 @@ final class ShareOpenButtonTests: XCTestCase {
         editorShot.name = "Hidden Amazon product editor with exact-link button"
         editorShot.lifetime = .keepAlways
         add(editorShot)
-        app.buttons["Cancel"].tap()
+        // Prove the exact saved link, not merely a button: opening it
+        // must land in Safari on the shared sample URL. This is the one
+        // live-navigation step in the suite (simulator Safari attempts
+        // the real amazon.com.au load); every other step is fixture or
+        // system-sheet only, and the assertion is on the URL Safari
+        // shows, not on page content.
+        openPage.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), safari.debugDescription)
+        let asinInAddressBar = safari.textFields
+            .matching(NSPredicate(format: "value CONTAINS[cd] %@", "B01CAADVJO")).firstMatch
+        let hostInTab = safari.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[cd] %@", "amazon.com.au")).firstMatch
+        let urlEvidence = asinInAddressBar.waitForExistence(timeout: 10)
+            || hostInTab.waitForExistence(timeout: 5)
+        XCTAssertTrue(urlEvidence,
+                      "Safari did not show the exact Amazon sample URL\n\(safari.debugDescription)")
+        let safariShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        safariShot.name = "Hidden Amazon product opened in Safari at exact URL"
+        safariShot.lifetime = .keepAlways
+        add(safariShot)
     }
 
 }
