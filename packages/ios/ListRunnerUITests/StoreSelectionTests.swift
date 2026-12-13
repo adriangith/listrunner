@@ -6365,6 +6365,11 @@ final class ShareOpenButtonTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        // Deterministic destination state on the shared simulator: exact
+        // seeding runs on every launch, so AU tests cannot poison later
+        // tests with persisted visible-store state. AU tests override
+        // this value before launching.
+        app.launchEnvironment["LISTRUNNER_SHARE_PROOF_SET_STORES"] = "coles"
     }
 
     override func tearDownWithError() throws { app.terminate() }
@@ -6814,8 +6819,14 @@ final class ShareOpenButtonTests: XCTestCase {
         let confirmation = shareExtApp.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[cd] %@", "Added to Inbox")).firstMatch
         XCTAssertTrue(confirmation.waitForExistence(timeout: 10), "Off-Inbox confirmation missing\n\(shareExtApp.debugDescription)")
-        let done = element("share-done")
-        XCTAssertTrue(done.waitForExistence(timeout: 10), "Done button missing\n\(shareExtApp.debugDescription)")
+        // Done is found by label across the extension/host/SpringBoard
+        // trees (the identifier query missed it in the 89cc5b8 run even
+        // though the confirmation itself was present).
+        let doneCandidates = [shareExtApp, host, springboard].map {
+            $0.descendants(matching: .any).matching(NSPredicate(format: "label == 'Done'")).firstMatch
+        }
+        let done = doneCandidates.first(where: { $0.waitForExistence(timeout: 10) }) ?? doneCandidates[0]
+        XCTAssertTrue(done.exists, "Done button missing\n\(shareExtApp.debugDescription)")
         done.tap()
 
         // Relaunch: the saved item must persist, surface in All items
