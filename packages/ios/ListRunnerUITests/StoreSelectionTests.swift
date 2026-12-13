@@ -6382,31 +6382,45 @@ final class ShareOpenButtonTests: XCTestCase {
         // containers labelled "ListRunner" match by label without being
         // tappable. Drive the actual share cells: tap More, scroll the
         // expanded list, then tap the ListRunner cell.
-        func hittableCell(_ label: String) -> XCUIElement? {
+        // The expanded activity list is not reliably typed as cells
+        // across the host/SpringBoard boundary, so search any hittable
+        // element with the label that is not a full-screen container.
+        func hittableElement(_ label: String) -> XCUIElement? {
             for sheetApp in [host, springboard] {
-                let cells = sheetApp.cells
+                let matches = sheetApp.descendants(matching: .any)
                     .matching(NSPredicate(format: "label == %@", label))
                     .allElementsBoundByIndex
-                if let hit = cells.first(where: { $0.isHittable }) { return hit }
+                if let hit = matches.first(where: {
+                    $0.isHittable && $0.frame.height < 200 && $0.frame.width > 0
+                }) { return hit }
             }
             return nil
         }
         var openedExtension = false
-        for attempt in 0..<14 where !openedExtension {
-            if let cell = hittableCell("ListRunner") {
-                cell.tap()
+        var tappedMore = false
+        for _ in 0..<16 where !openedExtension {
+            if let element = hittableElement("ListRunner") {
+                element.tap()
                 openedExtension = true
                 break
             }
-            if attempt == 0, let more = hittableCell("More") {
+            if !tappedMore, let more = hittableElement("More") {
                 more.tap()
+                tappedMore = true
+                Thread.sleep(forTimeInterval: 1.0)
+                continue
             }
+            // Scroll only the sheet's own activity list, never the
+            // host app's list behind the sheet.
             for sheetApp in [host, springboard] {
-                for view in sheetApp.collectionViews.allElementsBoundByIndex.filter({ $0.isHittable }) {
-                    view.swipeUp()
-                }
-                for view in sheetApp.tables.allElementsBoundByIndex.filter({ $0.isHittable }) {
-                    view.swipeUp()
+                let views = sheetApp.collectionViews
+                    .matching(identifier: "activityCollectionView")
+                    .allElementsBoundByIndex
+                for view in views where view.isHittable { view.swipeUp() }
+                if tappedMore {
+                    for view in sheetApp.tables.allElementsBoundByIndex.filter({ $0.isHittable }) {
+                        view.swipeUp()
+                    }
                 }
             }
             Thread.sleep(forTimeInterval: 0.5)
