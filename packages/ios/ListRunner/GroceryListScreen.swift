@@ -4468,14 +4468,6 @@ private struct ProductEntryEditor: UIViewRepresentable {
         #endif
         coordinator.isDismantled = true
         coordinator.stopObservingListScroll()
-        // A dismantled editor must not keep the keyboard: keystrokes it
-        // still received were published by nobody (guard below), losing
-        // whole segments when a remake landed mid-burst. Resigning here
-        // shrinks that window to the remake itself; the replacement
-        // editor is refocused by synchronizeFocus. isDismantled is
-        // already true, so the resulting didEndEditing cannot flip the
-        // shared isFocused binding off.
-        if view.isFirstResponder { view.resignFirstResponder() }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: EntryTextView, context: Context) -> CGSize? {
@@ -4501,6 +4493,12 @@ private struct ProductEntryEditor: UIViewRepresentable {
         static func diagLog(_ entry: String) {
             diagnosticLog += entry + "\n"
             if diagnosticLog.count > 3200 { diagnosticLog = String(diagnosticLog.suffix(3200)) }
+            // Write-through to Documents/rapid-diag.log: accessibility
+            // labels truncate long values, the Mac driver pulls this file
+            // from the sim app container after the test run.
+            if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                try? diagnosticLog.data(using: .utf8)?.write(to: dir.appendingPathComponent("rapid-diag.log"))
+            }
         }
         static func diagSegment(_ index: Int) -> String {
             let chunk = 400
@@ -4609,7 +4607,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
             if text != "\n" {
                 Self.diagnosticEditCalls += 1
                 Self.diagnosticReceivedCharacters += text.count
-                Self.diagLog("CHG id=\(ObjectIdentifier(textView)) loc=\(range.location) len=\(range.length) repl='\(text)' curLen=\((textView.text as NSString).length) sel=\(textView.selectedRange.location) up=\(ProcessInfo.processInfo.systemUptime)")
+                Self.diagLog("CHG id=\(ObjectIdentifier(textView)) gen=\(generation) loc=\(range.location) len=\(range.length) repl='\(text)' curLen=\((textView.text as NSString).length) sel=\(textView.selectedRange.location) up=\(ProcessInfo.processInfo.systemUptime)")
             }
             #endif
             guard text == "\n", textView.markedTextRange == nil else { return true }
@@ -4620,7 +4618,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             #if DEBUG
             Self.diagnosticPublishes += 1
-            Self.diagLog("PUB id=\(ObjectIdentifier(textView)) dismantled=\(isDismantled) first=\(textView.isFirstResponder) sel=\(textView.selectedRange.location) len=\((textView.text as NSString).length) tail='\(String(textView.text.suffix(44)))' up=\(ProcessInfo.processInfo.systemUptime)")
+            Self.diagLog("PUB id=\(ObjectIdentifier(textView)) gen=\(generation) dismantled=\(isDismantled) first=\(textView.isFirstResponder) sel=\(textView.selectedRange.location) len=\((textView.text as NSString).length) tail='\(String(textView.text.suffix(44)))' up=\(ProcessInfo.processInfo.systemUptime)")
             #endif
             // A dismantled editor must not publish frozen text over the
             // live draft. Identity alone is the wrong guard here, though:
