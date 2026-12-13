@@ -4392,6 +4392,13 @@ private struct ProductEntryEditor: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.isScrollEnabled = false
         view.returnKeyType = .continue
+        // Seed from the binding now: a recycled/remade editor must not sit
+        // empty until updateUIView, where a keystroke landing first could
+        // publish just itself over the restored draft.
+        view.text = text
+        if !text.isEmpty {
+            view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        }
         view.accessibilityIdentifier = accessibilityIdentifier
         view.accessibilityLabel = String(localized: "Type or paste products")
         view.onWindowAttachment = { [weak coordinator = context.coordinator] view in
@@ -4407,9 +4414,25 @@ private struct ProductEntryEditor: UIViewRepresentable {
         focusControl.view = view
         context.coordinator.parent = self
         context.coordinator.observeListScroll(from: view)
-        if view.text != text {
+        // `text` reads the binding at update time, so this is the latest
+        // draft, never a stale render snapshot. Applying it still resets
+        // the selection (UIKit default), which made the next keystrokes
+        // insert at the wrong offset after a remake or external change
+        // (clear on Add, draft restore) and scrambled rapid typing.
+        // A cursor at the end of the old text was typing-appending, so it
+        // stays at the end of the new text; a focused editor's mid-text
+        // cursor is preserved (clamped). Preserving a raw offset instead
+        // stranded the cursor between characters ("scroll" -> "scrol
+        // Navigationl" in testing), and a remade/reused editor's stale
+        // offset must never be preserved — it resumes at the end.
+        if view.text != text, view.markedTextRange == nil {
+            let previousSelection = view.selectedRange
+            let wasAtEnd = previousSelection.location >= (view.text as NSString).length
             view.text = text
             view.invalidateIntrinsicContentSize()
+            let length = (text as NSString).length
+            let location = (wasAtEnd || !view.isFirstResponder) ? length : min(previousSelection.location, length)
+            view.selectedRange = NSRange(location: location, length: 0)
         }
         view.updatePlaceholder()
         context.coordinator.synchronizeFocus(for: view)
@@ -4511,6 +4534,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            // A dismantled editor must not publish frozen text over the
+            // live draft. Identity alone is the wrong guard here, though:
+            // focusControl.view lags a remade editor until its first
+            // updateUIView, so dropping this first responder's publish
+            // would let that update truncate the draft to the binding
+            // from before the remake. Adopt the responder instead; a
+            // view that is not first responder receives no edits.
+            guard !isDismantled else { return }
+            if parent.focusControl.view !== textView, textView.isFirstResponder {
+                parent.focusControl.view = textView
+            }
             parent.text = textView.text
             (textView as? EntryTextView)?.updatePlaceholder()
             textView.invalidateIntrinsicContentSize()
