@@ -3378,7 +3378,7 @@ struct GroceryListScreen: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.environment["LISTRUNNER_REVEAL_TEST_FIXTURE"] == "enabled" {
-                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles)")
+                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles); up=\(ProcessInfo.processInfo.systemUptime); lastMake=\(ProductEntryEditor.Coordinator.diagnosticLastMakeUptime); lastDismantle=\(ProductEntryEditor.Coordinator.diagnosticLastDismantleUptime)")
                     .accessibilityIdentifier("item-reveal-status")
                     .frame(width: 1, height: 1)
                     .opacity(0.01)
@@ -4383,6 +4383,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> EntryTextView {
         #if DEBUG
         Coordinator.diagnosticMakes += 1
+        Coordinator.diagnosticLastMakeUptime = ProcessInfo.processInfo.systemUptime
         #endif
         let view = EntryTextView()
         focusControl.view = view
@@ -4444,6 +4445,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
     static func dismantleUIView(_ view: EntryTextView, coordinator: Coordinator) {
         #if DEBUG
         Coordinator.diagnosticDismantles += 1
+        Coordinator.diagnosticLastDismantleUptime = ProcessInfo.processInfo.systemUptime
         #endif
         coordinator.isDismantled = true
         coordinator.stopObservingListScroll()
@@ -4466,6 +4468,8 @@ private struct ProductEntryEditor: UIViewRepresentable {
         static var diagnosticPublishes = 0
         static var diagnosticMakes = 0
         static var diagnosticDismantles = 0
+        static var diagnosticLastMakeUptime: Double = 0
+        static var diagnosticLastDismantleUptime: Double = 0
         #endif
         var parent: ProductEntryEditor
         var isDismantled = false

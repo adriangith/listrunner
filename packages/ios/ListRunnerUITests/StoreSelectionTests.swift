@@ -4524,6 +4524,26 @@ final class StoreSelectionTests: XCTestCase {
         print("RAPID-DIAG-SETTLED typed='\(expected)' value='\(input.value ?? "nil")' overlay='\(status.label)'")
     }
 
+    // TEMPORARY diagnostic v2: repeat the exact RapidTyping opener bursts
+    // and print counters after each, so loss can be localized per burst.
+    func testFocusedProductEntryRapidTypingDiagnosticScroll() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let status = app.staticTexts["item-reveal-status"]
+        func settlePrint(_ tag: String) {
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in true }, object: input)], timeout: 3)
+            print("RAPID-DIAG-\(tag) value='\(input.value ?? "nil")' overlay='\(status.label)'")
+        }
+        settlePrint("SCROLL0-pre")
+        input.typeText("scroll")
+        settlePrint("SCROLL1")
+        input.typeText("scroll")
+        settlePrint("SCROLL2")
+        input.typeText("Keep navigation draft intact")
+        settlePrint("SCROLL3-long")
+    }
+
     func testFocusedProductEntryRevealsEntireCardAboveShowStore() {
         let input = app.descendants(matching: .any)["grocery-input"]
         let initialEditorY = app.collectionViews.cells.containing(.textView, identifier: "grocery-input").firstMatch.frame.minY
