@@ -1,3 +1,30 @@
+## US Amazon Fresh — scoped-route design gap, not registered (13 December 2026)
+
+Amazon Fresh was **not** registered on this branch. An unregistered
+`/tmp` draft (`/tmp/opencode/us-remaining-drafts/amazonFresh/`, candidate
+homepage `https://www.amazon.com/fresh/`, `requiredPathPrefix "/fresh/"`,
+hosts `www.amazon.com`/`amazon.com`, all capabilities off) records why.
+Concrete gaps before registration is safe alongside generic Amazon US:
+(1) shared-host identity — `DiagnosticEntry.Host` is keyed by exact host
+and cannot hold a second `www.amazon.com` case, so Fresh diagnostics
+would misattribute to generic Amazon (needs host+path attribution or a
+documented shared-attribution decision; named website-data stores remain
+isolated by ID); (2) PR #42 (`feat/share-browser-product`) extension-side
+`knownStore(forHost:)` preselection/source-store matching is host-only
+and first-match, indistinguishable between generic `/dp/` and Fresh
+pages (app-side `definition.allows()` already applies
+`requiredPathPrefix`, so origin fails closed, but the snapshot needs a
+path-aware match); (3) the Fresh search route and product identity are
+unverified — `/fresh/search?k=` is a candidate only, with no honest
+`productSelection` profile or reliance on generic Amazon's dormant
+template; (4) ZIP/store fulfilment scoping vs the BIG W-specific
+setup-prompt pattern is undecided. Generic Amazon (`amazon`) identity,
+hosts, ceilings and hidden state are unchanged; Fresh inherits no
+privileges from it. Full assessment:
+`/tmp/opencode/us-remaining-drafts/amazonFresh/STATUS.md`. Registration
+revisit requires a Mac read-only probe proving route + identity and
+decisions on (1)–(2).
+
 ## US Instacart registration — offline only (13 December 2026)
 
 Instacart (`instacart`, www/bare `instacart.com`) registered as an
