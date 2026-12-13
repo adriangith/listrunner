@@ -6381,25 +6381,44 @@ final class ShareOpenButtonTests: XCTestCase {
             }
             return candidates.first(where: { $0.exists }) ?? candidates[0]
         }
-        func listrunnerButton() -> XCUIElement { sheetElement(label: "ListRunner") }
         app.launchArguments = ["--share-open-proof-product"]
         app.launch()
-        var listrunner = listrunnerButton()
-        if !listrunner.waitForExistence(timeout: 8) {
-            let moreApps = sheetElement(label: "More")
-            XCTAssertTrue(moreApps.waitForExistence(timeout: 10), "Share sheet More missing\n\(host.debugDescription)\n\(springboard.debugDescription)")
-            moreApps.tap()
-            for _ in 0..<6 where !listrunner.exists {
-                for sheetApp in [host, springboard] {
-                    let rows = sheetApp.collectionViews.allElementsBoundByIndex
-                        .filter { $0.isHittable && $0.frame.minY > 200 }
-                    if let row = rows.last { row.swipeUp() }
-                }
-                listrunner = listrunnerButton()
+        // URL shares present the system sheet in a different layout from
+        // text shares, and a full-screen container labelled "ListRunner"
+        // in the host tree matches by label without being tappable. Find
+        // a hittable item (SpringBoard first), expanding/scrolling the
+        // sheet the same way the text proof does.
+        func hittableListRunner() -> XCUIElement? {
+            for sheetApp in [springboard, host] {
+                let matches = sheetApp.descendants(matching: .any)
+                    .matching(NSPredicate(format: "label == 'ListRunner'"))
+                    .allElementsBoundByIndex
+                if let hit = matches.first(where: { $0.isHittable }) { return hit }
             }
+            return nil
         }
-        XCTAssertTrue(listrunner.waitForExistence(timeout: 10), "ListRunner missing from share sheet\n\(host.debugDescription)\n\(springboard.debugDescription)")
-        listrunner.tap()
+        var listrunner: XCUIElement?
+        var tappedMore = false
+        for _ in 0..<12 where listrunner == nil {
+            listrunner = hittableListRunner()
+            if listrunner != nil { break }
+            if !tappedMore {
+                let moreApps = sheetElement(label: "More")
+                if moreApps.exists && moreApps.isHittable {
+                    moreApps.tap()
+                    tappedMore = true
+                }
+            }
+            for sheetApp in [springboard, host] {
+                let rows = sheetApp.collectionViews.allElementsBoundByIndex
+                    .filter { $0.isHittable && $0.frame.minY > 200 }
+                if let row = rows.last { row.swipeUp() }
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        listrunner = listrunner ?? hittableListRunner()
+        XCTAssertNotNil(listrunner, "Hittable ListRunner missing from share sheet\n\(host.debugDescription)\n\(springboard.debugDescription)")
+        listrunner?.tap()
 
         func element(_ identifier: String) -> XCUIElement {
             let shareExt = XCUIApplication(bundleIdentifier: "com.adrianzafir.listrunner.share")
