@@ -3941,7 +3941,8 @@ final class StoreSelectionTests: XCTestCase {
             XCTAssertFalse(manageRow("amazon").exists)
             return
         }
-        app.buttons["Clear Search"].tap()
+        // Enabled branch: the filtered results already show the Amazon brand
+        // row (there is no Clear Search control in this state to tap).
         XCTAssertTrue(manageRow("amazon").waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "manage-store-amazon").count, 1)
         XCTAssertFalse(app.switches["store-visibility-amazonAU"].exists, "Regional websites share a single brand switch")
