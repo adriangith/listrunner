@@ -5457,3 +5457,34 @@ brand is selectable in discovery (AU region; US stays hidden), and the
 bundled `search.fieldSelector` is corrected to `#nav-search-keywords`.
 Cart detection/Undo remain off. Final-head build/bundled/UI verification
 is recorded on PR #43.
+
+### Final-head verification attempts at 5948ba7 / a51962f (16 December 2026)
+
+Job 13 at `5948ba7` (slot-1 lock, load 5.3 at acquire): cloud checks PASS
+(2,116 recovery, 163 sync-model, 32 sync-sidecar), build-for-testing
+SUCCEEDED, bundled resources PASS (37 JSON + 1 JS). UI: 99 Bikes list and
+hidden-stores tests passed; the Amazon AU test failed at its enabled-branch
+`Clear Search` tap (`StoreSelectionTests.swift:3944`, no such control while
+filtered results show the Amazon row), before reaching add/relaunch. That
+test-only fix is `a51962f` (diff vs `5948ba7` limited to
+`StoreSelectionTests.swift`; production code identical).
+
+Job 14 at `a51962f` (build-for-testing + only that Amazon test) did not
+execute any test: between jobs 13 and 14 the Mac's simulator infrastructure
+broke — `simctl boot` reported "Install Failed: Authorisation is required
+to install the packages", the CoreDevice plug-in failed to load
+(`Symbol not found: CoreDevice...deviceNotFound`), and `xcodebuild`
+reported "CoreSimulator is out of date (1174.21.0 older than 1215.3.0).
+Simulator device support disabled." Build exit was 70 (destination
+incompatible: only "My Mac" matched), the sharded runner reported
+0 passed / 0 failed (no tests ran; its exit code reflects only the failed
+count), and no Amazon typed-identity evidence was produced. The simulator
+was shut down and the lock released by the job's cleanup.
+
+Required corrective action before rerunning job 14's scope: Mac admin
+repair of the Xcode/CoreSimulator installation (install the missing
+simulator runtime / repair the CoreDevice plug-in; this needs interactive
+authorisation and was not attempted here). Until then the Amazon AU
+full-flow UI test (add → captured identity → relaunch → US hidden) is
+**unverified at `a51962f`**; everything else at `5948ba7` stands, and
+production code is identical between the two SHAs.
