@@ -109,7 +109,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     }
     var defaultCategory: StoreCategory? {
         switch self {
-        case .coles, .woolworths, .kroger, .morrisons, .newWorld, .ocado, .paknsave, .sainsburys, .tesco, .waitrose, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .safeway:
+        case .coles, .woolworths, .kroger, .morrisons, .newWorld, .ocado, .paknsave, .sainsburys, .tesco, .waitrose, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .safeway, .albertsons, .heb, .instacart:
             .grocery
         case .costco, .costcoUS, .walmart, .asda, .target:
             .groceryHome
@@ -179,7 +179,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ralphs: ["www.ralphs.com", "ralphs.com"]
         case .smiths: ["www.smithsfoodanddrug.com", "smithsfoodanddrug.com"]
         case .frys: ["www.frysfood.com", "frysfood.com"]
-        case .kingSoopers, .albertsons: ["www.kingsoopers.com", "kingsoopers.com"]
+        case .kingSoopers: ["www.kingsoopers.com", "kingsoopers.com"]
         case .safeway: ["www.safeway.com", "safeway.com"]
         case .albertsons: ["www.albertsons.com", "albertsons.com"]
         case .heb: ["www.heb.com", "heb.com"]
@@ -229,7 +229,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ralphs: "ralphs.com"
         case .smiths: "smithsfoodanddrug.com"
         case .frys: "frysfood.com"
-        case .kingSoopers, .heb: "kingsoopers.com"
+        case .kingSoopers: "kingsoopers.com"
         case .safeway: "safeway.com"
         case .albertsons: "albertsons.com"
         case .heb: "heb.com"
@@ -296,7 +296,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ralphs: value = "C2B455AB-95F0-4D13-A442-8C2AFDD6F079"
         case .smiths: value = "9E57D602-BF6C-484E-B01E-DD294A6653B4"
         case .frys: value = "793A82D3-6C80-42C9-99CA-10A265E8974A"
-        case .kingSoopers, .instacart: value = "3A584338-FF67-496A-9065-C83DEC73CA01"
+        case .kingSoopers: value = "3A584338-FF67-496A-9065-C83DEC73CA01"
         case .safeway: value = "8A281848-7B62-4FB7-9869-39FC39A95782"
         case .albertsons: value = "5BBCB558-CE4D-4FD9-8790-07E26C89063E"
         case .heb: value = "C1B77B87-EC73-42F5-B83E-708574F8EFE4"
