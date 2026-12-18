@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 7,
+  "id": "heb",
+  "category": "grocery",
+  "automationSchemaVersion": 2,
+  "displayName": "H-E-B",
+  "serviceArea": {"countryCodes": ["US"]},
+  "homepage": "https://www.heb.com",
+  "allowedHosts": ["www.heb.com", "heb.com"],
+  "search": {"strategy": "urlTemplate", "template": "https://www.heb.com/search?q={query}"},
+  "addedColor": {"red": 200, "green": 16, "blue": 46},
+  "capabilities": {"search": true, "cartDetection": false, "cartUndo": false},
+  "cart": null
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 7,
+  "id": "frys",
+  "category": "grocery",
+  "automationSchemaVersion": 2,
+  "displayName": "Fry’s",
+  "serviceArea": {"countryCodes": ["US"]},
+  "homepage": "https://www.frysfood.com",
+  "allowedHosts": ["www.frysfood.com", "frysfood.com"],
+  "search": {"strategy": "urlTemplate", "template": "https://www.frysfood.com/search?query={query}"},
+  "addedColor": {"red": 0, "green": 75, "blue": 141},
+  "capabilities": {"search": true, "cartDetection": false, "cartUndo": false},
+  "cart": null
+}

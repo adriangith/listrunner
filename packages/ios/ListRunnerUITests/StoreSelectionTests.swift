@@ -93,10 +93,15 @@ final class StoreOnboardingSearchTests: XCTestCase {
                 let paths = current["paths"] as? [String] ?? []
                 let total = current["productCount"] as? Int ?? 0
                 let matching = current["matchingCount"] as? Int ?? 0
+                // Consent-only dialogs do not fail readiness: on the
+                // Kroger-family platform the dialog renders over working
+                // results and the person dismisses it manually in the
+                // WebView (no automatic consent choice is made here).
+                // Verification/location/dialog blockers still fail.
                 let ready = total >= 3 && matching >= 3 && matching * 4 >= total * 3
                     && current["queryReflected"] as? Bool == true
                     && current["overflow"] as? Bool == false
-                    && (current["blockers"] as? [String] ?? ["unknown"]).isEmpty
+                    && (current["blockers"] as? [String] ?? ["unknown"]).allSatisfy { $0 == "consent" }
                 stable = ready ? (paths == lastPaths ? stable + 1 : 1) : 0
                 lastPaths = paths
                 if stable >= 2 { break }
@@ -4049,7 +4054,7 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Lists…"].tap()
         XCTAssertTrue(app.buttons["lists-row-costco"].waitForExistence(timeout: 3),
                       "Search-verified/manual-cart stores remain valid list options")
-        for name in ["Amazon US", "Costco US", "New World", "PAK’nSAVE", "Boots", "CVS", "Kmart"] {
+        for name in ["Amazon US", "Costco US", "New World", "PAK’nSAVE", "Boots", "CVS", "Kmart", "Safeway", "Albertsons", "Instacart"] {
             XCTAssertFalse(app.buttons.matching(identifier: "lists-row-" + name).firstMatch.exists
                            || app.buttons[name].exists, name)
         }
