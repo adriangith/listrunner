@@ -70,6 +70,17 @@ stands and it stays disabled. H-E-B pairs 1–2 passed strictly; its
 failures are broad-term relevance (bananas .12, tomatoes .55) plus
 location dialogs on 4/10 with products rendering behind them.
 
+Final verification at promotion SHA `103071b0fd2e49687f0bf2492f20aa3fbab28b1d`
+(Mac, slot1, USShareSim iOS 27.2): all cloud offline checks PASS
+(incl. 2380 native recovery checks with updated hidden/catalogue
+contracts — 34 verified destinations / 33 brands), TEST BUILD
+SUCCEEDED, bundled verifier PASS (45 JSON + 1 JS), and 4/4 focused UI
+tests passed with zero skips (share exact item, off-Inbox surfaces,
+share-sheet opens destination, move-destinations hides unverified).
+Evidence: `~/listrunner-us-evidence/us-final-verify-20261219T060914`
+on the Mac. No sign-in, live cart, ZIP or identity change was made by
+any verification job; retailer contact was read-only GET search only.
+
 ## Scoped Fresh/Instacart share links — integration branch (13 December 2026)
 
 Branch `feat/us-share-scoped-links` combines PR #42
