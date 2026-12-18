@@ -5488,3 +5488,23 @@ authorisation and was not attempted here). Until then the Amazon AU
 full-flow UI test (add → captured identity → relaunch → US hidden) is
 **unverified at `a51962f`**; everything else at `5948ba7` stands, and
 production code is identical between the two SHAs.
+
+Job 15 rerun at `b5f9e47` (runner zero-execution fix; app/test code
+identical to `08dcd79`): preflight inside the lock passed —
+`xcodebuild -version` reports Xcode 27.3 (27C47) and
+`simctl list runtimes` lists iOS 27.0/27.1/27.2 with no CoreSimulator
+error. The dedicated simulator initially reported an XPC
+`Connection invalid` boot error but was listed Booted, and
+build-for-testing SUCCEEDED. The Amazon test then **executed and
+failed** (1 executed, 0 passed — the fixed runner and the job's
+zero-execution guard both report failure correctly): failure at
+`StoreSelectionTests.swift:1101` in the shared `choose(_:)` helper —
+the scope picker did not appear within 5 s when choosing
+"Amazon AU" after enabling the Amazon brand. The test therefore
+never reached add-item, captured identity, relaunch or US-hidden
+assertions, and no `AMAZON_AU_TYPED` evidence was produced. Machine
+load was high during the run (39.7/43.8/44.3 at release). The Amazon
+AU full-flow UI test remains **unverified**; a rerun (and any
+navigation-timing hardening) is pending a further decision. Lock was
+acquired 15:40:19 and released 15:55:31 AEDT with the simulator shut
+down inside the lock (no booted simulators afterwards).
