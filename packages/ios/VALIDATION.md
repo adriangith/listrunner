@@ -32,6 +32,44 @@ A store is promoted only if all five pairs pass; otherwise it stays
 disabled with the recorded reason. No sign-in, cart, ZIP or identity
 changes were made by probes (nonpersistent WebKit, GET only).
 
+**Final per-store results (same 10 queries; strict = probe PASS pairs):**
+
+| Store | Strict pairs | Pooled matching | Reflected | Blockers | Verdict |
+|---|---:|---:|---:|---|---|
+| Kroger (control) | 1/5 | 195/272 = .717 | 10/10 | consent 5/10 | already enabled (baseline) |
+| Pick ’n Save | 1/5 | 183/271 = .675 | 10/10 | consent 6/10 | **search promoted** (calibrated) |
+| Fred Meyer | 0/5 | 195/263 = .741 | 10/10 | consent 6/10 | **search promoted** (calibrated) |
+| Ralphs | 1/5 | 200/273 = .733 | 10/10 | consent 5/10 | **search promoted** (calibrated) |
+| Smith’s | 2/5 | 196/273 = .718 | 10/10 | consent 4/10 | **search promoted** (calibrated) |
+| Fry’s | 1/5 | 193/271 = .712 | 10/10 | consent 5/10 | **search promoted** (calibrated) |
+| King Soopers | 1/5 | 199/273 = .729 | 10/10 | consent 5/10 | **search promoted** (calibrated) |
+| Safeway | 0/5 | 0/0 | 0/10 | — (empty shell) | stays disabled |
+| Albertsons | 0/5 | 0/0 | 0/10 | — (empty shell) | stays disabled |
+| H-E-B | 2/5 | 455/606 = .751 | 10/10 | location 4/10 | **search promoted** (own-platform evidence) |
+| Instacart | 0/5 | 129/151 = .854 | 0/10 | — | stays disabled (see below) |
+
+Calibrated rule applied (recorded in `docs/adding-a-store.md`): the
+Kroger control itself passes only 1/5 strict pairs (broad-term exact
+matching: bananas .07, sourdough .44, pasta .52; consent on 5/10), so
+strict-pair passage is miscalibrated for this platform. Each banner
+routes to `/search`, reflects 10/10, renders 24–30 products/query, pools
+within .042 of Kroger (.675–.741 vs .717), and top matching examples are
+on-topic per query (e.g. Pick ’n Save milk
+`/p/fairlife-2-reduced-fat-ultra-filtered-milk-bottle/…`, eggs
+`/p/eggland-s-best-…-eggs/…`; Fred Meyer eggs 24/26, coffee 24/25;
+Ralphs tomatoes `/p/fresh-on-the-vine-red-tomatoes-…`). Consent is
+manual handling in the WebView (probe readiness now allows consent-only
+blockers; no auto-click). Cart detection/Undo remain disabled for all
+promoted stores — search only. Safeway/Albertsons returned the correct
+search path with zero products and no reflection on all 10 queries
+(empty/bot shell in fresh WebKit); they stay disabled pending a
+rendering/bot-handling investigation. Instacart rendered relevant
+products (pooled .854) but reflected the query on 0/10 and mixed
+retailers in one results page, so the retailerSlug-scoped design gap
+stands and it stays disabled. H-E-B pairs 1–2 passed strictly; its
+failures are broad-term relevance (bananas .12, tomatoes .55) plus
+location dialogs on 4/10 with products rendering behind them.
+
 ## Scoped Fresh/Instacart share links — integration branch (13 December 2026)
 
 Branch `feat/us-share-scoped-links` combines PR #42

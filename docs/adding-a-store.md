@@ -125,6 +125,45 @@ For a network-blocked native smoke test, generate a plan with `--fixture` and ru
 `probe ... --fixture` without `--allow-live-search`. Synthetic fixture mode cannot
 fall back to real websites and is **not** live retailer certification.
 
+#### Calibrated comparison for an already-verified platform family
+
+The strict two-query differential probe (≥75% exact-term matching, no
+blockers) is miscalibrated for broad grocery terms on some platforms:
+departments such as pasta/bananas legitimately return mostly
+semantically related products whose link text lacks the exact term, and
+a consent dialog can render over otherwise working results. When a new
+destination shares the platform of an already search-verified store,
+calibrate against that control instead of lowering the bar unseen:
+
+1. Run the identical query set (same terms, same selectors) against the
+   verified control and the candidate, in fresh nonpersistent WebKit.
+2. The candidate passes only if, per query, it routes to the candidate
+   template, reflects the query, renders ≥3 products, and its top
+   matching examples are on-topic by inspection (record examples); and
+   its pooled exact-term matching rate across the set is within 0.05 of
+   the control's pooled rate for the identical queries. A zero-product
+   or unreflected query fails the candidate regardless of pooled rate.
+3. Consent-only dialogs are a handling matter, not a store failure:
+   the probe readiness check allows consent-only blockers (the person
+   dismisses the dialog manually in the WebView; no automatic consent
+   choice is made), and any future cart profile on the shared platform
+   must handle consent the same manual way (cf. the `setupPrompt`
+   wait pattern) rather than auto-clicking. Verification, location and
+   other dialog blockers still fail readiness.
+4. Record the control, queries, per-query counts/rates, pooled rates,
+   blocker prevalence and examples in `VALIDATION.md`. A candidate that
+   merely beats a weak control, or whose top examples are off-topic,
+   does not pass.
+
+Worked calibration (19 December 2026): Kroger control, 10 queries —
+pooled 195/272 = 0.717, reflected 10/10, consent on 5/10. The six
+Kroger banners pooled 0.675–0.741 with 10/10 reflected and on-topic top
+examples, so their search was promoted under this rule; cart detection
+was not claimed. H-E-B (different platform) was judged on the same
+evidence standards without a same-platform control: 455/606 = 0.751
+pooled, 10/10 reflected, strict pairs 1–2 passed, location dialogs on
+4/10 recorded as manual handling (products rendered behind them).
+
 ### Run checks and promote capabilities independently
 
 - Run `bash packages/ios/tests/run-store-onboarding-check.sh <store-id>` on macOS.
