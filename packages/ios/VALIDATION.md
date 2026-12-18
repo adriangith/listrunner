@@ -5710,3 +5710,13 @@ Only failure: existing text system-share test at setup line 6396
 All-items scope saved on the shared simulator; test-only tolerant-setup
 fix follows (accept scope picker), rerun pending coordinator GO after
 the queued House Scan benchmark. No production code changed for this fix.
+
+Focused rerun at `9c75c84` (slot1 locked, load 4.8 when held, Xcode 27.3):
+TEST BUILD SUCCEEDED, bundled PASS (37 JSON), built-appex activation
+readback correct, and both system-share tests PASS (text 47 s, Coles
+browser product 60 s; executed=2, zero-guard OK). Combined with Job 2 at
+`73751de` (9/10, sole failure the setup-scope issue fixed test-only),
+the full focused set is green: text, Coles, 99 Bikes, hidden-Amazon
+(incl. Safari capsule ASIN), both fixtures, store-resume 40, and all
+three #43 store tests. Job 1 at #42 `284c460`: parser rc=0, recovery
+PASS 2064. No merges made.
