@@ -768,7 +768,12 @@ struct RecoveryTests {
             try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent($0.rawValue + ".json")))
         }
         let ikea = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("ikeaAU.json")))
-        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea]
+        let usDraftIDs: [StoreID] = [.picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers,
+                                     .safeway, .albertsons, .heb, .instacart]
+        let usDraftDefinitions = try usDraftIDs.map {
+            try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent($0.rawValue + ".json")))
+        }
+        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea] + usDraftDefinitions
         check(ikea.isConfigurationValid && ikea.serviceArea.countryCodes == ["AU"] && ikea.id == .ikeaAU,
               "IKEA AU has its own reviewed registration")
         check(ikea.capabilities.search && ikea.capabilities.cartDetection && ikea.capabilities.cartUndo
