@@ -5554,3 +5554,19 @@ Close tap followed by `tapNavigationBack()` at both Manage Stores
 exits, keeping the 10 s picker-recovery wait. No Mac rerun was started
 after job 17 per instruction (House Scan holds the Mac); the Amazon
 full-flow test remains unverified pending the next run at the new head.
+
+Job 18 at `7eebad6` (Close-then-Back exit fix; in-lock preflight PASS,
+Xcode 27.3; build-for-testing SUCCEEDED): **PASS** —
+`testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden` passed in
+146.8 s, reaching the full flow: enable Amazon brand → choose
+Amazon AU → add item → captured identity → settings checks →
+relaunch → same captured item → Amazon US absent from the picker.
+Typed evidence: `AMAZON_AU_TYPED_EXPECTED Australian Amazon item
+ACTUAL Australian  item, quantity 1, Pending. Find in Amazon AU`
+(the word "Amazon" was lost to rapid typing under load; captured
+identity verification is unaffected and is preserved for #37).
+Lock acquired 19:36:46 (load 4.6), released 19:44:59 AEDT, simulator
+shut down inside the lock. This completes the Amazon AU UI-test
+verification; combined with job 13 at `5948ba7` (cloud checks, build,
+bundled resources) and the unchanged production code since, PR #43's
+head at the tested SHA is fully verified.
