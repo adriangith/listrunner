@@ -308,6 +308,71 @@ routes, exact product links/identity, cart detection, Undo, product
 selection and physical-device behaviour for all six banners. Registration
 is not automated support (`docs/adding-a-store.md` capability ladder).
 
+## Product-entry rapid typing: stale-snapshot apply truncates the draft (19 December 2026)
+
+Branch `fix/rapid-typing-dropped-letters` (editor-only split of draft
+PR #37; the Kmart hit-area part already merged via #40; #37 itself is
+left untouched and superseded by this branch). Tested fix SHA
+`08a2066329c8459e0c3512342bd2b264c6273047` (diagnostics-free);
+control `a491146e021f360686d39d9fb340c3fa6c18f11a` (main `ec11716` +
+the same test only). All Mac runs: slot1 flock, quiet-load gate,
+Xcode 27.3, iPhone 18 Pro / iOS 27.2 dedicated simulator booted
+inside the lock and shut down before release.
+
+**Cause (proven, not load).** Instrumented builds logged every
+`shouldChange`/publish/text-apply/make/dismantle with editor identity,
+range and selection. In the captured failure (`scroll` chunk,
+`ecc6ad0`): delivery was perfect and in order on a single editor
+(`CHG s,c,r,o,l,l`, append locations correct, no remake mid-burst);
+publishes grew `s→sc→scr→scro`; then one delayed `updateUIView`
+**applied a stale shorter binding** (`APPLY oldLen=4 newLen=2`) —
+an earlier published value — truncating the live editor text before
+`l` landed → `scll`. The same signature explains whole-word loss
+(PR #43 job 18 at load 4.6: `Australian Amazon item` →
+`Australian  item`): a stale proper-prefix apply deletes the segment
+typed since that snapshot. Delivery order, keystroke selection
+ranges and view remakes are exonerated for this failure class;
+remake-window hazards from PR #37 (unseeded editor, cursor reset,
+stale publishes) are real but secondary and also fixed here.
+
+**Fix (`ProductEntryEditor`).** Seed text in `makeUIView`; skip
+marked-text applies; restore selection on apply (end stays at end,
+focused mid-text cursor clamped, remade/unfocused resumes at end);
+**stale-snapshot guard**: skip applying when the incoming binding is
+a proper prefix of the focused editor's live text that this editor
+previously published, and re-sync the binding from the live text
+next runloop turn (genuine external edits still apply — clear is
+empty, suggestion/restore values were never editor publishes);
+`synchronizeFocus` re-applies the live binding to a remade editor
+before focusing it; `textViewDidChange` drops dismantled/superseded
+non-responder publishes. Tradeoff: a genuine external restore to an
+earlier-published prefix while focused would be skipped and re-synced
+from the editor — restores happen unfocused in practice, and the
+guard requires first-responder + prefix + published, which only the
+stale lag produces.
+
+**Evidence.** Guard verification build `d27b764`: Burst/Scroll/
+Preserves all passed; pulled event log shows `APPLY-SKIP-STALE`
+firing twice (`liveLen=60 staleLen=56`, `liveLen=65 staleLen=64`) —
+both would previously have truncated — and the clear-on-Add apply
+(`newLen=0`) still applied. Final locked runs at clean SHA
+`08a2066`: `testFocusedProductEntryRapidTypingPreservesExactText`
+(one unbroken long `typeText` burst, exact asserts, saved-row check;
+deliberately not settle-paced) **passed 3/3** (gate load 2.6; tests
+at load ~8–19). Control `a491146` same test, same gate:
+**failed 2/3** (loads ~6–12), reproducing `scroll`→`scll`-class loss
+on unmodified main code. Earlier diagnostic runs at `3ffa09a`/
+`b54405b`/`6eee58b`/`ecc6ad0` failed chunk 1 (`scroll`→`scll`/`scl`/`sl`)
+under loads 6–194, showing the pre-fix failure is intermittent and
+load-independent in mechanism (worse under load in frequency).
+
+**Offline checks.** `packages/core`: `npm ci` then `npm test`
+90/90 pass and `npm run typecheck` clean (run in this worktree,
+19 Dec). No other offline suites cover this Swift-only change.
+Not verified: full UI suite (later, per plan), physical-device
+typing, live retailer flows. Temporary diagnostics were stripped
+before the final SHA; no merge performed.
+
 ## December UI proposal batch — docs only (11 December 2026)
 
 Branch `design-dec-ui-batch`, PR #34 (not merged). App
