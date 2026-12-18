@@ -3929,9 +3929,10 @@ final class StoreSelectionTests: XCTestCase {
     func testAmazonAustraliaListSurvivesRelaunchWhileUSIsHidden() {
         app.buttons["store-picker"].tap()
         app.buttons["Manage Stores"].tap()
-        // While Amazon AU search is unverified the whole Amazon brand stays
-        // hidden; verify that state here and stop. Once a passing probe
-        // enables it, the relaunch flow below runs instead.
+        // If Amazon AU search were unverified the whole Amazon brand would
+        // stay hidden; verify that state here and stop. With search enabled
+        // (current), the filtered row appears and the relaunch flow below
+        // runs instead.
         let brandSearch = app.searchFields.firstMatch
         XCTAssertTrue(brandSearch.waitForExistence(timeout: 3))
         brandSearch.tap(); brandSearch.typeText("Amazon")
@@ -3947,7 +3948,12 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "manage-store-amazon").count, 1)
         XCTAssertFalse(app.switches["store-visibility-amazonAU"].exists, "Regional websites share a single brand switch")
         setStoreVisibility("amazon", shown: true)
-        app.navigationBars.buttons.firstMatch.tap()
+        // Return via the identified Back control, not an arbitrary first
+        // nav-bar button, then allow slow list recovery (job 15 failed at
+        // choose()'s 5s picker wait under load; waitForScopePicker also
+        // handles the Retry recovery screen).
+        tapNavigationBack()
+        XCTAssertTrue(waitForScopePicker(timeout: 10), app.debugDescription)
         choose("Amazon AU")
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
@@ -3980,7 +3986,7 @@ final class StoreSelectionTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
         tapNavigationBack()
-        app.navigationBars.buttons.firstMatch.tap()
+        tapNavigationBack()
         XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 3), "Captured Amazon AU item remains on its list: \(addedLabel)")
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 5), "Same Amazon AU item survives relaunch: \(addedLabel)")

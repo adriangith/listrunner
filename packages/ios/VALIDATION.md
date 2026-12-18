@@ -5508,3 +5508,21 @@ AU full-flow UI test remains **unverified**; a rerun (and any
 navigation-timing hardening) is pending a further decision. Lock was
 acquired 15:40:19 and released 15:55:31 AEDT with the simulator shut
 down inside the lock (no booted simulators afterwards).
+
+Job 15 cause review (16 December 2026, no Mac run): the hypothesis that
+Amazon US being hidden makes Amazon AU the only scope and correctly
+skips the picker is **rejected by code** — test setUp enables Coles,
+Bunnings and Woolworths, so multiple scopes exist and
+`ListScopePicker` renders (`all-items-scope-picker` on All items,
+`store-picker` on a store list) regardless of the US region being
+hidden. The xcresult hierarchy from job 15 could not be re-read this
+turn (SSH to the Mac was reset by the peer twice before connecting),
+so the exact on-screen state at the failure is not directly evidenced;
+consistent causes are the test's ambiguous
+`navigationBars.buttons.firstMatch` exit tap (any nav-bar button, not
+the Back control) and `choose()`'s bare 5 s picker wait with no
+recovery-Retry handling under load (39.7 at job end). Hardening
+(test-only): return via `tapNavigationBack()` (BackButton identifier)
+and `waitForScopePicker(timeout: 10)` before choosing Amazon AU.
+Production code unchanged; rerun queued after the House Scan Mac
+window. Amazon full-flow UI test remains unverified until that rerun.
