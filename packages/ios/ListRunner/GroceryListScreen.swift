@@ -4415,6 +4415,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
         // empty until updateUIView, where a keystroke landing first could
         // publish just itself over the restored draft.
         view.text = text
+        context.coordinator.recordPublished(text)
         if !text.isEmpty {
             view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         }
@@ -4433,8 +4434,10 @@ private struct ProductEntryEditor: UIViewRepresentable {
         focusControl.view = view
         context.coordinator.parent = self
         context.coordinator.observeListScroll(from: view)
-        // `text` reads the binding at update time, so this is the latest
-        // draft, never a stale render snapshot. Applying it still resets
+        // The binding normally reads live at update time, but a coalesced
+        // delayed update can still carry an older published value during
+        // a rapid burst; the stale-snapshot guard below handles that.
+        // Applying a changed text still resets
         // the selection (UIKit default), which made the next keystrokes
         // insert at the wrong offset after a remake or external change
         // (clear on Add, draft restore) and scrambled rapid typing.
@@ -4445,6 +4448,34 @@ private struct ProductEntryEditor: UIViewRepresentable {
         // Navigationl" in testing), and a remade/reused editor's stale
         // offset must never be preserved — it resumes at the end.
         if view.text != text, view.markedTextRange == nil {
+            // Stale-snapshot guard (diag5c event log, 18 Dec): during a
+            // rapid burst a coalesced delayed update can arrive carrying
+            // an older value this editor already published ("sc") while
+            // the live editor text is ahead ("scro"). Applying it
+            // truncates the draft mid-burst ("scroll" -> "scll"; whole
+            // words vanish the same way). A proper-prefix incoming value
+            // that this editor previously published, on the focused
+            // editor, is proof of that lag — skip the apply and re-sync
+            // the binding from the live text on the next runloop turn
+            // (writing @State during updateUIView is unsafe). Genuine
+            // external edits (clear on Add, suggestion apply, draft
+            // restore) are not earlier publishes of this editor, and
+            // clear is empty, so they still apply.
+            let isStaleSnapshot = view.isFirstResponder && !text.isEmpty
+                && view.text.hasPrefix(text) && context.coordinator.hasPublished(text)
+            if isStaleSnapshot {
+                #if DEBUG
+                Coordinator.diagLog("APPLY-SKIP-STALE id=\(ObjectIdentifier(view)) liveLen=\((view.text as NSString).length) staleLen=\((text as NSString).length) sel=\(view.selectedRange.location) up=\(ProcessInfo.processInfo.systemUptime)")
+                #endif
+                DispatchQueue.main.async { [weak coordinator = context.coordinator, weak view] in
+                    guard let coordinator, let view, !coordinator.isDismantled,
+                          coordinator.parent.focusControl.view === view else { return }
+                    coordinator.parent.text = view.text
+                }
+                view.updatePlaceholder()
+                context.coordinator.synchronizeFocus(for: view)
+                return
+            }
             #if DEBUG
             Coordinator.diagLog("APPLY id=\(ObjectIdentifier(view)) oldLen=\((view.text as NSString).length) newLen=\((text as NSString).length) sel=\(view.selectedRange.location) first=\(view.isFirstResponder) up=\(ProcessInfo.processInfo.systemUptime)")
             #endif
@@ -4510,6 +4541,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
         var parent: ProductEntryEditor
         var generation = 0
         var isDismantled = false
+        // Every string this editor has published (plus its seed), most
+        // recent last, capped. Lets updateUIView recognise a coalesced
+        // delayed update carrying an older published value (stale
+        // snapshot) instead of truncating the live editor text with it.
+        private var publishedHistory: [String] = []
+        func recordPublished(_ value: String) {
+            guard !value.isEmpty else { return }
+            publishedHistory.append(value)
+            if publishedHistory.count > 64 { publishedHistory.removeFirst(publishedHistory.count - 64) }
+        }
+        func hasPublished(_ value: String) -> Bool { publishedHistory.contains(value) }
         private var focusUpdateScheduled = false
         private weak var listPan: UIPanGestureRecognizer?
         private var dismissedKeyboardForPan = false
@@ -4646,6 +4688,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
                 parent.focusControl.view = textView
             }
             parent.text = textView.text
+            recordPublished(textView.text)
             (textView as? EntryTextView)?.updatePlaceholder()
             textView.invalidateIntrinsicContentSize()
         }
