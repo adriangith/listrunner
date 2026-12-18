@@ -570,6 +570,21 @@ Branch `feat/siri-support` merged current `main` (`009f4e5`: App Group storage `
 - **Behaviour (`SiriIntentTests`, AppIntentsTesting, iOS 27):** the new test in `ListRunnerUITests` passed at `6b07dc3` against the installed simulator app with the isolated `stores` fixture. `suggestedEntities()` returned Coles/Bunnings/Woolworths with Inbox absent; Add Items (`eggs and milk`, Coles) returned `[eggs, milk]`; Read List returned `[eggs, milk, 2 Coles fixture item]`; Open List brought the app forward on Coles with the added row visible.
 - **Not re-exercised:** real voice Siri on a device (each phrase, with/without a list name, under each `Add to` setting) and Open List from a cold launch — the November Shortcuts-app checks above remain the evidence for spoken-dialogue behaviour. No physical-iPhone install, TestFlight/Xcode Cloud action, or App Store Connect change was made; App Intents need no Siri capability (entitlements unchanged: App Groups only).
 
+### Phone baseline (13 December 2026)
+
+- Shortcuts on Adrian's iPhone lists Add Items, Read List and Open List plus per-list variants (Inbox, Coles, etc.): App Shortcut discovery/indexing is confirmed on device. The phone's build number was not confirmed.
+- Direct-tap proof: tapping the plus Inbox action in Shortcuts added "shampoo bar" to the ListRunner Inbox on the phone. Intent execution and the Inbox destination work without voice.
+- Voice failure: "Hey Siri, add items in ListRunner" produced "I didn't find a 'Runner' list. Do you want to create one?" — the Reminders claim, not a ListRunner prompt or confirmation.
+- Baseline only: the additive "Stock up in ListRunner" phrase on `fix/siri-distinct-add-phrase` is not yet built on the Mac or proven by voice on the phone; spoken routing must not be claimed until a build containing it is tested on the real phone.
+
+### Mac proof and Settings examples (18 December 2026)
+
+- Code under test: `c4071f90cfc3dcac79c58d1497290239dfaa7bce` (this VALIDATION entry is documentation-only on top of it). Linux checks at that SHA: `test-release-metadata.py` 6/6 and `test-bundled-resources.py` 9/9 pass; a phrase-list comparison against `origin/main` shows zero phrases renamed/removed and exactly one addition, `Stock up in \(.applicationName)`. `c4071f9` also points the three Settings → Siri footer examples (`AppRecovery.swift` `siriFooter`) at "Stock up in ListRunner" instead of the Reminders-claimed "Add items in ListRunner"; shipped phrases are unchanged.
+- Mac (Adrians-MacBook-Air, Xcode 27.3 `27C47`, iPhone 18 Pro `BC63C21F-093F-4D8E-8F3F-B12BDA23DC4F` on iOS 27.2, dedicated worktree `~/Projects/listrunner-worktrees/siri-stockup` at the exact SHA, derived data outside the checkout, `~/listrunner-locks/slot1.lock` held with `taskpolicy -b`, simulator booted only inside the lock and shut down as its last step): `xcodebuild build-for-testing` — **TEST BUILD SUCCEEDED** (exit 0). The built app's App Intents metadata emits the new phrase: `Metadata.appintents/root.ssu.yaml` (and `extract.actionsdata`) contain "Stock up in". Two earlier driver attempts aborted on proof-script bugs (`shutil.exists`, wrong working directory) before any build ran; the slot lock was released each time.
+- Behaviour: `SiriIntentTests/testAddItemsReadListAndOpenListThroughAppIntents` (`test-without-building`, same simulator) — **passed** (19.943 s; `** TEST EXECUTE SUCCEEDED **`, 1 test, 0 failures). This proves metadata/intent execution only.
+- Independent review of the full PR diff (read-only subagent): **APPROVE-WITH-NOTES** — additive-only phrase contract, copy-only footer change, no App Group/widget-intent conflicts, no localization files or tests referencing the old footer text. Non-blocking notes: the footer now steers users to a phrase without on-device voice evidence yet, and `plan.md`'s phrase shorthand predates "Stock up".
+- Still pending: a real-phone voice test with a build containing "Stock up" (each phrase, with/without list name, under each Siri "Add to" setting, plus cold-launch Open List). Spoken routing must not be claimed until then.
+
 ## iCloud sync and list sharing: sync model (25 November 2026)
 
 Branch `feat/list-sharing`, tested in Mac worktree `~/Projects/listrunner-worktrees/list-sharing` (offline only; no iCloud account, capability or network involved yet).
