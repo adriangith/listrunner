@@ -159,8 +159,15 @@ def resource_contract(project, store):
     builds = re.findall(r'([A-F0-9]{24})\s*=\s*\{\s*isa\s*=\s*PBXBuildFile;\s*fileRef\s*=\s*'
                         + refs[0] + r'\s*;', project)
     phases = re.findall(r'isa\s*=\s*PBXResourcesBuildPhase;(.*?)\};', project, re.S)
-    if len(builds) != 1 or sum(phase.count(builds[0]) for phase in phases) != 1:
+    # Each including target gets its own build file, appearing once in its
+    # resource phase: the ListRunner app always, and the Debug-only
+    # ListRunnerSharingTest variant when that target carries the resource
+    # too. Exactly one build file must be in the ListRunner app phase.
+    app_builds = [build for build in builds
+                  if re.search(r'^\t\t\t\t' + build + r'\b', app_phase[2], re.M)]
+    if (len(builds) not in (1, 2)
+            or any(sum(phase.count(build) for phase in phases) != 1 for build in builds)):
         return ['Selected store resource must appear exactly once in Xcode resources']
-    if not re.search(r'^\t\t\t\t' + builds[0] + r'\b', app_phase[2], re.M):
+    if len(app_builds) != 1:
         return ['Selected store resource must appear in the ListRunner app resource phase']
     return []

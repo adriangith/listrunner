@@ -52,7 +52,14 @@ class ReleaseMetadataTests(unittest.TestCase):
         # and the feature switch is flipped for Release (step 7). Release
         # builds and both extensions keep today's App-Group-only file, so
         # the nightly TestFlight archive cannot break on an unregistered
-        # container.
+        # container. The separate ListRunnerSharingTest variant (step 7
+        # two-account device test) is the one other carrier: Debug only,
+        # its own development container, no App Group (checked below).
+        containers = {
+            "com.adrianzafir.listrunner": ["iCloud.com.adrianzafir.listrunner"],
+            "com.adrianzafir.listrunner.sharingtest": [
+                "iCloud.com.adrianzafir.listrunner.sharingtest"],
+        }
         ios = Path(__file__).resolve().parents[1]
         project = (ios / "ListRunner.xcodeproj" / "project.pbxproj").read_text()
         blocks = re.findall(
@@ -68,8 +75,7 @@ class ReleaseMetadataTests(unittest.TestCase):
             path = ios / entitlements.group(1)
             values = plistlib.loads(path.read_bytes())
             carries_icloud = "com.apple.developer.icloud-container-identifiers" in values
-            may_carry = (bundle_id.group(1) == "com.adrianzafir.listrunner"
-                         and config == "Debug")
+            may_carry = (bundle_id.group(1) in containers and config == "Debug")
             self.assertEqual(
                 carries_icloud, may_carry,
                 f"{bundle_id.group(1)} ({config}) via {entitlements.group(1)}")
@@ -81,8 +87,48 @@ class ReleaseMetadataTests(unittest.TestCase):
             if carries_icloud:
                 self.assertEqual(
                     values["com.apple.developer.icloud-container-identifiers"],
-                    ["iCloud.com.adrianzafir.listrunner"])
+                    containers[bundle_id.group(1)])
         self.assertGreater(checked, 0)
+
+    def test_sharing_test_variant_is_isolated_and_debug_only(self):
+        # The sharing-test variant must never touch the real app's data on
+        # either phone: separate bundle ID and container (above), no App
+        # Group (app-private persistent store instead), no Release
+        # configuration (a development-signed Debug build cannot be
+        # uploaded for distribution), and no URL scheme or Siri alternate
+        # name that could route the real app's widgets/shortcuts to it.
+        ios = Path(__file__).resolve().parents[1]
+        project = (ios / "ListRunner.xcodeproj" / "project.pbxproj").read_text()
+        blocks = re.findall(
+            r"/\* (Debug|Release) \*/ = \{\s*isa = XCBuildConfiguration;(.*?)name = \1;",
+            project, re.S)
+        test_configs = [
+            config for config, body in blocks
+            if "PRODUCT_BUNDLE_IDENTIFIER = com.adrianzafir.listrunner.sharingtest;" in body
+        ]
+        self.assertEqual(test_configs, ["Debug"])
+
+        entitlements = plistlib.loads(
+            (ios / "ListRunnerSharingTest/ListRunnerSharingTest.entitlements").read_bytes())
+        self.assertNotIn("com.apple.security.application-groups", entitlements)
+        self.assertEqual(entitlements["aps-environment"], "development")
+
+        info = plistlib.loads(
+            (ios / "ListRunnerSharingTest/Info.plist").read_bytes())
+        self.assertEqual(info["CFBundleDisplayName"], "ListRunner Sharing Test")
+        self.assertTrue(info["CKSharingSupported"])
+        self.assertNotIn("CFBundleURLTypes", info)
+        self.assertNotIn("INAlternativeAppNames", info)
+
+        # Code selection: the test container and the app-private store are
+        # chosen by the same compilation condition, and the store branch
+        # precedes every other launch path (including the UI-test env).
+        cloud_sync = (ios / "ListRunner/CloudSync.swift").read_text()
+        self.assertIn("iCloud.com.adrianzafir.listrunner.sharingtest", cloud_sync)
+        self.assertIn("LISTRUNNER_SHARING_TEST", cloud_sync)
+        recovery = (ios / "ListRunner/RecoveryServices.swift").read_text()
+        self.assertLess(recovery.index("#if LISTRUNNER_SHARING_TEST"),
+                        recovery.index("LISTRUNNER_UI_TEST_SESSION"))
 
     def test_app_groups_match_between_app_and_share_extension(self):
         ios = Path(__file__).resolve().parents[1]
