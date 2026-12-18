@@ -39,6 +39,9 @@ grep -hE "Test [Cc]ase .*(passed|failed)|error:" /tmp/lr-shard*-"$stamp".log \
     | sed -E "s/^.*StoreSelectionTests[ .]//; s/'//g"
 passed=$(grep -hcE "Test [Cc]ase .*passed" /tmp/lr-shard*-"$stamp".log | paste -sd+ - | bc)
 failed=$(grep -hcE "Test [Cc]ase .*failed" /tmp/lr-shard*-"$stamp".log | paste -sd+ - | bc)
+executed=$((passed + failed))
 echo "${#tests[@]} tests: $passed passed, $failed failed; wall $(( $(date +%s) - stamp ))s"
 echo "results: /tmp/lr-shard*-$stamp.xcresult"
-[ "$failed" -eq 0 ]
+# Zero executed tests is a failure, not a pass (e.g. broken simulator
+# stack: xcodebuild runs nothing and both counts stay 0).
+[ "$failed" -eq 0 ] && [ "$executed" -eq "${#tests[@]}" ]

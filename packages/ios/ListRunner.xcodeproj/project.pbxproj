@@ -98,6 +98,8 @@
 		A30000000000000000000018 /* ListRunner/Resources/boots.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000018 /* ListRunner/Resources/boots.json */; };
 		A30000000000000000000019 /* ListRunner/Resources/walgreens.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000019 /* ListRunner/Resources/walgreens.json */; };
 		A30000000000000000000020 /* ListRunner/Resources/cvs.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000020 /* ListRunner/Resources/cvs.json */; };
+		EC8A05A30FE7A01A7065A512 /* bikes99AU.json in Resources */ = {isa = PBXBuildFile; fileRef = 86CD89C8E0CC6D7AC9DFCCAF; };
+		5A75B156CEB304903EA57806 /* amazonAU.json in Resources */ = {isa = PBXBuildFile; fileRef = C406331786F994C9836ABDF2; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -222,6 +224,8 @@
 		B30000000000000000000018 /* ListRunner/Resources/boots.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/boots.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000019 /* ListRunner/Resources/walgreens.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/walgreens.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000020 /* ListRunner/Resources/cvs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/cvs.json; sourceTree = SOURCE_ROOT; };
+		86CD89C8E0CC6D7AC9DFCCAF /* bikes99AU.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/bikes99AU.json; sourceTree = SOURCE_ROOT; };
+		C406331786F994C9836ABDF2 /* amazonAU.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/amazonAU.json; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -257,6 +261,8 @@
 		D10000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				C406331786F994C9836ABDF2 /* amazonAU.json */,
+				86CD89C8E0CC6D7AC9DFCCAF /* bikes99AU.json */,
 				D10000000000000000000002 /* ListRunner */,
 				D20000000000000000000001 /* ListRunnerUITests */,
 				DD2200000000000000000001 /* ListRunnerWidgets */,
@@ -507,6 +513,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A75B156CEB304903EA57806 /* amazonAU.json in Resources */,
+				EC8A05A30FE7A01A7065A512 /* bikes99AU.json in Resources */,
 				A10000000000000000000003 /* Assets.xcassets in Resources */,
 				A10000000000000000000004 /* LaunchScreen.storyboard in Resources */,
 				A10000000000000000000016 /* Resources/coles.json in Resources */,
