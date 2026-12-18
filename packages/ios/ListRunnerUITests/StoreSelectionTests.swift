@@ -3948,13 +3948,16 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "manage-store-amazon").count, 1)
         XCTAssertFalse(app.switches["store-visibility-amazonAU"].exists, "Regional websites share a single brand switch")
         setStoreVisibility("amazon", shown: true)
-        // Manage Stores' root has a Close button and no Back control
-        // (job 16 hierarchy), so exit via Close; then allow slow list
-        // recovery (job 15 failed at choose()'s 5s picker wait under
-        // load; waitForScopePicker also handles the Retry screen).
-        let closeManageStores = app.buttons["Close"].firstMatch
-        XCTAssertTrue(closeManageStores.waitForExistence(timeout: 5), app.debugDescription)
-        closeManageStores.tap()
+        // Exit Manage Stores: in active-search state its Close button only
+        // ends search editing (job 17 hierarchy: search cleared, Back
+        // appeared, screen unchanged); the root exit is Back. So tap Close
+        // if present, then Back, then allow slow list recovery (job 15
+        // failed at choose()'s 5s picker wait under load;
+        // waitForScopePicker also handles the Retry screen).
+        if app.buttons["Close"].firstMatch.waitForExistence(timeout: 2) {
+            app.buttons["Close"].firstMatch.tap()
+        }
+        tapNavigationBack()
         XCTAssertTrue(waitForScopePicker(timeout: 10), app.debugDescription)
         choose("Amazon AU")
         let input = app.descendants(matching: .any)["grocery-input"]
@@ -3988,9 +3991,10 @@ final class StoreSelectionTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
         tapNavigationBack()
-        let closeManageStoresAgain = app.buttons["Close"].firstMatch
-        XCTAssertTrue(closeManageStoresAgain.waitForExistence(timeout: 5), app.debugDescription)
-        closeManageStoresAgain.tap()
+        if app.buttons["Close"].firstMatch.waitForExistence(timeout: 2) {
+            app.buttons["Close"].firstMatch.tap()
+        }
+        tapNavigationBack()
         XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 3), "Captured Amazon AU item remains on its list: \(addedLabel)")
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons[addedLabel].waitForExistence(timeout: 5), "Same Amazon AU item survives relaunch: \(addedLabel)")

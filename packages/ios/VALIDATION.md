@@ -5542,3 +5542,15 @@ Stores via its Close button at both exits, keeping
 `waitForScopePicker(timeout: 10)` before choosing Amazon AU (job 15's
 5 s picker wait under load). Production unchanged. Rerun required;
 the Amazon full-flow test remains unverified until it passes.
+
+Job 17 at `1853376` (preflight PASS, build SUCCEEDED): the Amazon test
+executed further — the brand enable succeeded (hierarchy shows Amazon
+under ENABLED STORES) — then failed at `waitForScopePicker`
+(line 3958). Hierarchy proves the Close tap only **ended active
+search**: search was cleared, a Back button appeared, and the app was
+still on Manage Stores. So the correct exit sequence is Close (end
+search editing, when present) then Back. Fix (test-only): conditional
+Close tap followed by `tapNavigationBack()` at both Manage Stores
+exits, keeping the 10 s picker-recovery wait. No Mac rerun was started
+after job 17 per instruction (House Scan holds the Mac); the Amazon
+full-flow test remains unverified pending the next run at the new head.
