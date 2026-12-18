@@ -3378,18 +3378,11 @@ struct GroceryListScreen: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.environment["LISTRUNNER_REVEAL_TEST_FIXTURE"] == "enabled" {
-                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus); draft=\(rawInput); diagEdits=\(ProductEntryEditor.Coordinator.diagnosticEditCalls); diagRecv=\(ProductEntryEditor.Coordinator.diagnosticReceivedCharacters); diagPub=\(ProductEntryEditor.Coordinator.diagnosticPublishes); diagMakes=\(ProductEntryEditor.Coordinator.diagnosticMakes); diagDismantles=\(ProductEntryEditor.Coordinator.diagnosticDismantles); up=\(ProcessInfo.processInfo.systemUptime); lastMake=\(ProductEntryEditor.Coordinator.diagnosticLastMakeUptime); lastDismantle=\(ProductEntryEditor.Coordinator.diagnosticLastDismantleUptime)")
+                Text(verbatim: "target=\(scrollTargetItemID?.uuidString ?? "none"); trackedRows=\(itemFrames.count); frame=\(scrollTargetItemID.flatMap { itemFrames[$0] }.debugDescription); viewport=\(listViewportFrame); pending=\(addedItemScrollTask != nil); editor=\(groceryInputFrame); actions=\(productActionsFrame); focused=\(groceryInputFocused); responder=\(productEntryFocus.view?.isFirstResponder == true); entryReveal=\(productEntryRevealStatus)")
                     .accessibilityIdentifier("item-reveal-status")
                     .frame(width: 1, height: 1)
                     .opacity(0.01)
                     .allowsHitTesting(false)
-                ForEach(0..<8, id: \.self) { segment in
-                    Text(verbatim: ProductEntryEditor.Coordinator.diagSegment(segment))
-                        .accessibilityIdentifier("diaglog-\(segment)")
-                        .frame(width: 1, height: 1)
-                        .opacity(0.01)
-                        .allowsHitTesting(false)
-                }
             }
             if ProcessInfo.processInfo.environment["LISTRUNNER_ENTRY_ANIMATION_TEST_FIXTURE"] == "enabled" {
                 Text(entryDismissalAnimationStatus)
@@ -4307,9 +4300,6 @@ private struct ProductEntryRevealGeometry {
 @MainActor
 private final class ProductEntryFocus {
     weak var view: UITextView?
-    // Incremented on every editor make; lets a publish tell a superseded
-    // editor from the current one even while focusControl.view lags.
-    var generation = 0
 
     func resignFirstResponder() {
         if let view, view.isFirstResponder { view.resignFirstResponder() }
@@ -4391,17 +4381,8 @@ private struct ProductEntryEditor: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeUIView(context: Context) -> EntryTextView {
-        #if DEBUG
-        Coordinator.diagnosticMakes += 1
-        Coordinator.diagnosticLastMakeUptime = ProcessInfo.processInfo.systemUptime
-        #endif
         let view = EntryTextView()
-        #if DEBUG
-        Coordinator.diagLog("MAKE id=\(ObjectIdentifier(view)) makes=\(Coordinator.diagnosticMakes) up=\(ProcessInfo.processInfo.systemUptime) seedLen=\(text.count) super=\(view.superview != nil)")
-        #endif
         focusControl.view = view
-        focusControl.generation += 1
-        context.coordinator.generation = focusControl.generation
         view.delegate = context.coordinator
         view.backgroundColor = .clear
         view.textColor = .label
@@ -4437,8 +4418,8 @@ private struct ProductEntryEditor: UIViewRepresentable {
         // The binding normally reads live at update time, but a coalesced
         // delayed update can still carry an older published value during
         // a rapid burst; the stale-snapshot guard below handles that.
-        // Applying a changed text still resets
-        // the selection (UIKit default), which made the next keystrokes
+        // Applying a changed text still resets the selection (UIKit
+        // default), which made the next keystrokes
         // insert at the wrong offset after a remake or external change
         // (clear on Add, draft restore) and scrambled rapid typing.
         // A cursor at the end of the old text was typing-appending, so it
@@ -4464,9 +4445,6 @@ private struct ProductEntryEditor: UIViewRepresentable {
             let isStaleSnapshot = view.isFirstResponder && !text.isEmpty
                 && view.text.hasPrefix(text) && context.coordinator.hasPublished(text)
             if isStaleSnapshot {
-                #if DEBUG
-                Coordinator.diagLog("APPLY-SKIP-STALE id=\(ObjectIdentifier(view)) liveLen=\((view.text as NSString).length) staleLen=\((text as NSString).length) sel=\(view.selectedRange.location) up=\(ProcessInfo.processInfo.systemUptime)")
-                #endif
                 DispatchQueue.main.async { [weak coordinator = context.coordinator, weak view] in
                     guard let coordinator, let view, !coordinator.isDismantled,
                           coordinator.parent.focusControl.view === view else { return }
@@ -4476,9 +4454,6 @@ private struct ProductEntryEditor: UIViewRepresentable {
                 context.coordinator.synchronizeFocus(for: view)
                 return
             }
-            #if DEBUG
-            Coordinator.diagLog("APPLY id=\(ObjectIdentifier(view)) oldLen=\((view.text as NSString).length) newLen=\((text as NSString).length) sel=\(view.selectedRange.location) first=\(view.isFirstResponder) up=\(ProcessInfo.processInfo.systemUptime)")
-            #endif
             let previousSelection = view.selectedRange
             let wasAtEnd = previousSelection.location >= (view.text as NSString).length
             view.text = text
@@ -4492,11 +4467,6 @@ private struct ProductEntryEditor: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: EntryTextView, coordinator: Coordinator) {
-        #if DEBUG
-        Coordinator.diagnosticDismantles += 1
-        Coordinator.diagnosticLastDismantleUptime = ProcessInfo.processInfo.systemUptime
-        Coordinator.diagLog("DIS id=\(ObjectIdentifier(view)) up=\(ProcessInfo.processInfo.systemUptime) first=\(view.isFirstResponder) len=\((view.text as NSString).length)")
-        #endif
         coordinator.isDismantled = true
         coordinator.stopObservingListScroll()
     }
@@ -4509,37 +4479,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
-        #if DEBUG
-        // TEMPORARY rapid-typing diagnostic counters (reverted after the
-        // Mac experiment): edits/chars that reached the delegate, publishes,
-        // and editor makes/dismantles, read back via the reveal overlay.
-        static var diagnosticEditCalls = 0
-        static var diagnosticReceivedCharacters = 0
-        static var diagnosticPublishes = 0
-        static var diagnosticMakes = 0
-        static var diagnosticDismantles = 0
-        static var diagnosticLastMakeUptime: Double = 0
-        static var diagnosticLastDismantleUptime: Double = 0
-        static var diagnosticLog = ""
-        static func diagLog(_ entry: String) {
-            diagnosticLog += entry + "\n"
-            if diagnosticLog.count > 3200 { diagnosticLog = String(diagnosticLog.suffix(3200)) }
-            // Write-through to Documents/rapid-diag.log: accessibility
-            // labels truncate long values, the Mac driver pulls this file
-            // from the sim app container after the test run.
-            if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                try? diagnosticLog.data(using: .utf8)?.write(to: dir.appendingPathComponent("rapid-diag.log"))
-            }
-        }
-        static func diagSegment(_ index: Int) -> String {
-            let chunk = 400
-            let start = diagnosticLog.index(diagnosticLog.startIndex, offsetBy: index * chunk, limitedBy: diagnosticLog.endIndex) ?? diagnosticLog.endIndex
-            let end = diagnosticLog.index(start, offsetBy: chunk, limitedBy: diagnosticLog.endIndex) ?? diagnosticLog.endIndex
-            return String(diagnosticLog[start..<end])
-        }
-        #endif
         var parent: ProductEntryEditor
-        var generation = 0
         var isDismantled = false
         // Every string this editor has published (plus its seed), most
         // recent last, capped. Lets updateUIView recognise a coalesced
@@ -4631,9 +4571,6 @@ private struct ProductEntryEditor: UIViewRepresentable {
                     // Re-apply the live binding synchronously here (main
                     // thread: no keystroke can interleave), then focus.
                     if view.text != self.parent.text, view.markedTextRange == nil {
-                        #if DEBUG
-                        Self.diagLog("FOCUSAPPLY id=\(ObjectIdentifier(view)) oldLen=\((view.text as NSString).length) newLen=\((self.parent.text as NSString).length) up=\(ProcessInfo.processInfo.systemUptime)")
-                        #endif
                         view.text = self.parent.text
                         view.invalidateIntrinsicContentSize()
                         view.selectedRange = NSRange(location: (self.parent.text as NSString).length, length: 0)
@@ -4645,23 +4582,12 @@ private struct ProductEntryEditor: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            #if DEBUG
-            if text != "\n" {
-                Self.diagnosticEditCalls += 1
-                Self.diagnosticReceivedCharacters += text.count
-                Self.diagLog("CHG id=\(ObjectIdentifier(textView)) gen=\(generation) loc=\(range.location) len=\(range.length) repl='\(text)' curLen=\((textView.text as NSString).length) sel=\(textView.selectedRange.location) up=\(ProcessInfo.processInfo.systemUptime)")
-            }
-            #endif
             guard text == "\n", textView.markedTextRange == nil else { return true }
             parent.onSubmit()
             return false
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            #if DEBUG
-            Self.diagnosticPublishes += 1
-            Self.diagLog("PUB id=\(ObjectIdentifier(textView)) gen=\(generation) dismantled=\(isDismantled) first=\(textView.isFirstResponder) sel=\(textView.selectedRange.location) len=\((textView.text as NSString).length) tail='\(String(textView.text.suffix(44)))' up=\(ProcessInfo.processInfo.systemUptime)")
-            #endif
             // A dismantled editor must not publish frozen text over the
             // live draft. Identity alone is the wrong guard here, though:
             // focusControl.view lags a remade editor until its first
@@ -4680,9 +4606,6 @@ private struct ProductEntryEditor: UIViewRepresentable {
                 // adopt it (the replacement editor then receives the
                 // advanced binding via updateUIView/focus-sync apply).
                 guard textView.isFirstResponder else {
-                    #if DEBUG
-                    Self.diagLog("DROP-PUB id=\(ObjectIdentifier(textView)) gen=\(generation) curGen=\(parent.focusControl.generation) len=\((textView.text as NSString).length)")
-                    #endif
                     return
                 }
                 parent.focusControl.view = textView
