@@ -13,13 +13,23 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     #endif
     case bikes99AU
     case amazonAU
+    case picknSave
+    case fredMeyer
+    case ralphs
+    case smiths
+    case frys
+    case kingSoopers
+    case safeway
+    case albertsons
+    case heb
+    case instacart
     var id: String { rawValue }
     // Reviewed native ceilings: bundled data cannot enable unreviewed store automation.
     var permitsSearch: Bool {
         #if STORE_REGISTRY_PROOF
         if self == .synthetic { return true }
         #endif
-        return [.coles, .woolworths, .bunnings, .costco, .tesco, .walmart, .kmart, .bigW, .kroger, .target,
+        return [.coles, .woolworths, .bunnings, .costco, .tesco, .walmart, .kmart, .bigW, .kroger, .target, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .heb,
          .chemistWarehouse, .priceline, .officeworks, .jbHiFi, .targetAU, .petbarn, .supercheapAuto, .bcf,
          .bunningsNZ, .theWarehouse, .sainsburys, .asda, .morrisons, .ocado, .waitrose, .walgreens, .ikeaAU, .bikes99AU, .amazonAU].contains(self)
     }
@@ -90,6 +100,16 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ikeaAU: "IKEA"
         case .bikes99AU: "99 Bikes"
         case .amazonAU: "Amazon AU"
+        case .picknSave: "Pick ’n Save"
+        case .fredMeyer: "Fred Meyer"
+        case .ralphs: "Ralphs"
+        case .smiths: "Smith’s"
+        case .frys: "Fry’s"
+        case .kingSoopers: "King Soopers"
+        case .safeway: "Safeway"
+        case .albertsons: "Albertsons"
+        case .heb: "H-E-B"
+        case .instacart: "Instacart"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "Example Hardware"
         #endif
@@ -97,7 +117,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     }
     var defaultCategory: StoreCategory? {
         switch self {
-        case .coles, .woolworths, .kroger, .morrisons, .newWorld, .ocado, .paknsave, .sainsburys, .tesco, .waitrose:
+        case .coles, .woolworths, .kroger, .morrisons, .newWorld, .ocado, .paknsave, .sainsburys, .tesco, .waitrose, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .safeway, .albertsons, .heb, .instacart:
             .grocery
         case .costco, .costcoUS, .walmart, .asda, .target:
             .groceryHome
@@ -164,6 +184,16 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ikeaAU: ["www.ikea.com", "ikea.com"]
         case .bikes99AU: ["99bikes.com.au", "www.99bikes.com.au"]
         case .amazonAU: ["www.amazon.com.au", "amazon.com.au"]
+        case .picknSave: ["www.picknsave.com", "picknsave.com"]
+        case .fredMeyer: ["www.fredmeyer.com", "fredmeyer.com"]
+        case .ralphs: ["www.ralphs.com", "ralphs.com"]
+        case .smiths: ["www.smithsfoodanddrug.com", "smithsfoodanddrug.com"]
+        case .frys: ["www.frysfood.com", "frysfood.com"]
+        case .kingSoopers: ["www.kingsoopers.com", "kingsoopers.com"]
+        case .safeway: ["www.safeway.com", "safeway.com"]
+        case .albertsons: ["www.albertsons.com", "albertsons.com"]
+        case .heb: ["www.heb.com", "heb.com"]
+        case .instacart: ["www.instacart.com", "instacart.com"]
         #if STORE_REGISTRY_PROOF
         case .synthetic: ["www.store.example"]
         #endif
@@ -206,6 +236,16 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ikeaAU: "ikea.com"
         case .bikes99AU: "99bikes.com.au"
         case .amazonAU: "amazon.com.au"
+        case .picknSave: "picknsave.com"
+        case .fredMeyer: "fredmeyer.com"
+        case .ralphs: "ralphs.com"
+        case .smiths: "smithsfoodanddrug.com"
+        case .frys: "frysfood.com"
+        case .kingSoopers: "kingsoopers.com"
+        case .safeway: "safeway.com"
+        case .albertsons: "albertsons.com"
+        case .heb: "heb.com"
+        case .instacart: "instacart.com"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "store.example"
         #endif
@@ -214,6 +254,16 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     var home: URL {
         if self == .amazonAU { return URL(string: "https://www.amazon.com.au")! }
         if self == .bikes99AU { return URL(string: "https://99bikes.com.au")! }
+        if self == .instacart { return URL(string: "https://www.instacart.com")! }
+        if self == .heb { return URL(string: "https://www.heb.com")! }
+        if self == .albertsons { return URL(string: "https://www.albertsons.com")! }
+        if self == .safeway { return URL(string: "https://www.safeway.com")! }
+        if self == .kingSoopers { return URL(string: "https://www.kingsoopers.com")! }
+        if self == .frys { return URL(string: "https://www.frysfood.com")! }
+        if self == .smiths { return URL(string: "https://www.smithsfoodanddrug.com")! }
+        if self == .ralphs { return URL(string: "https://www.ralphs.com")! }
+        if self == .fredMeyer { return URL(string: "https://www.fredmeyer.com")! }
+        if self == .picknSave { return URL(string: "https://www.picknsave.com")! }
         if self == .ikeaAU { return URL(string: "https://www.ikea.com/au/en/")! }
         if self == .asda { return URL(string: "https://www.asda.com/groceries")! }
         if self == .morrisons { return URL(string: "https://groceries.morrisons.com")! }
@@ -257,6 +307,16 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ikeaAU: value = "10000000-0000-4000-8000-000000000033"
         case .bikes99AU: value = "10000000-0000-4000-8000-000000000034"
         case .amazonAU: value = "10000000-0000-4000-8000-000000000035"
+        case .picknSave: value = "28E1C9CB-03F2-4962-A986-3B5B4E98B948"
+        case .fredMeyer: value = "70C37DAC-B0AD-41D2-827B-ACA1541F2E7C"
+        case .ralphs: value = "C2B455AB-95F0-4D13-A442-8C2AFDD6F079"
+        case .smiths: value = "9E57D602-BF6C-484E-B01E-DD294A6653B4"
+        case .frys: value = "793A82D3-6C80-42C9-99CA-10A265E8974A"
+        case .kingSoopers: value = "3A584338-FF67-496A-9065-C83DEC73CA01"
+        case .safeway: value = "8A281848-7B62-4FB7-9869-39FC39A95782"
+        case .albertsons: value = "5BBCB558-CE4D-4FD9-8790-07E26C89063E"
+        case .heb: value = "C1B77B87-EC73-42F5-B83E-708574F8EFE4"
+        case .instacart: value = "4DFDA8DE-C5C3-44CE-B373-9B33857851C5"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "10000000-0000-4000-8000-000000000099"
         #endif
@@ -301,6 +361,16 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .ikeaAU: value = "20000000-0000-4000-8000-000000000033"
         case .bikes99AU: value = "20000000-0000-4000-8000-000000000034"
         case .amazonAU: value = "20000000-0000-4000-8000-000000000035"
+        case .picknSave: value = "3FE10496-2A75-45A8-A80B-05C8FF37CAC2"
+        case .fredMeyer: value = "8FFCEA03-4F84-49BD-A9B5-7AEA8151B13F"
+        case .ralphs: value = "B15C67FD-4296-4C2F-B3D9-D3E3C0F06689"
+        case .smiths: value = "6D791A47-BA65-4013-B3F1-39B662A1AE22"
+        case .frys: value = "4A5421EA-3C18-4DA7-9F4D-ACC1A58B3DD2"
+        case .kingSoopers: value = "1CC980C3-BCCF-457F-9621-53B453D4E532"
+        case .safeway: value = "3C7AD408-C43D-416C-87DB-C299391105BC"
+        case .albertsons: value = "51855598-2C57-43E8-BE77-9390B47EC863"
+        case .heb: value = "B7E7C4BC-E0C9-48BD-8644-77D444C29AF4"
+        case .instacart: value = "55C198F6-7412-4661-B077-13D35C1E858B"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "20000000-0000-4000-8000-000000000099"
         #endif
@@ -1096,6 +1166,16 @@ struct StoreDefinition: Codable {
                                             AddedColor(red: 64, green: 64, blue: 64)
                                         case .bikes99AU: AddedColor(red: 220, green: 36, blue: 30)
                                         case .amazonAU: AddedColor(red: 35, green: 47, blue: 62)
+                                        case .picknSave: AddedColor(red: 0, green: 75, blue: 141)
+                                        case .fredMeyer: AddedColor(red: 0, green: 75, blue: 141)
+                                        case .ralphs: AddedColor(red: 0, green: 75, blue: 141)
+                                        case .smiths: AddedColor(red: 0, green: 75, blue: 141)
+                                        case .frys: AddedColor(red: 0, green: 75, blue: 141)
+                                        case .kingSoopers: AddedColor(red: 0, green: 75, blue: 141)
+                                        case .safeway: AddedColor(red: 205, green: 16, blue: 47)
+                                        case .albertsons: AddedColor(red: 0, green: 82, blue: 155)
+                                        case .heb: AddedColor(red: 200, green: 16, blue: 46)
+                                        case .instacart: AddedColor(red: 67, green: 176, blue: 42)
                                         #if STORE_REGISTRY_PROOF
                                         case .synthetic: AddedColor(red: 64, green: 64, blue: 64)
                                         #endif

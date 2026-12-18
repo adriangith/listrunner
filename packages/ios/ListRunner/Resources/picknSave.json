@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 7,
+  "id": "picknSave",
+  "category": "grocery",
+  "automationSchemaVersion": 2,
+  "displayName": "Pick ’n Save",
+  "serviceArea": {"countryCodes": ["US"]},
+  "homepage": "https://www.picknsave.com",
+  "allowedHosts": ["www.picknsave.com", "picknsave.com"],
+  "search": {"strategy": "urlTemplate", "template": "https://www.picknsave.com/search?query={query}"},
+  "addedColor": {"red": 0, "green": 75, "blue": 141},
+  "capabilities": {"search": true, "cartDetection": false, "cartUndo": false},
+  "cart": null
+}

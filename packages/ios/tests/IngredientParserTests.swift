@@ -438,6 +438,61 @@ struct IngredientParserTests {
               && BrowserParser.effectiveDestinations([], inboxListID: nil,
                                                      matchedDestinationID: nil).isEmpty,
               "no off-Inbox entry when matched, already offered, or unknown to the snapshot")
+        // Scoped storefront links: the exact context marker survives
+        // sanitizing (only tracking params drop), but attribution is
+        // closed-world — Fresh only on the exact single almBrandId,
+        // never from a bare ASIN, another brand, a conflicting marker
+        // set, or the host alone; Instacart retailers stay distinct by
+        // their single retailerSlug even for the same product ID.
+        let freshURL = "https://www.amazon.com/Dole-Banana-Bunch/dp/B07ZLFPXHC"
+            + "?content-id=amzn1.sym.test&fpw=alm&almBrandID=QW1hem9uIEZyZXNo&utm_source=x"
+        let freshSanitized = "https://www.amazon.com/Dole-Banana-Bunch/dp/B07ZLFPXHC"
+            + "?fpw=alm&almBrandID=QW1hem9uIEZyZXNo"
+        let instacartAldi = "https://instacart.com/products/16902710-friendly-farms-whole-milk?retailerSlug=aldi"
+        let instacartPublix = "https://instacart.com/products/16902710-friendly-farms-whole-milk?retailerSlug=publix"
+        let knownAmazon = ShareKnownStore(storeID: "amazon", displayName: "Amazon US",
+                                          hosts: ["www.amazon.com", "amazon.com"])
+        let knownInstacart = ShareKnownStore(storeID: "instacart", displayName: "Instacart",
+                                             hosts: ["www.instacart.com", "instacart.com"])
+        check(BrowserParser.sanitizeURL(freshURL) == freshSanitized
+              && BrowserParser.sanitizeURL(freshSanitized) == freshSanitized
+              && BrowserParser.sanitizeURL(instacartAldi) == instacartAldi
+              && instacartAldi != instacartPublix,
+              "Fresh almBrandId and Instacart retailerSlug survive sanitizing idempotently; retailers stay distinct")
+        check(BrowserParser.isAmazonFreshScoped(freshSanitized)
+              && !BrowserParser.isAmazonFreshScoped("https://www.amazon.com/dp/B07ZLFPXHC")
+              && !BrowserParser.isAmazonFreshScoped("https://www.amazon.com/dp/B07ZLFPXHC?almBrandID=VUZHIFdob2xlIEZvb2Rz")
+              && !BrowserParser.isAmazonFreshScoped("https://www.amazon.com/dp/B07ZLFPXHC?almBrandID=QW1hem9uIEZyZXNo&almBrandID=VUZHIFdob2xlIEZvb2Rz")
+              && !BrowserParser.isAmazonFreshScoped("https://www.amazon.com.au/dp/B07ZLFPXHC?almBrandID=QW1hem9uIEZyZXNo")
+              && !BrowserParser.isAmazonFreshScoped("https://www.amazon.com/dp/B07ZLFPXHC?ALMBRANDID=QW1hem9uIEZyZXNo"),
+              "Fresh scope requires exactly one exact almBrandID on amazon.com — bare, other-brand, conflicting and foreign-host links never qualify")
+        check(BrowserParser.knownStore(forSanitizedURL: freshSanitized,
+                                       in: [knownAmazon, knownInstacart]) == nil
+              && BrowserParser.knownStore(forSanitizedURL: "https://www.amazon.com/dp/B07ZLFPXHC?almBrandID=VUZHIFdob2xlIEZvb2Rz",
+                                          in: [knownAmazon]) == nil
+              && BrowserParser.knownStore(forSanitizedURL: "https://www.amazon.com/dp/B07ZLFPXHC",
+                                          in: [knownAmazon])?.storeID == "amazon"
+              && BrowserParser.knownStore(forSanitizedURL: instacartAldi,
+                                          in: [knownAmazon, knownInstacart])?.storeID == "instacart",
+              "scoped Amazon brand links match no generic store; bare Amazon and Instacart links keep host matching")
+        check(BrowserParser.instacartRetailerSlug(inSanitizedURL: instacartAldi) == "aldi"
+              && BrowserParser.instacartRetailerSlug(inSanitizedURL: instacartPublix) == "publix"
+              && BrowserParser.instacartRetailerSlug(inSanitizedURL: "https://instacart.com/products/16902710-x") == nil
+              && BrowserParser.instacartRetailerSlug(inSanitizedURL: "https://instacart.com/products/16902710-x?retailerSlug=aldi&retailerSlug=publix") == nil
+              && BrowserParser.instacartRetailerSlug(inSanitizedURL: "https://instacart.com/products/16902710-x?retailerSlug=") == nil
+              && BrowserParser.instacartRetailerSlug(inSanitizedURL: "https://www.amazon.com/products/16902710-x?retailerSlug=aldi") == nil,
+              "Instacart retailer needs exactly one valid retailerSlug on instacart.com")
+        check(BrowserParser.prefersInboxFallback(forSanitizedURL: freshSanitized, matchedDestinationID: nil)
+              && BrowserParser.prefersInboxFallback(forSanitizedURL: instacartAldi, matchedDestinationID: nil)
+              && !BrowserParser.prefersInboxFallback(forSanitizedURL: freshSanitized, matchedDestinationID: destColes.id)
+              && !BrowserParser.prefersInboxFallback(forSanitizedURL: "https://www.amazon.com/dp/B07ZLFPXHC", matchedDestinationID: nil)
+              && !BrowserParser.prefersInboxFallback(forSanitizedURL: "https://instacart.com/store/aldi/s?k=milk", matchedDestinationID: nil),
+              "scoped Fresh/Instacart products prefer the explicit Inbox fallback over guessing a list")
+        check(BrowserParser.scopedContextBlocksGenericOrigin(forSanitizedURL: freshSanitized)
+              && BrowserParser.scopedContextBlocksGenericOrigin(forSanitizedURL: "https://instacart.com/products/16902710-x")
+              && !BrowserParser.scopedContextBlocksGenericOrigin(forSanitizedURL: instacartAldi)
+              && !BrowserParser.scopedContextBlocksGenericOrigin(forSanitizedURL: "https://www.amazon.com/dp/B07ZLFPXHC"),
+              "origin is blocked for brand-scoped Amazon and slug-less Instacart products only")
         check(ShareImportDestinationChoice.allowsIngestion(
                 destinationListID: destColes.id, availableListIDs: [destColes.id],
                 inboxListID: offInboxID, isBrowserProduct: false)

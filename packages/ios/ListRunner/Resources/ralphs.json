@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 7,
+  "id": "ralphs",
+  "category": "grocery",
+  "automationSchemaVersion": 2,
+  "displayName": "Ralphs",
+  "serviceArea": {"countryCodes": ["US"]},
+  "homepage": "https://www.ralphs.com",
+  "allowedHosts": ["www.ralphs.com", "ralphs.com"],
+  "search": {"strategy": "urlTemplate", "template": "https://www.ralphs.com/search?query={query}"},
+  "addedColor": {"red": 0, "green": 75, "blue": 141},
+  "capabilities": {"search": true, "cartDetection": false, "cartUndo": false},
+  "cart": null
+}

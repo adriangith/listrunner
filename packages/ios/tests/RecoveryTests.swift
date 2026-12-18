@@ -254,6 +254,68 @@ struct RecoveryTests {
               && unknownRows?.first?.productURL == "https://www.example.com/product/widget-1"
               && unknownRows?.first?.listIDs == [ListOwner.inboxListID],
               "an unknown site falls back to a plain item that retains the safe link")
+        // Scoped storefront links: exact context is retained on the item
+        // (reopen keeps it) but never earns a generic origin — a Fresh
+        // almBrandId link destined for Amazon US, and a slug-less
+        // Instacart link destined for Instacart, stay plain items.
+        let amazonDefinition = try StoreDefinition.decodeConfiguration(
+            from: Data(contentsOf: resources.appendingPathComponent("amazon.json")))
+        let freshLink = "https://www.amazon.com/Dole-Banana-Bunch/dp/B07ZLFPXHC?fpw=alm&almBrandID=QW1hem9uIEZyZXNo"
+        let freshRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Banana Bunch", freshLink, "amazon"), to: .store(.amazon),
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: amazonDefinition)
+        check(freshRows?.first?.originStoreID == nil
+              && freshRows?.first?.productURL == freshLink
+              && freshRows?.first?.listIDs == [StoreID.amazon.listID],
+              "a Fresh-scoped link keeps its exact almBrandID URL but no generic Amazon origin")
+        let freshInboxRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Banana Bunch", freshLink, "amazon"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(freshInboxRows?.first?.originStoreID == nil
+              && freshInboxRows?.first?.productURL == freshLink
+              && freshInboxRows?.first?.listIDs == [ListOwner.inboxListID],
+              "a Fresh-scoped link in Inbox retains the exact URL with no origin")
+        let instacartDefinition = try StoreDefinition.decodeConfiguration(
+            from: Data(contentsOf: resources.appendingPathComponent("instacart.json")))
+        let aldiLink = "https://instacart.com/products/16902710-friendly-farms-whole-milk?retailerSlug=aldi"
+        let publixLink = "https://instacart.com/products/16902710-friendly-farms-whole-milk?retailerSlug=publix"
+        let sluglessLink = "https://instacart.com/products/16902710-friendly-farms-whole-milk"
+        let aldiRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", aldiLink, "instacart"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        let publixRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", publixLink, "instacart"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(aldiRows?.first?.id != publixRows?.first?.id
+              && aldiRows?.first?.productURL == aldiLink
+              && publixRows?.first?.productURL == publixLink
+              && aldiRows?.first?.originStoreID == nil && publixRows?.first?.originStoreID == nil,
+              "same Instacart product ID at different retailers stays two distinct Inbox rows with exact URLs")
+        let aldiAgainRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", aldiLink, "instacart"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(aldiAgainRows?.first?.id == aldiRows?.first?.id
+              && aldiAgainRows?.first?.quantityAmount == 2,
+              "re-sharing the same retailerSlug URL merges quantity instead of duplicating")
+        let sluglessRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", sluglessLink, "instacart"), to: .store(.instacart),
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: instacartDefinition)
+        check(sluglessRows?.first?.originStoreID == nil
+              && sluglessRows?.first?.productURL == sluglessLink,
+              "a slug-less Instacart product link gains no Instacart origin even on the Instacart list")
+        let sluggedRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", aldiLink, "instacart"), to: .store(.instacart),
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: instacartDefinition)
+        check(sluggedRows?.first?.originStoreID == "instacart"
+              && sluggedRows?.first?.productURL == aldiLink,
+              "a single-slug Instacart link earns the Instacart origin only with its exact context")
         check(ShareImportIngestion.ingestBrowserProduct(
             browserProduct("Bad", "https://user:pass@www.coles.com.au/product/x-1", "coles"),
             to: .store(.coles), allItems: [], context: browserContext, definition: colesDefinition) == nil,
@@ -708,7 +770,12 @@ struct RecoveryTests {
         let ikea = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("ikeaAU.json")))
         let bikes99 = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("bikes99AU.json")))
         let amazonAU = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("amazonAU.json")))
-        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea, bikes99, amazonAU]
+        let usDraftIDs: [StoreID] = [.picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers,
+                                     .safeway, .albertsons, .heb, .instacart]
+        let usDraftDefinitions = try usDraftIDs.map {
+            try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent($0.rawValue + ".json")))
+        }
+        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea, bikes99, amazonAU] + usDraftDefinitions
         check(ikea.isConfigurationValid && ikea.serviceArea.countryCodes == ["AU"] && ikea.id == .ikeaAU,
               "IKEA AU has its own reviewed registration")
         check(ikea.capabilities.search && ikea.capabilities.cartDetection && ikea.capabilities.cartUndo
@@ -821,9 +888,9 @@ struct RecoveryTests {
             check((try? StoreDefinition.decodeConfiguration(from: JSONSerialization.data(withJSONObject: object))) == nil,
                   "IKEA snapshot contract rejects incompatible engines, foreign locales and unknown keys")
         }
-        check(allProductionDefinitions.count == 35
+        check(allProductionDefinitions.count == 45
               && allProductionDefinitions.allSatisfy { [7, 8].contains($0.schemaVersion) && $0.category != nil && $0.isConfigurationValid },
-              "all 35 production destinations retain valid single categories in schemas 7 and 8")
+              "all 45 production destinations retain valid single categories in schemas 7 and 8")
         for definition in allProductionDefinitions {
             let roundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(definition))
             check(roundTrip.id == definition.id && roundTrip.categories == definition.categories
@@ -897,9 +964,9 @@ struct RecoveryTests {
               "NZ authorization data belongs only to the NZ session reset boundary")
         check(expansionDefinitions.count == 20 && Set(allProductionDefinitions.map(\.id)) == Set(StoreID.allCases),
               "all twenty additions and every legacy store have a canonical validated resource")
-        check(StoreBrand.catalogue(allProductionDefinitions).count == 32,
-               "35 regional destinations form 32 brands with isolated Costco, Bunnings and Amazon regions")
-        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .costcoUS, .newWorld, .paknsave, .boots, .cvs]
+        check(StoreBrand.catalogue(allProductionDefinitions).count == 42,
+               "45 regional destinations form 42 brands with isolated Costco, Bunnings and Amazon regions")
+        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .costcoUS, .newWorld, .paknsave, .boots, .cvs, .safeway, .albertsons, .instacart]
         check(Set(allProductionDefinitions.filter { !$0.isAvailableForShopping }.map(\.id)) == hiddenShoppingIDs,
                "only destinations without verified search are hidden, without deleting registrations")
         let shoppingAvailability = StoreShoppingAvailability(definitions: allProductionDefinitions)
@@ -920,9 +987,9 @@ struct RecoveryTests {
         malformedColes.capabilities.cartUndo = true
         check(StoreShoppingAvailability(definitions: [malformedColes]).availableIDs.isEmpty,
               "availability snapshots never bypass malformed configuration or native capability policy")
-        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 29
-               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 28,
-                "shopping catalogue has 29 verified destinations grouped into 28 brands")
+        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 36
+               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 35,
+                "shopping catalogue has 36 verified destinations grouped into 35 brands")
         for country in [nil, "AU", "US", "NZ", "GB"] as [String?] {
             let stores = StoreCatalogue.sections(allProductionDefinitions, countryCode: country).flatMap(\.stores)
             let brands = StoreBrand.sections(allProductionDefinitions, countryCode: country, search: "",
