@@ -6268,8 +6268,13 @@ final class ShareOpenButtonTests: XCTestCase {
         }
         // Either the welcome flow just enabled a store, or a previous
         // setup already has one enabled: in both cases the published
-        // snapshot has a destination, and Open must land on it.
-        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
+        // snapshot has a destination, and Open must land on it. The
+        // restored scope may be All items (previous tests on this
+        // simulator can leave it saved), where the scope picker stands
+        // in for the store picker; the snapshot is published either way.
+        let setupPickerFound = app.buttons["store-picker"].waitForExistence(timeout: 10)
+            || app.buttons["all-items-scope-picker"].exists
+        XCTAssertTrue(setupPickerFound, app.debugDescription)
         app.terminate()
 
         // Present the system share sheet from inside ListRunner itself
@@ -6395,7 +6400,11 @@ final class ShareOpenButtonTests: XCTestCase {
             XCTAssertTrue(enable.waitForExistence(timeout: 5), app.debugDescription)
             enable.tap()
         }
-        XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 10), app.debugDescription)
+        // Restored scope may be All items (see the text-share test):
+        // accept the scope picker there; the snapshot publishes either way.
+        let browserSetupPickerFound = app.buttons["store-picker"].waitForExistence(timeout: 10)
+            || app.buttons["all-items-scope-picker"].exists
+        XCTAssertTrue(browserSetupPickerFound, app.debugDescription)
         app.terminate()
 
         let host: XCUIApplication = app
