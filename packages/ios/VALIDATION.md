@@ -5526,3 +5526,19 @@ recovery-Retry handling under load (39.7 at job end). Hardening
 and `waitForScopePicker(timeout: 10)` before choosing Amazon AU.
 Production code unchanged; rerun queued after the House Scan Mac
 window. Amazon full-flow UI test remains unverified until that rerun.
+
+Job 16 at `9ce492c` (preflight PASS Xcode 27.3, build SUCCEEDED):
+the Amazon test executed and failed at `tapNavigationBack()`
+(line 1120) — and the captured hierarchy proves why. After enabling
+the Amazon brand the app was still on **Manage Stores**: navigation
+bar `Manage Stores` with a **Close** button (44x44), search field
+value `Amazon`, the `manage-store-amazon` row visible, and **no Back
+control, no scope picker, no grocery input**. Manage Stores' root
+has no Back button, so the `tapNavigationBack()` exit added in
+`9ce492c` cannot work there; the original
+`navigationBars.buttons.firstMatch` tap was hitting Close. Correct
+exit is the Close button itself. Fix (test-only): exit Manage
+Stores via its Close button at both exits, keeping
+`waitForScopePicker(timeout: 10)` before choosing Amazon AU (job 15's
+5 s picker wait under load). Production unchanged. Rerun required;
+the Amazon full-flow test remains unverified until it passes.
