@@ -10,6 +10,16 @@ options => {
   const terms = query.split(/\s+/).filter(Boolean);
   const matches = text => terms.every(term => text.toLocaleLowerCase().includes(term));
   const pick = selector => [...document.querySelectorAll(selector)].filter(visible);
+  // Optional reviewed product-identity rule from the store's own profile
+  // (plan-supplied, one capture group). When present, links are counted by
+  // captured identity so ref-variant duplicate links to the same product do
+  // not inflate the denominator; paths the pattern does not recognise keep
+  // their full pathname and are never merged or dropped. Absent pattern =
+  // pathname counting, unchanged for every other store.
+  let identityRE = null;
+  if (options.identityPattern) {
+    try { identityRE = new RegExp(options.identityPattern); } catch { identityRE = null; }
+  }
   const all = pick(options.productSelector);
   // Do not silently truncate a catalogue and then claim a relevance percentage.
   const overflow = all.length > 500;
@@ -21,7 +31,8 @@ options => {
     const url = new URL(raw, location.href);
     if (url.protocol !== 'https:' || url.origin !== location.origin || url.username || url.password) continue;
     const path = url.pathname; // never return tracking queries or fragments
-    products.set(path, (products.get(path) || false) || matches(name));
+    const key = identityRE ? (path.match(identityRE)?.[1] ?? path) : path;
+    products.set(key, (products.get(key) || false) || matches(name));
   }
   const paths = [...products.keys()].sort();
   const matching = [...products].filter(([, match]) => match).map(([path]) => path).sort();

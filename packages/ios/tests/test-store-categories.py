@@ -7,7 +7,8 @@ import unittest
 BASE = Path(__file__).resolve().parents[1]
 RESOURCES = BASE / "ListRunner/Resources"
 ASSIGNMENTS = {
-    "amazon": "onlineMarketplace", "asda": "groceryHome", "bcf": "outdoorCamping",
+    "amazon": "onlineMarketplace", "amazonAU": "onlineMarketplace", "asda": "groceryHome", "bcf": "outdoorCamping",
+    "bikes99AU": "outdoorCamping",
     "bigW": "clothingHome", "boots": "pharmacyBeauty", "bunnings": "hardwareGarden",
     "bunningsNZ": "hardwareGarden", "chemistWarehouse": "pharmacyBeauty", "coles": "grocery",
     "costco": "groceryHome", "costcoUS": "groceryHome", "cvs": "pharmacyBeauty",
@@ -21,7 +22,7 @@ ASSIGNMENTS = {
 }
 VOCABULARY = set(ASSIGNMENTS.values())
 AUTOMATION_SCHEMA_VERSIONS = {
-    "amazon": 2, "asda": 2, "bcf": 2, "bigW": 3, "boots": 2, "bunnings": 2,
+    "amazon": 2, "amazonAU": 2, "asda": 2, "bcf": 2, "bikes99AU": 2, "bigW": 3, "boots": 2, "bunnings": 2,
     "bunningsNZ": 4, "chemistWarehouse": 4, "coles": 2, "costco": 2, "costcoUS": 2,
     "cvs": 2, "ikeaAU": 5, "jbHiFi": 4, "kmart": 3, "kroger": 4, "morrisons": 4,
     "newWorld": 2, "ocado": 4, "officeworks": 4, "paknsave": 2, "petbarn": 4,
@@ -44,7 +45,7 @@ class StoreCategoryTests(unittest.TestCase):
         for store, expected in ASSIGNMENTS.items():
             with self.subTest(store=store):
                 data = json.loads((RESOURCES / f"{store}.json").read_text())
-                self.assertEqual(data["schemaVersion"], 8 if store in {"bunnings", "coles", "ikeaAU"} else 7)
+                self.assertEqual(data["schemaVersion"], 8 if store in {"amazonAU", "bikes99AU", "bunnings", "coles", "ikeaAU"} else 7)
                 self.assertEqual(data["automationSchemaVersion"], AUTOMATION_SCHEMA_VERSIONS[store])
                 self.assertEqual(data["id"], store)
                 self.assertEqual(data["category"], expected)
