@@ -760,6 +760,7 @@ final class CloudSyncCoordinator: NSObject, ObservableObject, CKSyncEngineDelega
             copy.quantityUnit = original.quantityUnit
             copy.status = original.status
             copy.originStoreID = original.originStoreID
+            copy.productURL = original.productURL
             context.insert(copy)
             for membership in original.liveMemberships where targetLocalIDs.contains(membership.listID) {
                 context.insert(GroceryMembership(item: copy, listID: membership.listID, position: membership.position))

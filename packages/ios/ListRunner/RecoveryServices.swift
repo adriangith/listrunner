@@ -62,14 +62,44 @@ final class LocalDataController: ObservableObject {
             // "paprika" mimics a Paprika plain-text grocery share; "notes"
             // keeps common list markers for the app-side re-parse to strip.
             if let fixture = ProcessInfo.processInfo.environment["LISTRUNNER_SHARE_IMPORT_FIXTURE"],
-               ["paprika", "notes"].contains(fixture) {
+               ["paprika", "notes", "browser", "browseroffinbox"].contains(fixture) {
                 let base = Date(timeIntervalSince1970: 1_700_000_000)
                 let lines: [String] = fixture == "paprika"
                     ? ["2L milk", "weetbix", "Hoisin Sauce"]
-                    : ["- [ ] 2L milk", "• eggs", "500 g penne pasta"]
+                    : fixture.hasPrefix("browser")
+                        ? [fixture == "browser" ? "ShareBrowser Milk 2L" : "OffInbox Amazon Sample"]
+                        : ["- [ ] 2L milk", "• eggs", "500 g penne pasta"]
+                // The browser fixture carries an explicit tracking
+                // parameter so tests prove ingestion stores the sanitized
+                // URL, never the queued string verbatim. The off-Inbox
+                // fixture queues an Amazon AU product to the (off) Inbox
+                // list, as the extension's explicit fallback choice does.
+                let product: SharedBrowserProduct? = fixture == "browser"
+                    ? SharedBrowserProduct(
+                        name: "ShareBrowser Milk 2L",
+                        url: "https://www.coles.com.au/product/sharebrowser-milk-1234567?utm_source=fixture",
+                        sourceStoreID: StoreID.coles.rawValue, quantity: 1)
+                    : fixture == "browseroffinbox"
+                        ? SharedBrowserProduct(
+                            name: "OffInbox Amazon Sample",
+                            url: "https://www.amazon.com.au/dp/B01CAADVJO",
+                            // Runtime discovery: nil until #43 registers
+                            // Amazon AU; destination here is Inbox either
+                            // way, so ingestion behavior is unchanged.
+                            sourceStoreID: StoreID(rawValue: "amazonAU")?.rawValue, quantity: 1)
+                        : nil
+                let fixtureID = fixture == "paprika"
+                    ? "60000000-0000-4000-8000-000000000001"
+                    : fixture == "browser"
+                        ? "60000000-0000-4000-8000-000000000003"
+                        : fixture == "browseroffinbox"
+                            ? "60000000-0000-4000-8000-000000000004"
+                            : "60000000-0000-4000-8000-000000000002"
                 try? controller.shareQueue.enqueue(ShareImportRequest(
-                    id: UUID(uuidString: fixture == "paprika" ? "60000000-0000-4000-8000-000000000001" : "60000000-0000-4000-8000-000000000002")!,
-                    createdAt: base, destinationListID: StoreID.coles.listID, lines: lines))
+                    id: UUID(uuidString: fixtureID)!,
+                    createdAt: base,
+                    destinationListID: fixture == "browseroffinbox" ? ListOwner.inboxListID : StoreID.coles.listID,
+                    lines: lines, browserProduct: product))
             }
             // Fake shared-list acceptance for UI tests (step 4): publishes
             // one pending "Sam shared Woolworths" choice without iCloud.
@@ -134,6 +164,30 @@ final class LocalDataController: ObservableObject {
         // Never persist this argument in the shared scheme.
         if ProcessInfo.processInfo.arguments.contains("--reset-card-collapse-hint") {
             controller.defaults.removeObject(forKey: "hasCollapsedShoppingCards.v1")
+        }
+        // Share-proof launches only (ShareOpenButtonTests): enable the
+        // named stores so the real App Group destination snapshot the
+        // extension reads offers them, without driving the Manage Stores
+        // region flow in tests. Union-only; never saved in the scheme.
+        if let raw = ProcessInfo.processInfo.environment["LISTRUNNER_SHARE_PROOF_ENABLE_STORES"] {
+            let requested = raw.split(separator: ",").map(String.init)
+                .compactMap(StoreID.init(rawValue:))
+            if !requested.isEmpty {
+                var visible = Set(controller.defaults.stringArray(forKey: "visibleStoreIDs.v1") ?? [])
+                visible.formUnion(requested.map(\.rawValue))
+                controller.defaults.set(Array(visible), forKey: "visibleStoreIDs.v1")
+                controller.defaults.set(StoreID.allCases.map(\.rawValue), forKey: "knownStoreIDs.v1")
+                controller.defaults.set(true, forKey: "storeSetupCompleted.v1")
+                // Runtime discovery: absent stores were already dropped
+                // by the raw-value lookup above, so this compiles and
+                // behaves identically with or without #43's stores.
+                let amazonRequested = requested.first { $0.brandID == StoreID.amazon.rawValue }
+                if let amazonRequested {
+                    var choices = controller.defaults.dictionary(forKey: "storeRegionalChoices.v1") as? [String: String] ?? [:]
+                    choices[amazonRequested.brandID] = amazonRequested.rawValue
+                    controller.defaults.set(choices, forKey: "storeRegionalChoices.v1")
+                }
+            }
         }
         #endif
         return controller
