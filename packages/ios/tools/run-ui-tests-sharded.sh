@@ -15,8 +15,16 @@ derived_data=$1; pattern=$2; shift 2
 sims=("$@")
 [ ${#sims[@]} -gt 0 ] || { echo "Give at least one simulator UDID" >&2; exit 2; }
 
-tests=($(grep -oE 'func test[A-Za-z0-9_]+\(\)' ListRunnerUITests/StoreSelectionTests.swift \
-    | sed -E 's/func (.*)\(\)/\1/' | grep -E "$pattern"))
+# Resolve each test to its owning class (the file holds several classes);
+# entries are "Class/testName" and the pattern filters on the test name.
+tests=($(awk -v pat="$pattern" '
+  /^final class / { cls = $3; sub(/:/, "", cls); next }
+  /func test[A-Za-z0-9_]+\(\)/ {
+    if (match($0, /test[A-Za-z0-9_]*/)) {
+      name = substr($0, RSTART, RLENGTH)
+      if (name ~ pat) print cls "/" name
+    }
+  }' ListRunnerUITests/StoreSelectionTests.swift))
 [ ${#tests[@]} -gt 0 ] || { echo "No tests match $pattern" >&2; exit 2; }
 
 stamp=$(date +%s)
@@ -25,7 +33,7 @@ for i in "${!sims[@]}"; do
     args=()
     for j in "${!tests[@]}"; do
         if [ $(( j % count )) -eq "$i" ]; then
-            args+=("-only-testing:ListRunnerUITests/StoreSelectionTests/${tests[$j]}")
+            args+=("-only-testing:ListRunnerUITests/${tests[$j]}")
         fi
     done
     xcodebuild -project ListRunner.xcodeproj -scheme ListRunner \
