@@ -5690,3 +5690,23 @@ shut down inside the lock. This completes the Amazon AU UI-test
 verification; combined with job 13 at `5948ba7` (cloud checks, build,
 bundled resources) and the unchanged production code since, PR #43's
 head at the tested SHA is fully verified.
+
+### Final verification runs (13 December 2026, Xcode 27.3)
+
+Job 1 at #42 `284c460` (slot1 locked, load gate passed on attempt 3 after
+one `.busy` widget-tick flake under load 16-43 and one clean deferral):
+parser rc=0 including the deterministic Amazon handoff checks; recovery
+PASS 2064 including the file-backed exact-URL relaunch check.
+
+Job 2 at integration `73751de` (locked, load 7.2 when held):
+TEST BUILD SUCCEEDED, bundled PASS (37 JSON), built-appex activation
+readback shows documented integer `WithMaxCount` keys. UI 9/10 passed:
+Coles, 99 Bikes and hidden-Amazon system shares (hidden-Amazon now
+passes the Safari capsule address assert), both fixture flows,
+store-resume 40 checks, and all three #43 store tests
+(Bikes99AU relaunch, unverified-search hidden, Amazon AU relaunch).
+Only failure: existing text system-share test at setup line 6396
+(`store-picker` timeout) because the preceding hidden-Amazon test left
+All-items scope saved on the shared simulator; test-only tolerant-setup
+fix follows (accept scope picker), rerun pending coordinator GO after
+the queued House Scan benchmark. No production code changed for this fix.
