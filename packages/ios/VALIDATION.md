@@ -1,3 +1,37 @@
+## US live-search verification — Mac (19 December 2026)
+
+Outcome 1 at `6c683c78d03a91615729dfc0892e72ee5747d22e` (branch
+`feat/us-share-scoped-links` rebased onto #42 head `7b6a8ca`): Mac
+(Xcode 27.3, iOS 27.2, dedicated USShareSim, slot1 flock) — all cloud
+offline checks PASS (2380 native recovery checks incl. new scoped-link
+ingestion checks, 884 parser aliases + focused regressions incl. Fresh/
+Instacart parser checks, 195 regional, synthetic proof, 163+32 sync),
+TEST BUILD SUCCEEDED, bundled verifier PASS (45 JSON + 1 JS), and 3
+focused share UI tests passed with zero skips (Coles exact item,
+off-Inbox surfaces in All items, share-sheet opens destination).
+Infrastructure notes: Homebrew Node 22 on the Mac is broken by a
+simdutf `.33`→`.39` upgrade; checks used nvm Node v22.22.1 on PATH.
+Two real defects were found and fixed first: non-exhaustive
+`defaultCategory` (missing Albertsons/H-E-B/Instacart) with merged
+kingSoopers cases in hosts/dataDomain/listID, and `RecoveryTests`
+production list omitting the 10 US draft definitions.
+
+Live search (read-only GET probes, 10 queries/store in 5 differential
+pairs; pairs: milk/coffee, eggs/pasta, sourdough bread/chicken breast,
+bananas/cheese, tomatoes/yogurt): Pick ’n Save first ran on the indexed
+`/q/{query}` template and failed all pairs with correct final path but
+zero products/reflection — a Kroger control on `/search?query=` rendered
+30 milk products (28 matching), and Pick ’n Save on `/search?query=`
+passed pair 1 (milk 27/27, coffee 26/28, reflected, no blockers). The
+six banner templates were therefore corrected to
+`https://www.<domain>/search?query={query}` (still disabled) and the
+full 10-query jobs rerun per store; per-store results follow below as
+they complete. “coffee beans” was replaced by “coffee” after the Kroger
+control showed exact-term matching fails on multi-word product naming.
+A store is promoted only if all five pairs pass; otherwise it stays
+disabled with the recorded reason. No sign-in, cart, ZIP or identity
+changes were made by probes (nonpersistent WebKit, GET only).
+
 ## Scoped Fresh/Instacart share links — integration branch (13 December 2026)
 
 Branch `feat/us-share-scoped-links` combines PR #42
