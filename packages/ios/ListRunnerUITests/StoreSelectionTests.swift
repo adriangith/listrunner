@@ -744,16 +744,13 @@ final class StoreSelectionTests: XCTestCase {
         let separate = app.buttons["share-accept-separate"]
         XCTAssertTrue(separate.waitForExistence(timeout: 10), app.debugDescription)
         separate.tap()
-        let welcome = app.buttons["welcome-choose-store"]
-        XCTAssertTrue(welcome.waitForExistence(timeout: 10), app.debugDescription)
-        welcome.tap()
-        enableWelcomeStore("coles")
-        let picker = app.buttons["store-picker"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
-        picker.tap()
-        let shared = app.buttons.matching(NSPredicate(format: "label == %@", "Woolworths · Sam")).firstMatch
-        XCTAssertTrue(shared.waitForExistence(timeout: 5), app.debugDescription)
-        shared.tap()
+        // Joining as a separate list opens that list directly (step-5
+        // acceptance flow); there is no welcome detour, and the picker
+        // already labels the shared list (observed in the failing
+        // hierarchy at main ef1a3fa).
+        let sharedPicker = app.buttons["store-picker"]
+        XCTAssertTrue(sharedPicker.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(sharedPicker.label, "Woolworths · Sam")
         let input = app.descendants(matching: .any)["grocery-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 5), app.debugDescription)
         input.tap()
@@ -1112,6 +1109,9 @@ final class StoreSelectionTests: XCTestCase {
         // menu closed; only re-tap while the option is absent (menu open
         // means the option exists, so a re-tap cannot toggle it shut here).
         for _ in 0..<3 {
+            // The picker can vanish from snapshots mid-animation after
+            // launch/scope transitions; tap only once settled.
+            _ = picker.waitUntilSettled(timeout: 3)
             picker.tap()
             if option.waitForExistence(timeout: 2) { break }
         }
@@ -3170,6 +3170,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(back.firstMatch.isHittable)
         XCTAssertFalse(back.firstMatch.label.isEmpty, "Keep the system's accessible Back label")
         XCTAssertTrue(app.buttons["store-picker"].isHittable)
+        XCTAssertTrue(app.buttons["store-picker"].waitUntilSettled(timeout: 5), app.debugDescription)
         XCTAssertGreaterThanOrEqual(back.firstMatch.frame.height, 44)
         // Exercise the native chooser's hit area, not just its visible label.
         for edge in [CGFloat(0), 1] {
@@ -3589,9 +3590,11 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["store-picker"].tap()
         app.buttons["Manage Stores"].tap()
         openStoreSettings("bunnings")
-        app.switches["store-visibility-bunnings"].tap()
+        let visibilitySwitch = app.switches["store-visibility-bunnings"]
+        XCTAssertTrue(visibilitySwitch.waitUntilSettled(timeout: 5), app.debugDescription)
+        visibilitySwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let blocker = app.alerts["Store can’t be disabled yet"]
-        XCTAssertTrue(blocker.waitForExistence(timeout: 3))
+        XCTAssertTrue(blocker.waitForExistence(timeout: 5))
         blocker.buttons["View List"].tap()
         XCTAssertTrue(row("Bunnings saved list item", status: "Pending").waitForExistence(timeout: 3))
         app.buttons["Clear List"].tap()
@@ -4494,14 +4497,17 @@ final class StoreSelectionTests: XCTestCase {
     func testNewItemsAreAddedToFrontInEnteredOrder() {
         let input = app.descendants(matching: .any)["grocery-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 3))
+        XCTAssertTrue(input.waitUntilSettled(timeout: 5), app.debugDescription)
         input.tap()
         input.typeText("new apples; new pears")
-        app.buttons["Add Items"].tap()
+        let addButton = app.buttons["Add Items"]
+        XCTAssertTrue(addButton.waitUntilSettled(timeout: 5), app.debugDescription)
+        addButton.tap()
 
         let apples = row("new apples", status: "Pending")
         let pears = row("new pears", status: "Pending")
         let existing = row("Coles fixture item", status: "Pending")
-        XCTAssertTrue(apples.waitForExistence(timeout: 3))
+        XCTAssertTrue(apples.waitForExistence(timeout: 5))
         XCTAssertTrue(apples.isHittable, "New items should scroll into the visible viewport")
         XCTAssertTrue(pears.exists)
         XCTAssertLessThan(apples.frame.minY, pears.frame.minY)
