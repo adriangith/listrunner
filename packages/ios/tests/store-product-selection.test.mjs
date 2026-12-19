@@ -7,6 +7,8 @@ const swift = readFileSync(new URL('../ListRunner/StoreProductSelection.swift', 
 const source = swift.match(/static let script = #"""\n([\s\S]*?)\n    """#/)[1];
 const coles = JSON.parse(readFileSync(new URL('../ListRunner/Resources/coles.json', import.meta.url), 'utf8'));
 const ikea = JSON.parse(readFileSync(new URL('../ListRunner/Resources/ikeaAU.json', import.meta.url), 'utf8'));
+const bikes99 = JSON.parse(readFileSync(new URL('../ListRunner/Resources/bikes99AU.json', import.meta.url), 'utf8'));
+const amazonAU = JSON.parse(readFileSync(new URL('../ListRunner/Resources/amazonAU.json', import.meta.url), 'utf8'));
 const config = {
   productURLPattern: '_p(\\d+)$',
   grid: {containerSelector: '.tile', titleSelector: '.title', linkSelector: 'a'},
@@ -292,6 +294,185 @@ test('IKEA assistive grid uses manual entry while detail still reads its heading
   const detail = ikeaFixture({detail: true}); detail.context.allowGrid = false;
   assert.equal((await detail.start()).productID, '40515525'); detail.assertClean();
 });
+
+// Public 99 Bikes markup reviewed 13 Dec 2026: Shopify product cards carry the
+// full name in the title link and every card link shares one /products/ handle;
+// the detail heading is h1.product__title inside the main title block.
+function bikesFixture({detail = false} = {}) {
+  const f = fixture(), profile = bikes99.productSelection;
+  f.context.config = structuredClone(profile);
+  f.context.hosts = bikes99.allowedHosts;
+  f.title.textContent = f.heading.textContent = 'MET Vinci MIPS Helmet White';
+  f.link.href = 'https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022';
+  f.location.href = detail ? f.link.href : 'https://99bikes.com.au/search?q=helmet';
+  f.tile.nodes = {[profile.grid.titleSelector]: [f.title], [profile.grid.linkSelector]: [f.link, f.link, f.link]};
+  f.main.nodes = {[profile.detail.titleSelector]: [f.heading]};
+  f.document.nodes = {[profile.grid.containerSelector]: [f.tile], [profile.detail.containerSelector]: [f.main]};
+  return f;
+}
+
+test('99 Bikes opts into explicit grid/detail selection without cart capabilities or trust changes', () => {
+  assert.equal(bikes99.schemaVersion, 8);
+  assert.equal(bikes99.automationSchemaVersion, 2);
+  assert.deepEqual(bikes99.capabilities, {search: true, cartDetection: false, cartUndo: false});
+  assert.equal(bikes99.cart, null);
+  assert.deepEqual(bikes99.allowedHosts, ['99bikes.com.au', 'www.99bikes.com.au']);
+  assert.equal(bikes99.productSelection.productURLPattern, '^/products/([a-z0-9-]+)/?$');
+  assert.equal(bikes99.productSelection.grid.containerSelector, '.product-card');
+  assert.equal(bikes99.productSelection.grid.titleSelector, '.product-card__title a');
+  assert.equal(bikes99.productSelection.grid.linkSelector, 'a[href*="/products/"]');
+  assert.equal(bikes99.productSelection.detail.containerSelector, 'main .product__block--title');
+  assert.equal(bikes99.productSelection.detail.titleSelector, 'h1.product__title');
+  assert.equal(bikes99.search.fieldSelector, 'input[type="search"][name="q"]');
+});
+
+test('99 Bikes grid deduplicates image, title and details links sharing one handle', async () => {
+  const f = bikesFixture();
+  let clicks = 0;
+  f.tile.click = f.link.click = () => { clicks++; };
+  const pending = f.start();
+  assert.equal(f.buttons().length, 1);
+  f.tap();
+  const product = await pending;
+  assert.deepEqual({...product}, {name: 'MET Vinci MIPS Helmet White', productID: 'met-vinci-mips-helmet-white-2022'});
+  assert.equal(clicks, 0); f.assertClean();
+});
+
+test('99 Bikes detail reads the main product heading, not recommendations', async () => {
+  const f = bikesFixture({detail: true});
+  f.title.textContent = 'Recommended helmet';
+  const product = await f.start();
+  assert.deepEqual({...product}, {name: 'MET Vinci MIPS Helmet White', productID: 'met-vinci-mips-helmet-white-2022'});
+  assert.equal(f.roots.length, 0); f.assertClean();
+});
+
+for (const [name, change] of [
+  ['missing title', f => { f.title.textContent = ''; }],
+  ['ambiguous title', f => { f.tile.nodes[bikes99.productSelection.grid.titleSelector].push(new f.Node('Other helmet')); }],
+  ['NZ host', f => { f.link.href = 'https://www.99bikes.co.nz/products/met-vinci-mips-helmet-white-2022'; }],
+  ['foreign subdomain', f => { f.link.href = 'https://shop.99bikes.com.au/products/met-vinci-mips-helmet-white-2022'; }],
+  ['non-HTTPS link', f => { f.link.href = 'http://99bikes.com.au/products/met-vinci-mips-helmet-white-2022'; }],
+  ['collection link', f => { f.link.href = 'https://99bikes.com.au/collections/helmets'; }],
+  ['variant links in the same tile', f => {
+    const other = new f.Node();
+    other.href = 'https://99bikes.com.au/products/pedal-jaguar-2-29-electric-mountain-bike-black';
+    f.tile.nodes[bikes99.productSelection.grid.linkSelector].push(other);
+  }],
+]) {
+  test(`99 Bikes grid falls back for ${name}`, async () => {
+    const f = bikesFixture(); change(f);
+    assert.equal(await f.start(), null); f.assertClean();
+  });
+}
+
+for (const [name, change] of [
+  ['missing heading', f => { f.main.nodes[bikes99.productSelection.detail.titleSelector] = []; }],
+  ['ambiguous heading', f => { f.main.nodes[bikes99.productSelection.detail.titleSelector].push(new f.Node('Other helmet')); }],
+  ['hidden heading', f => { f.heading.hidden = true; }],
+  ['ambiguous detail container', f => { f.document.nodes[bikes99.productSelection.detail.containerSelector].push(f.main); }],
+]) {
+  test(`99 Bikes detail rejects ${name} without substituting a recommendation`, async () => {
+    const f = bikesFixture({detail: true}); change(f);
+    assert.equal(await f.start(), null);
+    assert.equal(f.roots.length, 0); f.assertClean();
+  });
+}
+
+// Amazon AU uses the same ASIN product routes as other Amazon marketplaces:
+// /dp/<ASIN> (optionally after a slug) and /gp/product/<ASIN>. The stable
+// identity is the ten-character ASIN; US hosts are never trusted here.
+function amazonFixture({detail = false} = {}) {
+  const f = fixture(), profile = amazonAU.productSelection;
+  f.context.config = structuredClone(profile);
+  f.context.hosts = amazonAU.allowedHosts;
+  f.title.textContent = f.heading.textContent = 'Example Coffee Beans, Dark Roast 1kg';
+  f.link.href = 'https://www.amazon.com.au/Example-Coffee-Beans/dp/B07FZ646VQ';
+  f.location.href = detail ? 'https://www.amazon.com.au/dp/B07FZ646VQ' : 'https://www.amazon.com.au/s?k=coffee+beans';
+  f.tile.nodes = {[profile.grid.titleSelector]: [f.title], [profile.grid.linkSelector]: [f.link, f.link]};
+  f.main.nodes = {[profile.detail.titleSelector]: [f.heading]};
+  f.document.nodes = {[profile.grid.containerSelector]: [f.tile], [profile.detail.containerSelector]: [f.main]};
+  return f;
+}
+
+test('Amazon AU opts into explicit ASIN grid/detail selection without cart capabilities or trust changes', () => {
+  assert.equal(amazonAU.schemaVersion, 8);
+  assert.equal(amazonAU.automationSchemaVersion, 2);
+  assert.deepEqual(amazonAU.capabilities, {search: true, cartDetection: false, cartUndo: false});
+  assert.equal(amazonAU.cart, null);
+  assert.deepEqual(amazonAU.allowedHosts, ['www.amazon.com.au', 'amazon.com.au']);
+  assert.equal(amazonAU.productSelection.productURLPattern, '(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/|$)');
+  assert.equal(amazonAU.productSelection.grid.containerSelector, 'div.s-result-item[data-asin]');
+  assert.equal(amazonAU.productSelection.grid.titleSelector, 'h2');
+  assert.equal(amazonAU.productSelection.grid.linkSelector, 'a[href*="/dp/"]');
+  assert.equal(amazonAU.productSelection.detail.containerSelector, 'h1#title');
+  assert.equal(amazonAU.productSelection.detail.titleSelector, '#productTitle');
+  assert.equal(amazonAU.search.fieldSelector, '#nav-search-keywords');
+});
+
+test('Amazon AU grid deduplicates links sharing one ASIN and preserves commas in the title', async () => {
+  const f = amazonFixture();
+  let clicks = 0;
+  f.tile.click = f.link.click = () => { clicks++; };
+  const pending = f.start();
+  assert.equal(f.buttons().length, 1);
+  f.tap();
+  const product = await pending;
+  assert.deepEqual({...product}, {name: 'Example Coffee Beans, Dark Roast 1kg', productID: 'B07FZ646VQ'});
+  assert.equal(clicks, 0); f.assertClean();
+});
+
+for (const detail of [false, true]) {
+  test(`Amazon AU ${detail ? 'detail' : 'grid'} accepts /gp/product/ ASIN routes`, async () => {
+    const f = amazonFixture({detail});
+    f.link.href = 'https://www.amazon.com.au/gp/product/B07FZ646VQ';
+    if (detail) f.location.href = f.link.href;
+    const pending = f.start();
+    if (!detail) f.tap();
+    assert.deepEqual({...await pending}, {name: 'Example Coffee Beans, Dark Roast 1kg', productID: 'B07FZ646VQ'});
+    f.assertClean();
+  });
+}
+
+test('Amazon AU detail reads #productTitle, not recommendations', async () => {
+  const f = amazonFixture({detail: true});
+  f.title.textContent = 'Recommended coffee';
+  const product = await f.start();
+  assert.deepEqual({...product}, {name: 'Example Coffee Beans, Dark Roast 1kg', productID: 'B07FZ646VQ'});
+  assert.equal(f.roots.length, 0); f.assertClean();
+});
+
+for (const [name, change] of [
+  ['missing title', f => { f.title.textContent = ''; }],
+  ['ambiguous title', f => { f.tile.nodes[amazonAU.productSelection.grid.titleSelector].push(new f.Node('Other coffee')); }],
+  ['US host', f => { f.link.href = 'https://www.amazon.com/Example/dp/B07FZ646VQ'; }],
+  ['foreign subdomain', f => { f.link.href = 'https://shop.amazon.com.au/dp/B07FZ646VQ'; }],
+  ['non-HTTPS link', f => { f.link.href = 'http://www.amazon.com.au/dp/B07FZ646VQ'; }],
+  ['short ASIN', f => { f.link.href = 'https://www.amazon.com.au/dp/B07FZ646V'; }],
+  ['lowercase ASIN', f => { f.link.href = 'https://www.amazon.com.au/dp/b07fz646vq'; }],
+  ['variant links in the same tile', f => {
+    const other = new f.Node();
+    other.href = 'https://www.amazon.com.au/Other/dp/B08N5WRWNW';
+    f.tile.nodes[amazonAU.productSelection.grid.linkSelector].push(other);
+  }],
+]) {
+  test(`Amazon AU grid falls back for ${name}`, async () => {
+    const f = amazonFixture(); change(f);
+    assert.equal(await f.start(), null); f.assertClean();
+  });
+}
+
+for (const [name, change] of [
+  ['missing heading', f => { f.main.nodes[amazonAU.productSelection.detail.titleSelector] = []; }],
+  ['ambiguous heading', f => { f.main.nodes[amazonAU.productSelection.detail.titleSelector].push(new f.Node('Other coffee')); }],
+  ['hidden heading', f => { f.heading.hidden = true; }],
+  ['ambiguous detail container', f => { f.document.nodes[amazonAU.productSelection.detail.containerSelector].push(f.main); }],
+]) {
+  test(`Amazon AU detail rejects ${name} without substituting a recommendation`, async () => {
+    const f = amazonFixture({detail: true}); change(f);
+    assert.equal(await f.start(), null);
+    assert.equal(f.roots.length, 0); f.assertClean();
+  });
+}
 
 test('assistive grid activation uses native fallback without exposing website shields', async () => {
   const grid = fixture(); grid.context.allowGrid = false;
