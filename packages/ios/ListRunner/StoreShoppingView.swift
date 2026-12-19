@@ -2112,7 +2112,13 @@ final class StoreBrowser: ObservableObject {
         let reloadItem = itemID
         reloadSearch(for: "zucchini")
         check(latestRequestedSearchURL == store.searchURL(for: "zucchini"), "reload uses selected item with current naming preferences")
-        try? await Task.sleep(for: .seconds(2))
+        // Paced reload navigation is asynchronous; poll for the intended
+        // document instead of assuming a fixed latency (simulator WebKit
+        // startup varies well beyond 2s under load).
+        for _ in 0..<100 {
+            if intendedURL == store.searchURL(for: "zucchini") { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         check(intendedURL == store.searchURL(for: "zucchini"), "reload leaves product page for original search")
         check(interactionID == reloadInteraction && itemID == reloadItem, "reload preserves selected interaction")
         updateIngredientSearchContext(nz)
@@ -2122,7 +2128,10 @@ final class StoreBrowser: ObservableObject {
         reloadSearch(for: "milk")
         check(latestRequestedSearchURL == store.searchURL(for: "milk"), "rapid reloads use latest selected item")
         updateIngredientSearchContext(au)
-        let manual = StoreBrowser(store: StoreDefinition.load(.tesco), websiteDataStore: .nonPersistent(), diagnostics: diagnostics)
+        // Browsing-only example: Tesco gained verified search on 2026-11-03
+        // (724d658), after this check was written; Amazon US still has
+        // search disabled in its JSON capabilities and native policy.
+        let manual = StoreBrowser(store: StoreDefinition.load(.amazon), websiteDataStore: .nonPersistent(), diagnostics: diagnostics)
         manual.updateIngredientSearchContext(nz)
         manual.search(for: "zucchini")
         manual.preloadSearch(itemID: next, searchTerm: "zucchini")
