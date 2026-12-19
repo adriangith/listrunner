@@ -477,6 +477,105 @@ enum ShareBrowserProductParser {
         }
     }
 
+    /// Exact Amazon Fresh storefront marker (`almBrandId` value decoding
+    /// to "Amazon Fresh", observed on amazon.com Fresh product links).
+    /// A bare amazon.com product link is generic Amazon evidence only:
+    /// Fresh is never inferred from the host, an ASIN, a missing marker,
+    /// a conflicting set of markers, or any other brand's marker.
+    static let amazonFreshAlmBrandID = "QW1hem9uIEZyZXNo"
+
+    /// Percent-decoded values of every `name` query item (exact,
+    /// case-sensitive name) in a sanitized URL, in order.
+    static func queryValues(named name: String, inSanitizedURL urlString: String) -> [String] {
+        guard let components = URLComponents(string: urlString),
+              let query = components.percentEncodedQuery, !query.isEmpty else { return [] }
+        return query.split(separator: "&", omittingEmptySubsequences: false).compactMap { item in
+            let parts = item.split(separator: "=", maxSplits: 1)
+            let rawName = String(parts.first ?? "")
+            guard (rawName.removingPercentEncoding ?? rawName) == name else { return nil }
+            let rawValue = parts.count > 1 ? String(parts[1]) : ""
+            return rawValue.removingPercentEncoding ?? rawValue
+        }
+    }
+
+    private static func isAmazonHost(_ host: String?) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return host == "amazon.com" || host == "www.amazon.com"
+    }
+
+    private static func isInstacartHost(_ host: String?) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return host == "instacart.com" || host == "www.instacart.com"
+    }
+
+    /// True only for an amazon.com URL carrying exactly one
+    /// `almBrandId` item whose decoded value is the exact Fresh marker.
+    static func isAmazonFreshScoped(_ urlString: String) -> Bool {
+        guard isAmazonHost(host(ofSanitizedURL: urlString)) else { return false }
+        return queryValues(named: "almBrandID", inSanitizedURL: urlString) == [amazonFreshAlmBrandID]
+    }
+
+    /// True when an amazon.com URL carries any `almBrandId` item at all
+    /// (Fresh, another brand, or conflicting duplicates). Such a link is
+    /// scoped to a storefront context ListRunner does not represent as
+    /// generic Amazon, so it must never be attributed to Amazon US.
+    static func hasAmazonBrandScope(_ urlString: String) -> Bool {
+        guard isAmazonHost(host(ofSanitizedURL: urlString)) else { return false }
+        return !queryValues(named: "almBrandID", inSanitizedURL: urlString).isEmpty
+    }
+
+    /// The single valid Instacart `retailerSlug` of a product URL, or nil
+    /// when the slug is missing, empty, duplicated/conflicting, or the
+    /// URL is not on instacart.com. Different retailers keep different
+    /// slugs even for the same numeric product ID; no retailer is ever
+    /// hardcoded or inferred from the product ID.
+    static func instacartRetailerSlug(inSanitizedURL urlString: String) -> String? {
+        guard isInstacartHost(host(ofSanitizedURL: urlString)) else { return nil }
+        let values = queryValues(named: "retailerSlug", inSanitizedURL: urlString)
+        guard values.count == 1, let slug = values.first, !slug.isEmpty, slug.count <= 64,
+              slug.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
+        else { return nil }
+        return slug
+    }
+
+    /// URL-aware known-store matching. Amazon URLs carrying any
+    /// `almBrandId` brand scope belong to a storefront context (Fresh or
+    /// another brand), never to generic Amazon US while no scoped store
+    /// is registered, so they match no known store and fall back
+    /// explicitly. Every other URL keeps plain host matching.
+    static func knownStore(forSanitizedURL urlString: String,
+                           in knownStores: [ShareKnownStore]) -> ShareKnownStore? {
+        if hasAmazonBrandScope(urlString) { return nil }
+        guard let host = host(ofSanitizedURL: urlString) else { return nil }
+        return knownStore(forHost: host, in: knownStores)
+    }
+
+    /// Whether a browser product with no matched enabled destination
+    /// should preselect the explicit Inbox fallback instead of guessing
+    /// the first available list. Scoped cases only: an Amazon brand-scope
+    /// link (Fresh or another brand), or an Instacart product page whose
+    /// retailer context lives in the URL. Everything else keeps the
+    /// existing last-used/first destination preference.
+    static func prefersInboxFallback(forSanitizedURL urlString: String,
+                                     matchedDestinationID: UUID?) -> Bool {
+        guard matchedDestinationID == nil else { return false }
+        if hasAmazonBrandScope(urlString) { return true }
+        guard isInstacartHost(host(ofSanitizedURL: urlString)),
+              URL(string: urlString)?.path.hasPrefix("/products/") == true else { return false }
+        return true
+    }
+
+    /// App-side origin guard for scoped links. An Amazon brand-scope URL
+    /// never earns a generic Amazon origin, and an Instacart product URL
+    /// without exactly one valid retailer slug never earns an Instacart
+    /// origin; the sanitized link is still kept on a plain item.
+    static func scopedContextBlocksGenericOrigin(forSanitizedURL urlString: String) -> Bool {
+        if hasAmazonBrandScope(urlString) { return true }
+        guard isInstacartHost(host(ofSanitizedURL: urlString)),
+              URL(string: urlString)?.path.hasPrefix("/products/") == true else { return false }
+        return instacartRetailerSlug(inSanitizedURL: urlString) == nil
+    }
+
     /// The enabled destination for a known store, when it is offered.
     static func destination(for knownStore: ShareKnownStore?,
                             in destinations: [ShareImportDestination]) -> ShareImportDestination? {

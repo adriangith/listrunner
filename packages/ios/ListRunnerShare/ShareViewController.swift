@@ -514,7 +514,7 @@ private struct ShareReviewRoot: View {
             browserCandidate = candidate
             let host = ShareBrowserProductParser.host(ofSanitizedURL: candidate.urlString) ?? ""
             let known = ShareBrowserProductParser.knownStore(
-                forHost: host, in: snapshot?.knownStores ?? [])
+                forSanitizedURL: candidate.urlString, in: snapshot?.knownStores ?? [])
             matchedKnownStore = known
             productName = ShareBrowserProductParser.cleanedTitle(
                     candidate.title, host: host, matchedStoreName: known?.displayName)
@@ -522,7 +522,12 @@ private struct ShareReviewRoot: View {
                 ?? ""
             let last = groupDefaults?.string(forKey: "shareImportLastDestination.v1")
                 .flatMap(UUID.init(uuidString:))
-            destinationID = ShareBrowserProductParser.destination(for: known, in: destinations)?.id
+            let matchedDestinationID = ShareBrowserProductParser.destination(
+                for: known, in: destinations)?.id
+            destinationID = matchedDestinationID
+                ?? (ShareBrowserProductParser.prefersInboxFallback(
+                        forSanitizedURL: candidate.urlString,
+                        matchedDestinationID: nil) ? snapshot?.inboxListID : nil)
                 ?? ShareImportDestinationChoice.selectedID(
                     destinations: destinations, lastShareListID: last,
                     snapshotPreferredListID: snapshot?.preferredListID)

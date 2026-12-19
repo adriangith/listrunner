@@ -98,6 +98,16 @@
 		A30000000000000000000018 /* ListRunner/Resources/boots.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000018 /* ListRunner/Resources/boots.json */; };
 		A30000000000000000000019 /* ListRunner/Resources/walgreens.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000019 /* ListRunner/Resources/walgreens.json */; };
 		A30000000000000000000020 /* ListRunner/Resources/cvs.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000020 /* ListRunner/Resources/cvs.json */; };
+		C4CC201F180CDD160BDB8DCE /* picknSave.json in Resources */ = {isa = PBXBuildFile; fileRef = 57697514E13A64F49AE77A13; };
+		D6627B93AE374E911E50C7B5 /* fredMeyer.json in Resources */ = {isa = PBXBuildFile; fileRef = 4B1BAEB55292CCEEB7E0D920; };
+		C2EB3E618316333FB84F9108 /* ralphs.json in Resources */ = {isa = PBXBuildFile; fileRef = 0FE049AC4C70D3F249F82211; };
+		1B98BF924E916F65E9FDEC5F /* smiths.json in Resources */ = {isa = PBXBuildFile; fileRef = 866DB0F6E177A593269DBD91; };
+		FDFB449834AD8F112B7E3A8F /* frys.json in Resources */ = {isa = PBXBuildFile; fileRef = 591E789D63CD68A5FC4280C8; };
+		16E37A26E6ED3E65C46770FA /* kingSoopers.json in Resources */ = {isa = PBXBuildFile; fileRef = F1D1CBE0FC83402A60302372; };
+		ECAAA6795E7CFF943B3C80B2 /* safeway.json in Resources */ = {isa = PBXBuildFile; fileRef = 7AB688C0A7F1DDA969508B71; };
+		E5598CEE03634E6356D94CF0 /* albertsons.json in Resources */ = {isa = PBXBuildFile; fileRef = 212ABADC62A4BA5A7324405E; };
+		B31B1EB4A0AC9C1A0C21584F /* heb.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A8B211BF4AFBD8C975EEB00; };
+		74262B11CFFCA688B224ABE0 /* instacart.json in Resources */ = {isa = PBXBuildFile; fileRef = 25EBC28A0FA67D2275C0D612; };
 		EC8A05A30FE7A01A7065A512 /* bikes99AU.json in Resources */ = {isa = PBXBuildFile; fileRef = 86CD89C8E0CC6D7AC9DFCCAF; };
 		5A75B156CEB304903EA57806 /* amazonAU.json in Resources */ = {isa = PBXBuildFile; fileRef = C406331786F994C9836ABDF2; };
 /* End PBXBuildFile section */
@@ -224,6 +234,16 @@
 		B30000000000000000000018 /* ListRunner/Resources/boots.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/boots.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000019 /* ListRunner/Resources/walgreens.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/walgreens.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000020 /* ListRunner/Resources/cvs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/cvs.json; sourceTree = SOURCE_ROOT; };
+		57697514E13A64F49AE77A13 /* picknSave.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/picknSave.json; sourceTree = SOURCE_ROOT; };
+		4B1BAEB55292CCEEB7E0D920 /* fredMeyer.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/fredMeyer.json; sourceTree = SOURCE_ROOT; };
+		0FE049AC4C70D3F249F82211 /* ralphs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/ralphs.json; sourceTree = SOURCE_ROOT; };
+		866DB0F6E177A593269DBD91 /* smiths.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/smiths.json; sourceTree = SOURCE_ROOT; };
+		591E789D63CD68A5FC4280C8 /* frys.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/frys.json; sourceTree = SOURCE_ROOT; };
+		F1D1CBE0FC83402A60302372 /* kingSoopers.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/kingSoopers.json; sourceTree = SOURCE_ROOT; };
+		7AB688C0A7F1DDA969508B71 /* safeway.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/safeway.json; sourceTree = SOURCE_ROOT; };
+		212ABADC62A4BA5A7324405E /* albertsons.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/albertsons.json; sourceTree = SOURCE_ROOT; };
+		6A8B211BF4AFBD8C975EEB00 /* heb.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/heb.json; sourceTree = SOURCE_ROOT; };
+		25EBC28A0FA67D2275C0D612 /* instacart.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/instacart.json; sourceTree = SOURCE_ROOT; };
 		86CD89C8E0CC6D7AC9DFCCAF /* bikes99AU.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/bikes99AU.json; sourceTree = SOURCE_ROOT; };
 		C406331786F994C9836ABDF2 /* amazonAU.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/amazonAU.json; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -261,6 +281,16 @@
 		D10000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				25EBC28A0FA67D2275C0D612 /* instacart.json */,
+				6A8B211BF4AFBD8C975EEB00 /* heb.json */,
+				212ABADC62A4BA5A7324405E /* albertsons.json */,
+				7AB688C0A7F1DDA969508B71 /* safeway.json */,
+				F1D1CBE0FC83402A60302372 /* kingSoopers.json */,
+				591E789D63CD68A5FC4280C8 /* frys.json */,
+				866DB0F6E177A593269DBD91 /* smiths.json */,
+				0FE049AC4C70D3F249F82211 /* ralphs.json */,
+				4B1BAEB55292CCEEB7E0D920 /* fredMeyer.json */,
+				57697514E13A64F49AE77A13 /* picknSave.json */,
 				C406331786F994C9836ABDF2 /* amazonAU.json */,
 				86CD89C8E0CC6D7AC9DFCCAF /* bikes99AU.json */,
 				D10000000000000000000002 /* ListRunner */,
@@ -513,6 +543,16 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				74262B11CFFCA688B224ABE0 /* instacart.json in Resources */,
+				B31B1EB4A0AC9C1A0C21584F /* heb.json in Resources */,
+				E5598CEE03634E6356D94CF0 /* albertsons.json in Resources */,
+				ECAAA6795E7CFF943B3C80B2 /* safeway.json in Resources */,
+				16E37A26E6ED3E65C46770FA /* kingSoopers.json in Resources */,
+				FDFB449834AD8F112B7E3A8F /* frys.json in Resources */,
+				1B98BF924E916F65E9FDEC5F /* smiths.json in Resources */,
+				C2EB3E618316333FB84F9108 /* ralphs.json in Resources */,
+				D6627B93AE374E911E50C7B5 /* fredMeyer.json in Resources */,
+				C4CC201F180CDD160BDB8DCE /* picknSave.json in Resources */,
 				5A75B156CEB304903EA57806 /* amazonAU.json in Resources */,
 				EC8A05A30FE7A01A7065A512 /* bikes99AU.json in Resources */,
 				A10000000000000000000003 /* Assets.xcassets in Resources */,
