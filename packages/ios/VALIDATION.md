@@ -6079,3 +6079,16 @@ shut down inside the lock. This completes the Amazon AU UI-test
 verification; combined with job 13 at `5948ba7` (cloud checks, build,
 bundled resources) and the unchanged production code since, PR #43's
 head at the tested SHA is fully verified.
+
+### 28-failure baseline at main ef1a3fa (20 December 2026)
+
+The 28 failures from the full-suite run at integration `4b4afdf` were
+rerun alone at main `ef1a3fa32b2a06abe513dfe21298930ed817c265` (one locked
+Mac job, Xcode 27.3, ShareOpenSim, executed=28 guard OK): **all 28 fail
+at main as well**, with the same assert/value failures (e.g. clear-row
+height 33.0 vs 37.0, wide-tap-target 74.0 not < 56.0, country-change
+label Woolworths vs Coles, long-press waiter 2 vs 1, focus-reactivation
+message). They are therefore pre-existing on main under this
+simulator/order conditions and are not caused by #42/#43/#46/#47; none
+blocked the merges. No integration-only failures were found, so no
+PR-caused fixes or reruns were needed.
