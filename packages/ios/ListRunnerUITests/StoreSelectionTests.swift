@@ -4578,6 +4578,38 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
 
+    // Regression for the rapid-input scramble recorded in Nov 2026
+    // ("scroll" -> "scrll", "Australian Amazon item" losing segments in
+    // Dec 2026): plain XCTest typing at full speed, asserting the exact
+    // accumulated draft after every burst, then submitting and checking
+    // the saved row verbatim. The long segment is deliberately one
+    // unbroken typeText burst — do not pace it per character or skip
+    // segments; if the burst loses characters on a quiet simulator that
+    // is a product bug to fix, not a test to slow down. (Settle-read
+    // waits only poll for the last burst to land; they do not pace the
+    // typing itself.)
+    func testFocusedProductEntryRapidTypingPreservesExactText() {
+        let input = app.descendants(matching: .any)["grocery-input"]
+        input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        var expected = ""
+        for chunk in ["scroll", " Navigation", " draft", " fixture", " alpha"] {
+            input.typeText(chunk)
+            expected += chunk
+            let exact = NSPredicate { _, _ in input.value as? String == expected }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: exact, object: input)], timeout: 15), .completed,
+                           "Rapid typing scrambled the draft: expected '\(expected)', got '\(input.value ?? "nil")'")
+        }
+        input.typeText("Keep navigation draft intact")
+        let longExpected = expected + "Keep navigation draft intact"
+        let exactLong = NSPredicate { _, _ in input.value as? String == longExpected }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: exactLong, object: input)], timeout: 15), .completed,
+                       "One-burst typing scrambled the draft: expected '\(longExpected)', got '\(input.value ?? "nil")'")
+        app.buttons["Add Items"].tap()
+        XCTAssertTrue(row(longExpected, status: "Pending").waitForExistence(timeout: 5), app.debugDescription)
+        assertGroceryInputIsEmpty(input)
+    }
+
     func testFocusedProductEntryRevealsEntireCardAboveShowStore() {
         let input = app.descendants(matching: .any)["grocery-input"]
         let initialEditorY = app.collectionViews.cells.containing(.textView, identifier: "grocery-input").firstMatch.frame.minY
