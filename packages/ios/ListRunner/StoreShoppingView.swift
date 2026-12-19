@@ -2122,7 +2122,10 @@ final class StoreBrowser: ObservableObject {
         reloadSearch(for: "milk")
         check(latestRequestedSearchURL == store.searchURL(for: "milk"), "rapid reloads use latest selected item")
         updateIngredientSearchContext(au)
-        let manual = StoreBrowser(store: StoreDefinition.load(.tesco), websiteDataStore: .nonPersistent(), diagnostics: diagnostics)
+        // Browsing-only example: Tesco gained verified search on 2026-11-03
+        // (724d658), after this check was written; Amazon US still has
+        // search disabled in its JSON capabilities and native policy.
+        let manual = StoreBrowser(store: StoreDefinition.load(.amazon), websiteDataStore: .nonPersistent(), diagnostics: diagnostics)
         manual.updateIngredientSearchContext(nz)
         manual.search(for: "zucchini")
         manual.preloadSearch(itemID: next, searchTerm: "zucchini")
