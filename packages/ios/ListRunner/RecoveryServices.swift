@@ -165,17 +165,16 @@ final class LocalDataController: ObservableObject {
         if ProcessInfo.processInfo.arguments.contains("--reset-card-collapse-hint") {
             controller.defaults.removeObject(forKey: "hasCollapsedShoppingCards.v1")
         }
-        // Share-proof launches only (ShareOpenButtonTests): enable the
-        // named stores so the real App Group destination snapshot the
-        // extension reads offers them, without driving the Manage Stores
-        // region flow in tests. Union-only; never saved in the scheme.
-        if let raw = ProcessInfo.processInfo.environment["LISTRUNNER_SHARE_PROOF_ENABLE_STORES"] {
+        // Share-proof launches only (ShareOpenButtonTests): set the
+        // visible stores exactly (empty string = none) so the real App
+        // Group destination snapshot the extension reads offers
+        // precisely those destinations, without driving the Manage
+        // Stores region flow in tests. Never saved in the scheme.
+        if let raw = ProcessInfo.processInfo.environment["LISTRUNNER_SHARE_PROOF_SET_STORES"] {
             let requested = raw.split(separator: ",").map(String.init)
                 .compactMap(StoreID.init(rawValue:))
-            if !requested.isEmpty {
-                var visible = Set(controller.defaults.stringArray(forKey: "visibleStoreIDs.v1") ?? [])
-                visible.formUnion(requested.map(\.rawValue))
-                controller.defaults.set(Array(visible), forKey: "visibleStoreIDs.v1")
+            if raw.isEmpty || !requested.isEmpty {
+                controller.defaults.set(requested.map(\.rawValue), forKey: "visibleStoreIDs.v1")
                 controller.defaults.set(StoreID.allCases.map(\.rawValue), forKey: "knownStoreIDs.v1")
                 controller.defaults.set(true, forKey: "storeSetupCompleted.v1")
                 // Runtime discovery: absent stores were already dropped

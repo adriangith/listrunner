@@ -15,8 +15,16 @@ derived_data=$1; pattern=$2; shift 2
 sims=("$@")
 [ ${#sims[@]} -gt 0 ] || { echo "Give at least one simulator UDID" >&2; exit 2; }
 
-tests=($(grep -oE 'func test[A-Za-z0-9_]+\(\)' ListRunnerUITests/StoreSelectionTests.swift \
-    | sed -E 's/func (.*)\(\)/\1/' | grep -E "$pattern"))
+# Resolve each test to its owning class (the file holds several classes);
+# entries are "Class/testName" and the pattern filters on the test name.
+tests=($(awk -v pat="$pattern" '
+  /^final class / { cls = $3; sub(/:/, "", cls); next }
+  /func test[A-Za-z0-9_]+\(\)/ {
+    if (match($0, /test[A-Za-z0-9_]*/)) {
+      name = substr($0, RSTART, RLENGTH)
+      if (name ~ pat) print cls "/" name
+    }
+  }' ListRunnerUITests/StoreSelectionTests.swift))
 [ ${#tests[@]} -gt 0 ] || { echo "No tests match $pattern" >&2; exit 2; }
 
 stamp=$(date +%s)
@@ -25,7 +33,7 @@ for i in "${!sims[@]}"; do
     args=()
     for j in "${!tests[@]}"; do
         if [ $(( j % count )) -eq "$i" ]; then
-            args+=("-only-testing:ListRunnerUITests/StoreSelectionTests/${tests[$j]}")
+            args+=("-only-testing:ListRunnerUITests/${tests[$j]}")
         fi
     done
     xcodebuild -project ListRunner.xcodeproj -scheme ListRunner \
@@ -39,8 +47,9 @@ grep -hE "Test [Cc]ase .*(passed|failed)|error:" /tmp/lr-shard*-"$stamp".log \
     | sed -E "s/^.*StoreSelectionTests[ .]//; s/'//g"
 passed=$(grep -hcE "Test [Cc]ase .*passed" /tmp/lr-shard*-"$stamp".log | paste -sd+ - | bc)
 failed=$(grep -hcE "Test [Cc]ase .*failed" /tmp/lr-shard*-"$stamp".log | paste -sd+ - | bc)
-executed=$((passed + failed))
-echo "${#tests[@]} tests: $passed passed, $failed failed; wall $(( $(date +%s) - stamp ))s"
+skipped=$(grep -hcE "Test [Cc]ase .*skipped" /tmp/lr-shard*-"$stamp".log | paste -sd+ - | bc)
+executed=$((passed + failed + skipped))
+echo "${#tests[@]} tests: $passed passed, $failed failed, $skipped skipped; wall $(( $(date +%s) - stamp ))s"
 echo "results: /tmp/lr-shard*-$stamp.xcresult"
 # Zero executed tests is a failure, not a pass (e.g. broken simulator
 # stack: xcodebuild runs nothing and both counts stay 0).
