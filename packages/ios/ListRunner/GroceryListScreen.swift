@@ -4441,6 +4441,14 @@ private struct ProductEntryEditor: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.isScrollEnabled = false
         view.returnKeyType = .continue
+        // Seed from the binding now: a recycled/remade editor must not sit
+        // empty until updateUIView, where a keystroke landing first could
+        // publish just itself over the restored draft.
+        view.text = text
+        context.coordinator.recordPublished(text)
+        if !text.isEmpty {
+            view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        }
         view.accessibilityIdentifier = accessibilityIdentifier
         view.accessibilityLabel = String(localized: "Type or paste products")
         view.onWindowAttachment = { [weak coordinator = context.coordinator] view in
@@ -4456,9 +4464,52 @@ private struct ProductEntryEditor: UIViewRepresentable {
         focusControl.view = view
         context.coordinator.parent = self
         context.coordinator.observeListScroll(from: view)
-        if view.text != text {
+        // The binding normally reads live at update time, but a coalesced
+        // delayed update can still carry an older published value during
+        // a rapid burst; the stale-snapshot guard below handles that.
+        // Applying a changed text still resets the selection (UIKit
+        // default), which made the next keystrokes
+        // insert at the wrong offset after a remake or external change
+        // (clear on Add, draft restore) and scrambled rapid typing.
+        // A cursor at the end of the old text was typing-appending, so it
+        // stays at the end of the new text; a focused editor's mid-text
+        // cursor is preserved (clamped). Preserving a raw offset instead
+        // stranded the cursor between characters ("scroll" -> "scrol
+        // Navigationl" in testing), and a remade/reused editor's stale
+        // offset must never be preserved — it resumes at the end.
+        if view.text != text, view.markedTextRange == nil {
+            // Stale-snapshot guard (diag5c event log, 18 Dec): during a
+            // rapid burst a coalesced delayed update can arrive carrying
+            // an older value this editor already published ("sc") while
+            // the live editor text is ahead ("scro"). Applying it
+            // truncates the draft mid-burst ("scroll" -> "scll"; whole
+            // words vanish the same way). A proper-prefix incoming value
+            // that this editor previously published, on the focused
+            // editor, is proof of that lag — skip the apply and re-sync
+            // the binding from the live text on the next runloop turn
+            // (writing @State during updateUIView is unsafe). Genuine
+            // external edits (clear on Add, suggestion apply, draft
+            // restore) are not earlier publishes of this editor, and
+            // clear is empty, so they still apply.
+            let isStaleSnapshot = view.isFirstResponder && !text.isEmpty
+                && view.text.hasPrefix(text) && context.coordinator.hasPublished(text)
+            if isStaleSnapshot {
+                DispatchQueue.main.async { [weak coordinator = context.coordinator, weak view] in
+                    guard let coordinator, let view, !coordinator.isDismantled,
+                          coordinator.parent.focusControl.view === view else { return }
+                    coordinator.parent.text = view.text
+                }
+                view.updatePlaceholder()
+                context.coordinator.synchronizeFocus(for: view)
+                return
+            }
+            let previousSelection = view.selectedRange
+            let wasAtEnd = previousSelection.location >= (view.text as NSString).length
             view.text = text
             view.invalidateIntrinsicContentSize()
+            let length = (text as NSString).length
+            let location = (wasAtEnd || !view.isFirstResponder) ? length : min(previousSelection.location, length)
+            view.selectedRange = NSRange(location: location, length: 0)
         }
         view.updatePlaceholder()
         context.coordinator.synchronizeFocus(for: view)
@@ -4479,6 +4530,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ProductEntryEditor
         var isDismantled = false
+        // Every string this editor has published (plus its seed), most
+        // recent last, capped. Lets updateUIView recognise a coalesced
+        // delayed update carrying an older published value (stale
+        // snapshot) instead of truncating the live editor text with it.
+        private var publishedHistory: [String] = []
+        func recordPublished(_ value: String) {
+            guard !value.isEmpty else { return }
+            publishedHistory.append(value)
+            if publishedHistory.count > 64 { publishedHistory.removeFirst(publishedHistory.count - 64) }
+        }
+        func hasPublished(_ value: String) -> Bool { publishedHistory.contains(value) }
         private var focusUpdateScheduled = false
         private weak var listPan: UIPanGestureRecognizer?
         private var dismissedKeyboardForPan = false
@@ -4548,7 +4610,22 @@ private struct ProductEntryEditor: UIViewRepresentable {
                 self.focusUpdateScheduled = false
                 guard !self.isDismantled, let view, view.window != nil,
                       self.parent.focusControl.view === view else { return }
-                if self.parent.isFocused && !view.isFirstResponder { view.becomeFirstResponder() }
+                if self.parent.isFocused && !view.isFirstResponder {
+                    // A remade editor was seeded from the binding at make
+                    // time; the superseded editor may have accepted more
+                    // keystrokes since. Focusing before updateUIView
+                    // applies the latest binding would strand those
+                    // segments in the old editor and regress the draft
+                    // to this editor's shorter text on its next publish.
+                    // Re-apply the live binding synchronously here (main
+                    // thread: no keystroke can interleave), then focus.
+                    if view.text != self.parent.text, view.markedTextRange == nil {
+                        view.text = self.parent.text
+                        view.invalidateIntrinsicContentSize()
+                        view.selectedRange = NSRange(location: (self.parent.text as NSString).length, length: 0)
+                    }
+                    view.becomeFirstResponder()
+                }
                 else if !self.parent.isFocused && view.isFirstResponder { view.resignFirstResponder() }
             }
         }
@@ -4560,7 +4637,30 @@ private struct ProductEntryEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            // A dismantled editor must not publish frozen text over the
+            // live draft. Identity alone is the wrong guard here, though:
+            // focusControl.view lags a remade editor until its first
+            // updateUIView, so dropping this first responder's publish
+            // would let that update truncate the draft to the binding
+            // from before the remake. Adopt the responder instead; a
+            // view that is not first responder receives no edits.
+            guard !isDismantled else { return }
+            if parent.focusControl.view !== textView {
+                // Only the current editor may publish. A superseded editor
+                // that is no longer first responder can still be asked to
+                // publish (programmatic text changes, lagging delegate
+                // calls); its frozen text must not overwrite the live
+                // draft. A superseded editor that IS first responder is
+                // the one receiving keystrokes during the remake lag, so
+                // adopt it (the replacement editor then receives the
+                // advanced binding via updateUIView/focus-sync apply).
+                guard textView.isFirstResponder else {
+                    return
+                }
+                parent.focusControl.view = textView
+            }
             parent.text = textView.text
+            recordPublished(textView.text)
             (textView as? EntryTextView)?.updatePlaceholder()
             textView.invalidateIntrinsicContentSize()
         }
