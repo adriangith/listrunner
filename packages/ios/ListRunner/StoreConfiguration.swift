@@ -21,6 +21,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
     case albertsons
     case heb
     case instacart
+    case bikes99AU
+    case amazonAU
     var id: String { rawValue }
     // Reviewed native ceilings: bundled data cannot enable unreviewed store automation.
     var permitsSearch: Bool {
@@ -29,13 +31,14 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         #endif
         return [.coles, .woolworths, .bunnings, .costco, .tesco, .walmart, .kmart, .bigW, .kroger, .target, .picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers, .heb,
          .chemistWarehouse, .priceline, .officeworks, .jbHiFi, .targetAU, .petbarn, .supercheapAuto, .bcf,
-         .bunningsNZ, .theWarehouse, .sainsburys, .asda, .morrisons, .ocado, .waitrose, .walgreens, .ikeaAU].contains(self)
+         .bunningsNZ, .theWarehouse, .sainsburys, .asda, .morrisons, .ocado, .waitrose, .walgreens, .ikeaAU, .bikes99AU, .amazonAU].contains(self)
     }
     // Brand grouping is reviewed native identity, never inferred from a name or host.
     var brandID: String {
         switch self {
         case .costcoUS: StoreID.costco.rawValue
         case .bunningsNZ: StoreID.bunnings.rawValue
+        case .amazonAU: StoreID.amazon.rawValue
         default: rawValue
         }
     }
@@ -43,6 +46,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .costcoUS: "Costco"
         case .bunningsNZ: "Bunnings"
+        case .amazon, .amazonAU: "Amazon"
         default: displayName
         }
     }
@@ -52,6 +56,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .costcoUS: "US"
         case .bunnings: "AU"
         case .bunningsNZ: "NZ"
+        case .amazon: "US"
+        case .amazonAU: "AU"
         default: nil
         }
     }
@@ -102,6 +108,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .albertsons: "Albertsons"
         case .heb: "H-E-B"
         case .instacart: "Instacart"
+        case .bikes99AU: "99 Bikes"
+        case .amazonAU: "Amazon AU"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "Example Hardware"
         #endif
@@ -117,7 +125,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
             .clothingHome
         case .ikeaAU:
             .homeFurniture
-        case .amazon:
+        case .amazon, .amazonAU:
             .onlineMarketplace
         case .bunnings, .bunningsNZ:
             .hardwareGarden
@@ -131,7 +139,7 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
             .petSupplies
         case .supercheapAuto:
             .automotive
-        case .bcf:
+        case .bcf, .bikes99AU:
             .outdoorCamping
         #if STORE_REGISTRY_PROOF
         case .synthetic:
@@ -184,6 +192,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .albertsons: ["www.albertsons.com", "albertsons.com"]
         case .heb: ["www.heb.com", "heb.com"]
         case .instacart: ["www.instacart.com", "instacart.com"]
+        case .bikes99AU: ["99bikes.com.au", "www.99bikes.com.au"]
+        case .amazonAU: ["www.amazon.com.au", "amazon.com.au"]
         #if STORE_REGISTRY_PROOF
         case .synthetic: ["www.store.example"]
         #endif
@@ -234,6 +244,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .albertsons: "albertsons.com"
         case .heb: "heb.com"
         case .instacart: "instacart.com"
+        case .bikes99AU: "99bikes.com.au"
+        case .amazonAU: "amazon.com.au"
         #if STORE_REGISTRY_PROOF
         case .synthetic: "store.example"
         #endif
@@ -250,6 +262,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         if self == .ralphs { return URL(string: "https://www.ralphs.com")! }
         if self == .fredMeyer { return URL(string: "https://www.fredmeyer.com")! }
         if self == .picknSave { return URL(string: "https://www.picknsave.com")! }
+        if self == .amazonAU { return URL(string: "https://www.amazon.com.au")! }
+        if self == .bikes99AU { return URL(string: "https://99bikes.com.au")! }
         if self == .ikeaAU { return URL(string: "https://www.ikea.com/au/en/")! }
         if self == .asda { return URL(string: "https://www.asda.com/groceries")! }
         if self == .morrisons { return URL(string: "https://groceries.morrisons.com")! }
@@ -301,6 +315,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .albertsons: value = "5BBCB558-CE4D-4FD9-8790-07E26C89063E"
         case .heb: value = "C1B77B87-EC73-42F5-B83E-708574F8EFE4"
         case .instacart: value = "4DFDA8DE-C5C3-44CE-B373-9B33857851C5"
+        case .bikes99AU: value = "10000000-0000-4000-8000-000000000034"
+        case .amazonAU: value = "10000000-0000-4000-8000-000000000035"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "10000000-0000-4000-8000-000000000099"
         #endif
@@ -353,6 +369,8 @@ enum StoreID: String, Codable, CaseIterable, Identifiable {
         case .albertsons: value = "51855598-2C57-43E8-BE77-9390B47EC863"
         case .heb: value = "B7E7C4BC-E0C9-48BD-8644-77D444C29AF4"
         case .instacart: value = "55C198F6-7412-4661-B077-13D35C1E858B"
+        case .bikes99AU: value = "20000000-0000-4000-8000-000000000034"
+        case .amazonAU: value = "20000000-0000-4000-8000-000000000035"
         #if STORE_REGISTRY_PROOF
         case .synthetic: value = "20000000-0000-4000-8000-000000000099"
         #endif
@@ -1156,6 +1174,8 @@ struct StoreDefinition: Codable {
                                         case .albertsons: AddedColor(red: 0, green: 82, blue: 155)
                                         case .heb: AddedColor(red: 200, green: 16, blue: 46)
                                         case .instacart: AddedColor(red: 67, green: 176, blue: 42)
+                                        case .bikes99AU: AddedColor(red: 220, green: 36, blue: 30)
+                                        case .amazonAU: AddedColor(red: 35, green: 47, blue: 62)
                                         #if STORE_REGISTRY_PROOF
                                         case .synthetic: AddedColor(red: 64, green: 64, blue: 64)
                                         #endif

@@ -108,6 +108,8 @@
 		E5598CEE03634E6356D94CF0 /* albertsons.json in Resources */ = {isa = PBXBuildFile; fileRef = 212ABADC62A4BA5A7324405E; };
 		B31B1EB4A0AC9C1A0C21584F /* heb.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A8B211BF4AFBD8C975EEB00; };
 		74262B11CFFCA688B224ABE0 /* instacart.json in Resources */ = {isa = PBXBuildFile; fileRef = 25EBC28A0FA67D2275C0D612; };
+		EC8A05A30FE7A01A7065A512 /* bikes99AU.json in Resources */ = {isa = PBXBuildFile; fileRef = 86CD89C8E0CC6D7AC9DFCCAF; };
+		5A75B156CEB304903EA57806 /* amazonAU.json in Resources */ = {isa = PBXBuildFile; fileRef = C406331786F994C9836ABDF2; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -242,6 +244,8 @@
 		212ABADC62A4BA5A7324405E /* albertsons.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/albertsons.json; sourceTree = SOURCE_ROOT; };
 		6A8B211BF4AFBD8C975EEB00 /* heb.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/heb.json; sourceTree = SOURCE_ROOT; };
 		25EBC28A0FA67D2275C0D612 /* instacart.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/instacart.json; sourceTree = SOURCE_ROOT; };
+		86CD89C8E0CC6D7AC9DFCCAF /* bikes99AU.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/bikes99AU.json; sourceTree = SOURCE_ROOT; };
+		C406331786F994C9836ABDF2 /* amazonAU.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/amazonAU.json; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -287,6 +291,8 @@
 				0FE049AC4C70D3F249F82211 /* ralphs.json */,
 				4B1BAEB55292CCEEB7E0D920 /* fredMeyer.json */,
 				57697514E13A64F49AE77A13 /* picknSave.json */,
+				C406331786F994C9836ABDF2 /* amazonAU.json */,
+				86CD89C8E0CC6D7AC9DFCCAF /* bikes99AU.json */,
 				D10000000000000000000002 /* ListRunner */,
 				D20000000000000000000001 /* ListRunnerUITests */,
 				DD2200000000000000000001 /* ListRunnerWidgets */,
@@ -547,6 +553,8 @@
 				C2EB3E618316333FB84F9108 /* ralphs.json in Resources */,
 				D6627B93AE374E911E50C7B5 /* fredMeyer.json in Resources */,
 				C4CC201F180CDD160BDB8DCE /* picknSave.json in Resources */,
+				5A75B156CEB304903EA57806 /* amazonAU.json in Resources */,
+				EC8A05A30FE7A01A7065A512 /* bikes99AU.json in Resources */,
 				A10000000000000000000003 /* Assets.xcassets in Resources */,
 				A10000000000000000000004 /* LaunchScreen.storyboard in Resources */,
 				A10000000000000000000016 /* Resources/coles.json in Resources */,
