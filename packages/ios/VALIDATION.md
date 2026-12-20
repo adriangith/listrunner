@@ -6166,3 +6166,36 @@ evidence. The scope/setup group needs harness/app-level investigation
 retries. Remaining open groups unchanged: clear-row heights x2, focus
 x3, SwipeLeft, and the LongPress flake — all pre-existing at main
 `ef1a3fa`, none blocking the #42/#43/#46/#47/#48/#49/#50 merges.
+
+### Crash check on the scope/setup failures — no crash (20 December 2026)
+
+The `XCTAssertTrue failed - Optional(Attributes: Application …)` lines
+are the tests' own failure messages (`…, app.debugDescription` on
+`waitUntilSettled`/`waitForExistence` timeouts), not app-not-running
+asserts. Evidence from both runs:
+
+- No `ListRunner` `.ips` in host `~/Library/Logs/DiagnosticReports`
+  or in the `ScopeFreshSim` device `CrashReporter` after either run;
+  host unified-log and test-log greps show no signal/crash/exiting
+  lines (only the system duplicate-class warning).
+- Every failure's hierarchy/snapshot input is a live ListRunner app
+  element with a pid and rendered static texts — the app is running;
+  the `store-picker` is absent or not hittable/stable in snapshots
+  during the welcome/navigation transition.
+- Locked comparison at main `8102f1ec6b1b11f517ee1c604e678986f4ea4de6`
+  (no PR #51 DEBUG override): the same 6 scope tests fail 6/6 with the
+  same snapshot/hittability misses. The override is therefore not the
+  cause; the failures pre-date PR #51 (present at `ef1a3fa`).
+
+Proposed fix (app-side, not merged): make the welcome→list transition
+deterministic under automation at the transition site itself (skip
+the crossfade entirely when a UI-test launch argument is present, and
+mount the store picker hittable before the transition completes);
+verify the DEBUG override actually reaches that site — frame
+instability persisted at `b2e5db4`, suggesting it does not.
+
+Mac load spikes (301–387 during these runs) come from other
+`adrianzafir` build/simulator workers running outside the slot1 lock
+(observed: live non-ours `xcodebuild`, other sessions' booted
+simulators such as `UI5Sim`, ~180 sim/build processes, plus
+`CacheDelete`/`ReportCrash` churn), not from the locked job.
