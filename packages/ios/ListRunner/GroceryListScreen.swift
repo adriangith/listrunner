@@ -157,6 +157,7 @@ struct ShoppingRootScreen: View {
             .simultaneousGesture(entryDismissTap { location in
                 entryDismissRegistrar.handler?(location)
             })
+            .background(NavigationBarTapInstaller(registrar: entryDismissRegistrar))
             .background(WelcomeTransitionAnchor(transition: welcomeTransition))
             .sensoryFeedback(.success, trigger: welcomeCompletion)
             .onChange(of: shoppingVisibleIDs) { previous, current in
@@ -702,6 +703,70 @@ private extension EnvironmentValues {
     var entryDismissRegistrar: EntryDismissRegistrar? {
         get { self[EntryDismissRegistrarKey.self] }
         set { self[EntryDismissRegistrarKey.self] = newValue }
+    }
+}
+
+// SwiftUI gestures hosted at the stack/Group level still do not receive
+// touches on the navigation bar itself (verified on simulator), so install
+// a plain UIKit tap recognizer on the UINavigationBar and route it to the
+// visible screen's registered dismiss handler. cancelsTouchesInView is
+// false so toolbar buttons keep their taps; simultaneous recognition lets
+// both fire, and the handler's focus/frame guards decide.
+private struct NavigationBarTapInstaller: UIViewRepresentable {
+    let registrar: EntryDismissRegistrar
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        context.coordinator.install(from: view, registrar: registrar)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.install(from: view, registrar: registrar)
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        private weak var installedBar: UINavigationBar?
+        private var recognizer: UITapGestureRecognizer?
+        private weak var registrar: EntryDismissRegistrar?
+
+        func install(from view: UIView, registrar: EntryDismissRegistrar) {
+            self.registrar = registrar
+            guard let bar = Self.navigationBar(from: view) else { return }
+            if installedBar === bar, recognizer != nil { return }
+            if let recognizer {
+                installedBar?.removeGestureRecognizer(recognizer)
+            }
+            let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+            recognizer.cancelsTouchesInView = false
+            recognizer.delegate = self
+            bar.addGestureRecognizer(recognizer)
+            installedBar = bar
+            self.recognizer = recognizer
+        }
+
+        private static func navigationBar(from view: UIView) -> UINavigationBar? {
+            var ancestor = view.superview
+            while let candidate = ancestor {
+                if let bar = candidate as? UINavigationBar { return bar }
+                if let bar = candidate.subviews.first(where: { $0 is UINavigationBar }) as? UINavigationBar {
+                    return bar
+                }
+                ancestor = candidate.superview
+            }
+            return nil
+        }
+
+        @objc private func handleTap(_ sender: UITapGestureRecognizer) {
+            guard sender.state == .ended else { return }
+            registrar?.handler?(sender.location(in: nil))
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
     }
 }
 
