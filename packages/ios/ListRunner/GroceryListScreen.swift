@@ -138,7 +138,7 @@ struct ShoppingRootScreen: View {
                         AllItemsScreen(sessions: sessions, visibility: visibility, paprikaReminders: paprikaReminders,
                             draft: $allItemsDraft, destinationRawValue: $allItemsAddDestination,
                             onChooseStoreList: { selectStore($0) }, onPromoteStore: promote,
-                            onListVisibilityChange: listVisibilityChanged)
+                            onListVisibilityChange: listVisibilityChanged, entryDismissRegistrar: entryDismissRegistrar)
                     } else {
                         storeList(owner)
                     }
@@ -153,7 +153,6 @@ struct ShoppingRootScreen: View {
             .id(welcomeCompletion)
             .id(widgetNavigationID)
         }
-            .environment(\.entryDismissRegistrar, entryDismissRegistrar)
             .simultaneousGesture(entryDismissTap { location in
                 entryDismissRegistrar.handler?(location)
             })
@@ -291,7 +290,8 @@ struct ShoppingRootScreen: View {
                 if widgetNavigationID == id { widgetFocusOwner = nil }
             },
             onPromoteStore: promote, ownsNavigationStack: false,
-            offersAllItems: usesOverview, onListVisibilityChange: listVisibilityChanged)
+            offersAllItems: usesOverview, onListVisibilityChange: listVisibilityChanged,
+            entryDismissRegistrar: entryDismissRegistrar)
             .id(owner)
     }
 
@@ -695,47 +695,45 @@ private final class EntryDismissRegistrar {
     }
 }
 
-private struct EntryDismissRegistrarKey: EnvironmentKey {
-    static let defaultValue: EntryDismissRegistrar? = nil
-}
-
-private extension EnvironmentValues {
-    var entryDismissRegistrar: EntryDismissRegistrar? {
-        get { self[EntryDismissRegistrarKey.self] }
-        set { self[EntryDismissRegistrarKey.self] = newValue }
-    }
-}
-
 // SwiftUI gestures hosted at the stack/Group level still do not receive
 // touches on the navigation bar itself (verified on simulator), so install
 // a plain UIKit tap recognizer on the UINavigationBar and route it to the
 // visible screen's registered dismiss handler. cancelsTouchesInView is
 // false so toolbar buttons keep their taps; simultaneous recognition lets
 // both fire, and the handler's focus/frame guards decide.
+private final class NavigationBarInstallView: UIView {
+    var onWindowAttach: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { onWindowAttach?() }
+    }
+}
+
 private struct NavigationBarTapInstaller: UIViewRepresentable {
     let registrar: EntryDismissRegistrar
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    func makeUIView(context: Context) -> NavigationBarInstallView {
+        let view = NavigationBarInstallView()
         view.isUserInteractionEnabled = false
-        view.isAccessibilityElement = true
+        view.onWindowAttach = { [weak view] in
+            guard let view else { return }
+            context.coordinator.install(from: view, registrar: registrar)
+        }
         context.coordinator.install(from: view, registrar: registrar)
-        view.accessibilityIdentifier = "navtap-installed-\(context.coordinator.installed)-handler-\(registrar.handler != nil)"
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {
+    func updateUIView(_ view: NavigationBarInstallView, context: Context) {
         context.coordinator.install(from: view, registrar: registrar)
-        view.accessibilityIdentifier = "navtap-installed-\(context.coordinator.installed)-handler-\(registrar.handler != nil)"
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private weak var installedBar: UINavigationBar?
         private var recognizer: UITapGestureRecognizer?
         private weak var registrar: EntryDismissRegistrar?
-        var installed: Bool { recognizer != nil }
 
         func install(from view: UIView, registrar: EntryDismissRegistrar) {
             self.registrar = registrar
@@ -1793,7 +1791,6 @@ private struct AllItemsScreen: View {
     @State private var pendingReminderWrites: [UUID: ReminderWriteback] = [:]
     @State private var entryFocused = false
     @State private var entryFocus = ProductEntryFocus()
-    @Environment(\.entryDismissRegistrar) private var entryDismissRegistrar
     @State private var entryDismissRegistrationID = UUID()
     @State private var listViewportFrame: CGRect = .zero
     @State private var interactionGeometry = AllItemsInteractionGeometry()
@@ -1808,6 +1805,8 @@ private struct AllItemsScreen: View {
     @State private var saveFailed = false
     @AppStorage(GroceryImportSource.removeRemindersKey) private var removeRemindersAfterImport = true
     @AppStorage(GroceryImportSource.preferenceKey) private var importSourceID = ""
+
+    var entryDismissRegistrar: EntryDismissRegistrar? = nil
 
     private var grouping: AllItemsGrouping {
         AllItemsGrouping(rawValue: groupingRawValue) ?? .store
@@ -2928,6 +2927,7 @@ struct GroceryListScreen: View {
     let ownsNavigationStack: Bool
     let offersAllItems: Bool
     let onListVisibilityChange: (Bool) -> Void
+    let entryDismissRegistrar: EntryDismissRegistrar?
     @Binding private var rawInput: String
     @State private var routedLaunch = false
     @State private var editingListsItem: GroceryItem?
@@ -2964,7 +2964,6 @@ struct GroceryListScreen: View {
     // The native editor owns first-responder focus; mirror it as view state.
     @State private var groceryInputFocused = false
     @State private var productEntryFocus = ProductEntryFocus()
-    @Environment(\.entryDismissRegistrar) private var entryDismissRegistrar
     @State private var entryDismissRegistrationID = UUID()
     @State private var productActionsFrame: CGRect = .zero
     @State private var showStoreFrame: CGRect = .zero
@@ -2996,7 +2995,8 @@ struct GroceryListScreen: View {
           onPromoteStore: @escaping (ListOwner, [UUID]) -> Void,
           onImportCompleted: ((String) -> Void)? = nil,
           ownsNavigationStack: Bool = true, offersAllItems: Bool = true,
-          onListVisibilityChange: @escaping (Bool) -> Void = { _ in }) {
+          onListVisibilityChange: @escaping (Bool) -> Void = { _ in },
+           entryDismissRegistrar: EntryDismissRegistrar? = nil) {
         self.owner = owner; self.sessions = sessions
         self.visibility = visibility
         self.paprikaReminders = paprikaReminders
@@ -3014,6 +3014,7 @@ struct GroceryListScreen: View {
         self.ownsNavigationStack = ownsNavigationStack
         self.offersAllItems = offersAllItems
         self.onListVisibilityChange = onListVisibilityChange
+        self.entryDismissRegistrar = entryDismissRegistrar
         _arrangeModeRawValue = AppStorage(wrappedValue: ListArrangeMode.myOrder.rawValue,
                                           ItemAisleOrder.modeKey(listID: owner.listID))
         _aisleOrderRawValue = AppStorage(wrappedValue: "",
