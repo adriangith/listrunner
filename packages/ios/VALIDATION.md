@@ -81,6 +81,34 @@ Evidence: `~/listrunner-us-evidence/us-final-verify-20261219T060914`
 on the Mac. No sign-in, live cart, ZIP or identity change was made by
 any verification job; retailer contact was read-only GET search only.
 
+## Swipe-left delete / upward overlay pull: harness scope bug (20 December 2026)
+
+Branch `fix/ui5-swipe-overlay-scope`. Locked Mac runs (slot1, UI5Sim/Xcode
+27.3/iOS 27.2; evidence `~/listrunner-ui5-evidence/` on the Mac) prove these
+are test-harness scope bugs, not app regressions — suspects #40 (dismiss
+strip) and `4d57d74` (multi-store rows) are cleared (both tests already fail
+at `ec3027b`, 6 Nov, before either):
+
+- Baseline failure hierarchies at main `2a8dd9a` show the launch scope is
+  Woolworths (`store-picker` label Woolworths): SwipeLeft fails at its Coles
+  row wait (line 4422) before any swipe, and Upward's wait fails while the
+  Woolworths overlay, selected card and Mark Added are all present.
+- Root cause: `e51cb45` changed setUp to `enableWelcomeStore("coles")`
+  before the bunnings/woolworths/coles visibility loop, making Coles' loop
+  toggle a no-op; with most-recently-enabled selection (`1546471`) the setup
+  then lands on Woolworths. Both tests assert the Coles fixture item but
+  never chose Coles. Proof: both PASS at `7973372` (e51cb45^) and at
+  `af81d47`/`df07cd3`, FAIL at `61958c30`. (`e51cb45` itself cannot run on
+  today's runtime — its setUp fails before any test — so the culprit is
+  identified by bracket plus diff.)
+
+Fix: add `SwipeLeftRevealsDelete` and `UpwardOverlayPull` to the existing
+setUp explicit-Coles list (the sibling pattern for Coles-fixture cases).
+Verified at `818f7e7`: both target tests pass, plus neighbours
+`testAllItemsBrowseSwipeDeleteWorksInBothGroupings`,
+`testDismissStripLetsRetailerCloseWorkIndependently` and
+`testWoolworthsDetectionDoesNotEnableCartUndo` (executed=1 each).
+
 ## Scoped Fresh/Instacart share links — integration branch (13 December 2026)
 
 Branch `feat/us-share-scoped-links` combines PR #42
