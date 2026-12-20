@@ -125,6 +125,12 @@ struct ShoppingRootScreen: View {
 
     var body: some View {
         let owner = activeOwner
+        // The dismiss gesture and registrar environment sit on this outer
+        // Group, not on the NavigationStack: a gesture attached to the
+        // stack only receives touches below the navigation bar, while the
+        // Group's hosting view spans it (as the pre-13be0dd per-screen
+        // container did). Verified by testTappingOutsideGroceryInputDismissesKeyboard.
+        Group {
         NavigationStack(path: navigationPath) {
                 // A one-launch preview takes precedence without changing the saved scope.
                 Group {
@@ -146,6 +152,7 @@ struct ShoppingRootScreen: View {
             }
             .id(welcomeCompletion)
             .id(widgetNavigationID)
+        }
             .environment(\.entryDismissRegistrar, entryDismissRegistrar)
             .simultaneousGesture(entryDismissTap { location in
                 entryDismissRegistrar.handler?(location)
