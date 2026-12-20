@@ -4210,10 +4210,10 @@ final class StoreSelectionTests: XCTestCase {
         changeCountry("US", name: "United States")
         app.buttons["Manage Stores"].tap()
         XCTAssertTrue(app.staticTexts["STORES IN UNITED STATES"].waitForExistence(timeout: 3))
-        // At the top, Tesco (Other > T) is below the loaded rows; after
-        // scrolling it can enter the hierarchy, so assert absence here.
-        XCTAssertFalse(manageRow("tesco").exists)
         XCTAssertTrue(scrollUntilExists(manageRow("asda")))
+        // Tesco (GB) sits in Other stores, far below the US section:
+        // it only enters the hierarchy after scrolling through Other.
+        XCTAssertTrue(scrollUntilExists(manageRow("tesco")))
         for _ in 0..<8 where !app.staticTexts["STORES IN UNITED STATES"].exists { app.swipeDown() }
         let walmart = manageRow("walmart")
         XCTAssertLessThan(manageRow("bunnings").frame.minY, walmart.frame.minY)
