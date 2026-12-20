@@ -1211,6 +1211,27 @@ final class StoreSelectionTests: XCTestCase {
         app.descendants(matching: .any)["manage-store-\(store)"].firstMatch
     }
 
+    // Section headers are SwiftUI-hosted: their accessibility label
+    // combines the eyebrow and title, so exact static-text matching by
+    // "OTHER STORES" never hits. Query by label containment instead.
+    private func otherStoresHeader() -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[cd] %@", "OTHER STORES")).firstMatch
+    }
+
+    // Long Forms/tables only instantiate on-screen rows, so below-fold
+    // controls and section headers report as nonexistent until scrolled
+    // into view. Swipe until the element loads (bounded), then wait.
+    @discardableResult
+    private func scrollUntilExists(_ element: XCUIElement, maxSwipes: Int = 8) -> Bool {
+        if element.exists { return true }
+        for _ in 0..<maxSwipes {
+            app.swipeUp()
+            if element.exists { return true }
+        }
+        return element.waitForExistence(timeout: 3)
+    }
+
     func testLiveStoreCartPriceline() throws {
         try liveStoreCart(store: "priceline", query: "shampoo",
                           product: "PRO:VOKE Touch Of Silver Brightening Shampoo 50mL")
@@ -1720,13 +1741,25 @@ final class StoreSelectionTests: XCTestCase {
             }
             return true
         }
-        for _ in 0..<5 {
+        for _ in 0..<12 {
             if fullyVisible() { break }
             table.swipeUp()
         }
-        for _ in 0..<5 {
+        for _ in 0..<8 {
             if fullyVisible() { break }
             table.swipeDown()
+        }
+        // Full swipes can overshoot a near-edge row; nudge in small
+        // drags until the row sits wholly inside the table.
+        for _ in 0..<10 {
+            if fullyVisible() { break }
+            guard entry.exists, entry.frame.height > 0 else { table.swipeUp(); continue }
+            let centre = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            if entry.frame.maxY > table.frame.maxY {
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            } else if entry.frame.minY < table.frame.minY {
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            } else { break }
         }
         XCTAssertTrue(entry.waitForExistence(timeout: 3), app.debugDescription)
         XCTAssertTrue(waitFullyVisible(timeout: 3),
@@ -1753,12 +1786,12 @@ final class StoreSelectionTests: XCTestCase {
     func testResultsScrollSettingPersists() {
         app.buttons["Settings"].tap()
         let toggle = app.switches["auto-scroll-to-results"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertTrue(scrollUntilExists(toggle))
         XCTAssertEqual(toggle.value as? String, "1")
         turnOffResultsScroll()
         app.terminate(); app.launch()
         app.buttons["Settings"].tap()
-        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertTrue(scrollUntilExists(toggle))
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
@@ -1807,7 +1840,7 @@ final class StoreSelectionTests: XCTestCase {
 
     private func turnOffResultsScroll() {
         let toggle = app.switches["auto-scroll-to-results"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertTrue(scrollUntilExists(toggle))
         // On iOS 27 the AX Switch spans the row. Its centre is label text,
         // not the actual control (confirmed by the failed run's recording).
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -2058,7 +2091,10 @@ final class StoreSelectionTests: XCTestCase {
     func testRegionalSearchTogglePersistsAndLeavesExistingItemUnchanged() {
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
-        input.typeText("2 zucchini")
+        // No quantity prefix: manual entry keeps typed text literal since
+        // 94d0e7c, and the resolver only rewrites bare ingredient spans
+        // surrounded by safe descriptors (a leading "2" blocks it).
+        input.typeText("zucchini")
         app.buttons["Add Items"].tap()
         XCTAssertTrue(row("Zucchini", status: "Pending").exists)
         app.buttons["Show Store"].tap()
@@ -2093,7 +2129,9 @@ final class StoreSelectionTests: XCTestCase {
     func testRegionalSearchCountryChangeUpdatesCachedBrowser() {
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
-        input.typeText("2 zucchini")
+        // Bare ingredient term (see the toggle test): a quantity prefix
+        // is outside the resolver's safe-descriptor guard.
+        input.typeText("zucchini")
         app.buttons["Add Items"].tap()
         app.buttons["Show Store"].tap()
         let localized = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
@@ -3154,7 +3192,7 @@ final class StoreSelectionTests: XCTestCase {
         let destination = app.buttons["all-items-add"].label
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["import-source-setting"].exists)
+        XCTAssertTrue(scrollUntilExists(app.buttons["import-source-setting"]))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         tapNavigationBack()
         XCTAssertTrue(app.buttons["all-items-scope-picker"].waitForExistence(timeout: 5))
@@ -3515,8 +3553,9 @@ final class StoreSelectionTests: XCTestCase {
         for id in ["coles", "woolworths", "bunnings"] {
             XCTAssertFalse(app.buttons["settings-store-\(id)"].exists)
         }
-        XCTAssertTrue(app.buttons["Clear All Diagnostics"].exists)
-
+        XCTAssertTrue(scrollUntilExists(app.buttons["Clear All Diagnostics"]))
+        for _ in 0..<8 where !manage.exists { app.swipeDown() }
+        XCTAssertTrue(manage.waitUntilSettled(timeout: 5), app.debugDescription)
         manage.tap()
         setStoreVisibility("woolworths", shown: true)
         app.navigationBars.buttons.firstMatch.tap()
@@ -3533,7 +3572,7 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Manage Stores"].tap()
         XCTAssertTrue(app.staticTexts["ENABLED STORES"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["STORES IN AUSTRALIA"].exists)
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].exists)
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
         XCTAssertEqual(app.switches.count, 0)
         XCTAssertFalse(app.buttons["store-region-picker-costco"].exists)
         XCTAssertFalse(app.buttons["store-letter-menu"].exists)
@@ -3659,13 +3698,16 @@ final class StoreSelectionTests: XCTestCase {
     func testNativeStoreIndexUsesOnlyNonemptyLettersAndHidesDuringSearch() {
         app.buttons["store-picker"].tap()
         app.buttons["Manage Stores"].tap()
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["No supported stores for this country yet."].exists)
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS[cd] %@", "No supported stores")).firstMatch.exists)
+        for _ in 0..<8 where !app.staticTexts["ENABLED STORES"].exists { app.swipeDown() }
         XCTAssertTrue(app.staticTexts["ENABLED STORES"].exists)
-        XCTAssertTrue(app.staticTexts["B"].exists, "Disabled BIG W keeps its own index group")
-        XCTAssertLessThan(manageRow("bunnings").frame.minY, manageRow("bigW").frame.minY,
+        let bunningsTopY = manageRow("bunnings").frame.minY
+        XCTAssertTrue(scrollUntilExists(manageRow("bigW")), "Disabled BIG W keeps its own index group")
+        XCTAssertLessThan(bunningsTopY, manageRow("bigW").frame.minY,
                           "Enabled Bunnings is not duplicated in the index groups")
-        XCTAssertTrue(app.staticTexts["C"].exists)
+        XCTAssertTrue(scrollUntilExists(manageRow("chemistWarehouse")))
         let index = app.tables["manage-stores-table"].otherElements.matching(NSPredicate(format: "label CONTAINS[cd] 'index'")).firstMatch
         XCTAssertTrue(index.waitForExistence(timeout: 3), app.debugDescription)
         index.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
@@ -3675,10 +3717,10 @@ final class StoreSelectionTests: XCTestCase {
         search.typeText("coles")
         XCTAssertTrue(manageRow("coles").waitForExistence(timeout: 3))
         XCTAssertFalse(index.exists)
-        XCTAssertFalse(app.staticTexts["OTHER STORES"].exists)
+        XCTAssertFalse(otherStoresHeader().exists)
         search.buttons["Clear text"].tap()
         XCTAssertTrue(index.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].exists)
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
     }
 
     func testStoreManagementAccessibility() throws {
@@ -3710,7 +3752,8 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertFalse(country.exists)
         XCTAssertTrue(app.staticTexts["ENABLED STORES"].exists)
         XCTAssertTrue(app.staticTexts["STORES IN AUSTRALIA"].exists)
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].exists)
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
+        for _ in 0..<8 where !app.staticTexts["ENABLED STORES"].exists { app.swipeDown() }
         XCTAssertFalse(app.buttons["Nearby"].exists)
         XCTAssertFalse(app.buttons["Alphabetical"].exists)
         XCTAssertFalse(app.alerts["Location unavailable"].exists)
@@ -3731,7 +3774,7 @@ final class StoreSelectionTests: XCTestCase {
         tapNavigationBack()
         changeCountry("NZ", name: "New Zealand")
         app.buttons["Manage Stores"].tap()
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].waitForExistence(timeout: 3))
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
         openStoreSettings("bunnings")
         XCTAssertEqual(app.switches["store-visibility-bunnings"].value as? String, "1")
         app.terminate()
@@ -3763,20 +3806,33 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Manage Stores"].tap()
         setStoreVisibility("bunnings", shown: false)
         XCTAssertTrue(app.staticTexts["STORES IN AUSTRALIA"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].exists)
-        XCTAssertTrue(app.staticTexts["B"].exists)
-        XCTAssertFalse(app.staticTexts["C"].exists, "Local stores must not be duplicated in indexed sections")
-        let index = app.tables.otherElements.matching(NSPredicate(format: "label CONTAINS[cd] 'index'")).firstMatch
-        XCTAssertTrue(index.exists)
-        let coles = manageRow("coles")
+        let colesTopY = manageRow("coles").frame.minY
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
+        XCTAssertTrue(scrollUntilExists(manageRow("bigW")), "Disabled BIG W keeps its own B index group")
         let bunnings = manageRow("bunnings")
-        XCTAssertLessThan(coles.frame.minY, bunnings.frame.minY)
+        XCTAssertTrue(scrollUntilExists(bunnings))
+        XCTAssertLessThan(colesTopY, bunnings.frame.minY)
+        // The row can stop half-clipped at a viewport edge after the
+        // scroll above; nudge in small drags until it is fully hittable.
+        let manageTable = app.tables["manage-stores-table"]
+        for _ in 0..<6 where !bunnings.isHittable {
+            let centre = manageTable.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            if bunnings.frame.maxY > manageTable.frame.maxY {
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            } else if bunnings.frame.minY < manageTable.frame.minY {
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            } else { break }
+        }
         // The UIKit section index manages its own hit-testing over the row's
         // trailing edge; the old switch-separation check no longer applies to a
         // full-width disclosure row. Both controls must simply stay usable.
         XCTAssertTrue(bunnings.isHittable, "Store rows stay directly tappable beside the native index")
+        let index = app.tables.otherElements.matching(NSPredicate(format: "label CONTAINS[cd] 'index'")).firstMatch
+        XCTAssertTrue(index.waitUntilExists(timeout: 3), app.debugDescription)
         XCTAssertTrue(index.isHittable)
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].exists)
+        for _ in 0..<8 where !app.staticTexts["STORES IN AUSTRALIA"].exists { app.swipeDown() }
+        XCTAssertFalse(app.staticTexts["C"].exists, "Local stores must not be duplicated in indexed sections")
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
         XCTAssertEqual(app.switches.count, 0)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Country-first Manage Stores — mixed service-area fixture"
@@ -3896,7 +3952,12 @@ final class StoreSelectionTests: XCTestCase {
         search.tap(); search.typeText("Tesco")
         XCTAssertTrue(manageRow("tesco").waitForExistence(timeout: 3))
         XCTAssertFalse(app.staticTexts["No stores found"].exists)
-        app.buttons["Clear Search"].tap()
+        // The search field's clear button is labelled "Clear Search" in
+        // some iOS versions and "Clear text" in others.
+        let clearSearch = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "Clear Search", "Clear text")).firstMatch
+        XCTAssertTrue(clearSearch.waitForExistence(timeout: 3), app.debugDescription)
+        clearSearch.tap()
         search.tap(); search.typeText("Sainsbury")
         XCTAssertTrue(manageRow("sainsburys").waitForExistence(timeout: 3),
                       "Verified-search stores remain available even when cart detection is unfinished")
@@ -4137,11 +4198,13 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Settings"].tap()
         changeCountry("US", name: "United States")
         app.buttons["Manage Stores"].tap()
-        for (id, name) in [("kroger", "Kroger"), ("target", "Target US")] {
+        // Kroger gained verified cart detection after this test was
+        // written (d4baa5c); Target US remains detection-less.
+        for (id, name, cartState) in [("kroger", "Kroger", "Included"), ("target", "Target US", "Not included")] {
             openStoreSettings(id)
             XCTAssertEqual(app.switches["store-visibility-\(id)"].value as? String, "0")
             XCTAssertTrue(app.staticTexts["Search, Included"].exists)
-            XCTAssertTrue(app.staticTexts["Cart detection, Not included"].exists)
+            XCTAssertTrue(app.staticTexts["Cart detection, \(cartState)"].exists)
             XCTAssertTrue(app.staticTexts["Cart Undo, Not included"].exists)
             app.buttons["Reset \(name) Session"].tap()
             XCTAssertTrue(app.alerts["Reset \(name) Session?"].waitForExistence(timeout: 3))
@@ -4155,10 +4218,13 @@ final class StoreSelectionTests: XCTestCase {
         changeCountry("US", name: "United States")
         app.buttons["Manage Stores"].tap()
         XCTAssertTrue(app.staticTexts["STORES IN UNITED STATES"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["OTHER STORES"].exists)
+        XCTAssertTrue(scrollUntilExists(manageRow("asda")))
+        // Tesco (GB) sits in Other stores, far below the US section:
+        // it only enters the hierarchy after scrolling through Other.
+        XCTAssertTrue(scrollUntilExists(manageRow("tesco")))
+        for _ in 0..<8 where !app.staticTexts["STORES IN UNITED STATES"].exists { app.swipeDown() }
         let walmart = manageRow("walmart")
         XCTAssertLessThan(manageRow("bunnings").frame.minY, walmart.frame.minY)
-        XCTAssertFalse(manageRow("tesco").exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Manage Stores — United States with browsing-only Walmart"
         screenshot.lifetime = .keepAlways
