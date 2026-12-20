@@ -679,7 +679,7 @@ private func entryDismissTap(_ action: @escaping (CGPoint) -> Void) -> some Gest
 // offers the same entryDismissTap on the whole stack, restoring nav-bar
 // outside-tap dismissal. Screens register on appear and unregister on
 // disappear, so only the visible screen's handler is ever active.
-private final class EntryDismissRegistrar {
+final class EntryDismissRegistrar {
     private var registeredID: UUID?
     private(set) var handler: ((CGPoint) -> Void)?
 
