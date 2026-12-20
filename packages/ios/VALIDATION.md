@@ -6092,3 +6092,43 @@ message). They are therefore pre-existing on main under this
 simulator/order conditions and are not caused by #42/#43/#46/#47; none
 blocked the merges. No integration-only failures were found, so no
 PR-caused fixes or reruns were needed.
+
+### 28-failure classification and stale-test fixes (20 December 2026)
+
+All 28 also fail at main `ef1a3fa` (baseline above). Classification by
+git history and hierarchy evidence:
+
+- **Fixed stale (merged):** regional-search x3 (#49: Tesco premise stale
+  since 724d658 enabled its search 2026-11-03; quantity-prefixed typed
+  terms blocked by the resolver safe-descriptor guard since manual-entry
+  literal semantics 94d0e7c; DEBUG reload poll). Settings/catalogue x11
+  (#50: below-fold rows/headers in long forms, hosted-header labels,
+  Kroger cart-detection expectation since d4baa5c, Clear Search label).
+  All proven by locked Mac reruns at their PR heads.
+- **Test-only, not yet fixed (PR #51 unmerged):** scope/setup x6
+  (SeparateStoreHeader, both WelcomePreview, NewItemsAddedFront,
+  AllDisabledBunnings, FakeSharedListAcceptanceLeave). Settle/tolerance
+  iterations at 8155550/a8cf28d still fail at picker snapshot taps and
+  welcome-transition races on Xcode 27.3/iOS 27.2 simulator; elements
+  are present in hierarchies but vanish from snapshots mid-transition.
+  Needs harness-level work (e.g. disabling the welcome crossfade under
+  UI tests), not more tap retries.
+- **App suspects (not changed):** clear-row heights x2 (74pt vs <56;
+  browse/store half-height diff 4pt — no app commit after the b4282f4
+  compensation touches clear padding; current-runtime row insets or a
+  visual mismatch from the Nov native-row migration 4caf1a3/158fb52);
+  focus x3 (ManageStoreRows keyboard reactivates after Settings —
+  suspect 2d63a2c focus-resilient-to-reuse 2026-11-12; TappingOutside
+  nav-bar tap no longer dismisses — summary gesture unchanged since
+  779bb77, suspect adaptive-navigation restructure 4737993;
+  UpwardOverlayPull card not found after Show Store — overlay-open race
+  or dismiss-strip #40 gesture conflict); SwipeLeft (delete not
+  revealed in store list; other swipe tests pass — suspect multi-store
+  row restructure 4d57d74).
+- **Environment flake:** AllItemsBrowseLongPress (documented flake
+  2026-11-19, passed isolated rerun then; waiter timeouts under load
+  since).
+- **Skipped x18 — all purposeful:** encrypted-plan/live-search opt-ins
+  (IKEA search, onboarding plan, expansion x2, US search), 10 live-cart
+  probes (explicit single-store consent env), 2 live-login handoffs,
+  Woolworths results-scroll live opt-in. No skipped test is accidental.
