@@ -6132,3 +6132,37 @@ git history and hierarchy evidence:
   (IKEA search, onboarding plan, expansion x2, US search), 10 live-cart
   probes (explicit single-store consent env), 2 live-login handoffs,
   Woolworths results-scroll live opt-in. No skipped test is accidental.
+
+### PR #51 fresh-simulator rerun — stop iteration (20 December 2026)
+
+PR #51 (`fix/scope-setup-ui-tests`, code head
+`b2e5db41b72b0245283d8ebb0ae928c6ce257a5f`) was rerun locked on a
+brand-new simulator (`ScopeFreshSim` 626F532A-068B-49E1-8BEF-6A27E8BA0E8C,
+clean state, not the accumulated `ShareOpenSim`), after repairing the
+runner's pre-test gates (load re-check ≤8 and destination-visibility
+poll inside the lock; two earlier attempts executed zero tests because
+xcodebuild enumerated no simulator destinations while competing load
+spiked past 100).
+
+Result at `b2e5db4`: **7 executed, 0 passed, 7 failed** — identical
+failure family to the accumulated simulator, so simulator state is not
+the cause:
+
+- 4 scope/setup tests: app-existence `XCTAssertTrue` failures
+  (SeparateStoreHeader, both WelcomePreview at line 1121,
+  FakeSharedListAcceptanceLeave; AllDisabledBunnings at line 3654).
+- NewItemsAreAddedToFrontInEnteredOrder: snapshot query found no
+  "Coles fixture item … Pending" button (line 4599).
+- AllItemsBrowseLongPressReordersWithinStoreAndPersists: waiter timed
+  out (result 2 ≠ 1, line 2466) after 152s. This test had passed once
+  at this SHA on `ShareOpenSim` with the 15s waiter, so the
+  3-consecutive-pass bar is unreachable under current conditions; a
+  documented skip was considered but not added, because iteration on
+  PR #51 stops here per the fresh-sim decision rule.
+
+Decision: **stop iterating on PR #51; leave it unmerged** with this
+evidence. The scope/setup group needs harness/app-level investigation
+(welcome-transition and picker-settle behaviour on iOS 27.2), not more
+retries. Remaining open groups unchanged: clear-row heights x2, focus
+x3, SwipeLeft, and the LongPress flake — all pre-existing at main
+`ef1a3fa`, none blocking the #42/#43/#46/#47/#48/#49/#50 merges.
