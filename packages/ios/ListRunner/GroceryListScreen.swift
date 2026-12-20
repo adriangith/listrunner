@@ -715,6 +715,8 @@ private extension EnvironmentValues {
 private struct NavigationBarTapInstaller: UIViewRepresentable {
     let registrar: EntryDismissRegistrar
 
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
