@@ -743,6 +743,7 @@ final class StoreSelectionTests: XCTestCase {
         // own Woolworths list and removes the shared list everywhere.
         let separate = app.buttons["share-accept-separate"]
         XCTAssertTrue(separate.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(separate.waitUntilSettled(timeout: 5), app.debugDescription)
         separate.tap()
         // Joining as a separate list opens that list directly (step-5
         // acceptance flow); there is no welcome detour, and the picker
@@ -1098,6 +1099,10 @@ final class StoreSelectionTests: XCTestCase {
             if !button.exists { break }
         }
         XCTAssertTrue(picker.waitUntilExists(timeout: 5), app.debugDescription)
+        // The picker can match the underlying list screen while the
+        // welcome crossfade is still running; wait for welcome to leave
+        // so following taps land on the presented list, not the overlay.
+        _ = app.buttons["welcome-choose-store"].waitUntilGone(timeout: 5)
     }
 
     private func choose(_ name: String) {
@@ -3212,7 +3217,9 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(back.firstMatch.frame.height, 44)
         // Exercise the native chooser's hit area, not just its visible label.
         for edge in [CGFloat(0), 1] {
-            app.buttons["store-picker"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: edge))
+            let picker = app.buttons["store-picker"]
+            XCTAssertTrue(picker.waitUntilSettled(timeout: 5), app.debugDescription)
+            picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: edge))
                 .withOffset(CGVector(dx: 0, dy: edge == 0 ? -3 : 3)).tap()
             XCTAssertTrue(app.buttons["Coles"].firstMatch.waitForExistence(timeout: 3))
             app.buttons["Coles"].firstMatch.tap()
@@ -3638,8 +3645,12 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(row("Bunnings saved list item", status: "Pending").waitForExistence(timeout: 3))
         app.buttons["Clear List"].tap()
         app.buttons["Clear All"].tap()
-        app.buttons["store-picker"].tap()
-        app.buttons["store-picker-manage-stores"].tap()
+        let pickerAfterClear = app.buttons["store-picker"]
+        XCTAssertTrue(pickerAfterClear.waitUntilSettled(timeout: 5), app.debugDescription)
+        pickerAfterClear.tap()
+        let manageItem = app.buttons["store-picker-manage-stores"]
+        XCTAssertTrue(manageItem.waitUntilSettled(timeout: 5), app.debugDescription)
+        manageItem.tap()
         for id in ["coles", "woolworths", "bunnings"] { setStoreVisibility(id, shown: false) }
         tapNavigationBack()
         XCTAssertTrue(app.staticTexts["No stores enabled"].waitForExistence(timeout: 3))
@@ -4570,6 +4581,9 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(addButton.waitUntilSettled(timeout: 5), app.debugDescription)
         addButton.tap()
 
+        // New rows insert at the front; make sure the viewport is at the
+        // top so they are in the loaded hierarchy.
+        for _ in 0..<3 { app.swipeDown() }
         let apples = row("new apples", status: "Pending")
         let pears = row("new pears", status: "Pending")
         let existing = row("Coles fixture item", status: "Pending")
