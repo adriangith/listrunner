@@ -396,6 +396,7 @@ final class StoreSelectionTests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchEnvironment["LISTRUNNER_UI_TEST_SESSION"] = UUID().uuidString
+        app.launchArguments.append("--listrunner-ui-test-session")
         app.launchEnvironment["LISTRUNNER_COUNTRY_TEST_REGION"] = "AU"
         // Seed "Tool one/two/three" before the Bunnings fixture item. Typing them
         // in setup proved unreliable: a busy simulator keyboard scrambled input.

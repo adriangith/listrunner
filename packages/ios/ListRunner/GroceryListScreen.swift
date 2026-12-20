@@ -17,11 +17,15 @@ struct ShoppingRootScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // DEBUG harness only: in isolated UI-test sessions, treat motion as
     // reduced so welcome/scope transitions complete synchronously and
-    // element snapshots are stable for taps. Release builds compile
-    // this out and use the system accessibility setting unchanged.
+    // element snapshots are stable for taps. Gated on the UI-test launch
+    // argument (the session env var is accepted as a fallback for test
+    // relaunches that replace launchArguments). Release builds compile
+    // the gate out and use the system accessibility setting unchanged.
     private var reduceMotionForUITests: Bool {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_SESSION"] != nil { return true }
+        let info = ProcessInfo.processInfo
+        if info.arguments.contains("--listrunner-ui-test-session")
+            || info.environment["LISTRUNNER_UI_TEST_SESSION"] != nil { return true }
         #endif
         return reduceMotion
     }
@@ -626,6 +630,19 @@ private final class WelcomeCompletionTransition {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction, updates)
+        #if DEBUG
+        // UI-test sessions only (launch argument, or the session env var
+        // accepted as fallback): the crossfade snapshot above is skipped
+        // because reduceMotion is true. Lay the destination out
+        // synchronously so the store picker is mounted and hittable
+        // before the transition completes, instead of racing it. This
+        // block is compiled out of release builds.
+        if ProcessInfo.processInfo.arguments.contains("--listrunner-ui-test-session")
+            || ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_SESSION"] != nil {
+            window?.layoutIfNeeded()
+            return
+        }
+        #endif
         guard let snapshot else { return }
         // Give SwiftUI one update turn to build the selected store underneath.
         DispatchQueue.main.async { [weak self, weak snapshot, weak window] in
