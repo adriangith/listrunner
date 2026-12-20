@@ -4328,7 +4328,11 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 3))
         XCTAssertGreaterThan(clear.frame.width, 250)
         XCTAssertGreaterThanOrEqual(clear.frame.height, 44)
-        XCTAssertLessThan(clear.frame.height, 56)
+        // The AX frame is the whole native row: the 44pt-minimum button plus
+        // the 15pt top/bottom insets List adds in an insetGrouped list
+        // (74pt measured). <80 still catches restoring the old 56pt button
+        // minimum, which measured 86pt as a row.
+        XCTAssertLessThan(clear.frame.height, 80)
         clear.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["Clear All"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Clear Added"].exists)
