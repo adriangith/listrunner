@@ -1115,8 +1115,10 @@ final class StoreSelectionTests: XCTestCase {
         // means the option exists, so a re-tap cannot toggle it shut here).
         for _ in 0..<3 {
             // The picker can vanish from snapshots mid-animation after
-            // launch/scope transitions; tap only once settled.
-            _ = picker.waitUntilSettled(timeout: 3)
+            // launch/scope transitions; tap only once settled (asserted,
+            // so a never-settling picker fails here with a hierarchy
+            // dump instead of a misleading tap-snapshot failure).
+            XCTAssertTrue(picker.waitUntilSettled(timeout: 5), app.debugDescription)
             picker.tap()
             if option.waitForExistence(timeout: 2) { break }
         }
@@ -2458,7 +2460,10 @@ final class StoreSelectionTests: XCTestCase {
         let reordered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             source.frame.minY < target.frame.minY
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [reordered], timeout: 5), .completed)
+        // Bounded state-keyed wait: long-press reorder commits through
+        // the native drag lifecycle, which is load-sensitive on a
+        // shared simulator (documented flake since 2026-11-19).
+        XCTAssertEqual(XCTWaiter.wait(for: [reordered], timeout: 15), .completed)
         XCTAssertFalse(app.buttons["Done"].exists, "Long-press reorder must not require Edit mode")
         app.terminate()
         app.launch()

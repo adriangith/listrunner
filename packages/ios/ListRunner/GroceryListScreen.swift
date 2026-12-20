@@ -15,6 +15,16 @@ struct ShoppingRootScreen: View {
     @Environment(\.saveShoppingContext) private var saveShoppingContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // DEBUG harness only: in isolated UI-test sessions, treat motion as
+    // reduced so welcome/scope transitions complete synchronously and
+    // element snapshots are stable for taps. Release builds compile
+    // this out and use the system accessibility setting unchanged.
+    private var reduceMotionForUITests: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_SESSION"] != nil { return true }
+        #endif
+        return reduceMotion
+    }
     @Query private var allItems: [GroceryItem]
     @Query private var lists: [GroceryList]
     @Query private var sharedMetadata: [SharedListMetadata]
@@ -429,8 +439,8 @@ struct ShoppingRootScreen: View {
         guard visibility.isListAvailable(store, definitions: sessions.definitions) else { return }
         guard showingAllItems || activeStoreID != store.rawValue else { return }
         sessions.endAllInteractions()
-        var transaction = Transaction(animation: reduceMotion ? nil : .default)
-        transaction.disablesAnimations = reduceMotion
+        var transaction = Transaction(animation: reduceMotionForUITests ? nil : .default)
+        transaction.disablesAnimations = reduceMotionForUITests
         withTransaction(transaction) {
             activeStoreID = store.rawValue
             showingAllItems = false
@@ -442,8 +452,8 @@ struct ShoppingRootScreen: View {
         guard usesOverview else { return }
         sessions.endAllInteractions()
         if allItemsAddDestination.isEmpty { allItemsAddDestination = activeStoreID }
-        var transaction = Transaction(animation: reduceMotion ? nil : .default)
-        transaction.disablesAnimations = reduceMotion
+        var transaction = Transaction(animation: reduceMotionForUITests ? nil : .default)
+        transaction.disablesAnimations = reduceMotionForUITests
         withTransaction(transaction) {
             showingAllItems = true
             listPath = []
@@ -476,7 +486,7 @@ struct ShoppingRootScreen: View {
     private func completeWelcome(_ store: ListOwner) {
         sessions.endAllInteractions()
         _ = visibility.selectionForList(current: store, definitions: sessions.definitions)
-        welcomeTransition.perform(reduceMotion: reduceMotion) {
+        welcomeTransition.perform(reduceMotion: reduceMotionForUITests) {
             previewingStoreWelcome = false
             activeStoreID = store.rawValue
             showingAllItems = false
