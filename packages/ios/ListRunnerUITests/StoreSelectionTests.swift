@@ -2091,7 +2091,10 @@ final class StoreSelectionTests: XCTestCase {
     func testRegionalSearchTogglePersistsAndLeavesExistingItemUnchanged() {
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
-        input.typeText("2 zucchini")
+        // No quantity prefix: manual entry keeps typed text literal since
+        // 94d0e7c, and the resolver only rewrites bare ingredient spans
+        // surrounded by safe descriptors (a leading "2" blocks it).
+        input.typeText("zucchini")
         app.buttons["Add Items"].tap()
         XCTAssertTrue(row("Zucchini", status: "Pending").exists)
         app.buttons["Show Store"].tap()
@@ -2126,7 +2129,9 @@ final class StoreSelectionTests: XCTestCase {
     func testRegionalSearchCountryChangeUpdatesCachedBrowser() {
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
-        input.typeText("2 zucchini")
+        // Bare ingredient term (see the toggle test): a quantity prefix
+        // is outside the resolver's safe-descriptor guard.
+        input.typeText("zucchini")
         app.buttons["Add Items"].tap()
         app.buttons["Show Store"].tap()
         let localized = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
