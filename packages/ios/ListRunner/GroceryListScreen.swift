@@ -720,18 +720,22 @@ private struct NavigationBarTapInstaller: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = true
         context.coordinator.install(from: view, registrar: registrar)
+        view.accessibilityIdentifier = "navtap-installed-\(context.coordinator.installed)-handler-\(registrar.handler != nil)"
         return view
     }
 
     func updateUIView(_ view: UIView, context: Context) {
         context.coordinator.install(from: view, registrar: registrar)
+        view.accessibilityIdentifier = "navtap-installed-\(context.coordinator.installed)-handler-\(registrar.handler != nil)"
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private weak var installedBar: UINavigationBar?
         private var recognizer: UITapGestureRecognizer?
         private weak var registrar: EntryDismissRegistrar?
+        var installed: Bool { recognizer != nil }
 
         func install(from view: UIView, registrar: EntryDismissRegistrar) {
             self.registrar = registrar
