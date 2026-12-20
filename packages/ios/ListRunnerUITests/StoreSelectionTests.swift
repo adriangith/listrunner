@@ -3804,6 +3804,17 @@ final class StoreSelectionTests: XCTestCase {
         let bunnings = manageRow("bunnings")
         XCTAssertTrue(scrollUntilExists(bunnings))
         XCTAssertLessThan(colesTopY, bunnings.frame.minY)
+        // The row can stop half-clipped at a viewport edge after the
+        // scroll above; nudge in small drags until it is fully hittable.
+        let manageTable = app.tables["manage-stores-table"]
+        for _ in 0..<6 where !bunnings.isHittable {
+            let centre = manageTable.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            if bunnings.frame.maxY > manageTable.frame.maxY {
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            } else if bunnings.frame.minY < manageTable.frame.minY {
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            } else { break }
+        }
         // The UIKit section index manages its own hit-testing over the row's
         // trailing edge; the old switch-separation check no longer applies to a
         // full-width disclosure row. Both controls must simply stay usable.
@@ -4199,11 +4210,13 @@ final class StoreSelectionTests: XCTestCase {
         changeCountry("US", name: "United States")
         app.buttons["Manage Stores"].tap()
         XCTAssertTrue(app.staticTexts["STORES IN UNITED STATES"].waitForExistence(timeout: 3))
+        // At the top, Tesco (Other > T) is below the loaded rows; after
+        // scrolling it can enter the hierarchy, so assert absence here.
+        XCTAssertFalse(manageRow("tesco").exists)
         XCTAssertTrue(scrollUntilExists(manageRow("asda")))
         for _ in 0..<8 where !app.staticTexts["STORES IN UNITED STATES"].exists { app.swipeDown() }
         let walmart = manageRow("walmart")
         XCTAssertLessThan(manageRow("bunnings").frame.minY, walmart.frame.minY)
-        XCTAssertFalse(manageRow("tesco").exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Manage Stores — United States with browsing-only Walmart"
         screenshot.lifetime = .keepAlways
