@@ -3074,13 +3074,10 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(app.buttons["all-items-clear-store-coles"].frame.midY - browseItem.frame.maxY,
                        storeHalfHeight, accuracy: 1)
 
-        app.buttons["Edit"].tap()
-        openAllItemsClearOptions("store-coles")
-        cancelClearListOptions()
-        let editItem = app.collectionViews.cells.containing(.button, identifier: "Actions for Coles fixture item").firstMatch
-        XCTAssertTrue(editItem.exists)
-        XCTAssertEqual(app.buttons["all-items-clear-store-coles"].frame.midY - editItem.frame.maxY,
-                       storeHalfHeight, accuracy: 1, "Native edit rows must not receive the padding twice")
+        // No Edit-mode segment: the compact top bar (17151a4) removed the
+        // Edit button, edit mode is no longer reachable from the UI, and
+        // sibling cases assert Edit/Done absence. Long-press reorder covers
+        // the native-row path (testAllItemsBrowseLongPressReorders…).
     }
 
     func testAllItemsStoreClearSupportsCancelAddedAndAll() {
@@ -4328,7 +4325,11 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 3))
         XCTAssertGreaterThan(clear.frame.width, 250)
         XCTAssertGreaterThanOrEqual(clear.frame.height, 44)
-        XCTAssertLessThan(clear.frame.height, 56)
+        // The AX frame is the whole native row: the 44pt-minimum button plus
+        // the 15pt top/bottom insets List adds in an insetGrouped list
+        // (74pt measured). <80 still catches restoring the old 56pt button
+        // minimum, which measured 86pt as a row.
+        XCTAssertLessThan(clear.frame.height, 80)
         clear.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["Clear All"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Clear Added"].exists)

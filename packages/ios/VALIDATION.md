@@ -81,6 +81,32 @@ Evidence: `~/listrunner-us-evidence/us-final-verify-20261219T060914`
 on the Mac. No sign-in, live cart, ZIP or identity change was made by
 any verification job; retailer contact was read-only GET search only.
 
+## Clear-row heights: born-broken tests and parity fix (20 December 2026)
+
+Branch `fix/ui5-clear-row-height`. Locked Mac runs (slot1, UI5Sim/Xcode 27.3/iOS 27.2;
+evidence `~/listrunner-ui5-evidence/` on the Mac) prove both clear-row tests were
+born failing, and the named Nov-13 suspects are cleared:
+
+- `testClearListHasWideTapTarget` (74pt vs <56): the <56 assert arrived in
+  `e42b13e` with the intended 56->44pt button minimum (plan.md: 44pt minimum).
+  At `e42b13e` itself the button already measures 74.0pt — the AX frame is the
+  whole native row (44pt content + 15pt insetGrouped insets x2). The assert
+  does not exist at `158fb52`/`4caf1a3`, and `e42b13e`'s tree contains neither.
+- `testAllItemsClearRowMatchesStoreListHeight` (33 vs 37pt): at its birth
+  commit `b4282f4` it already measures 33.0 vs 37.0. The 11pt browse
+  compensation assumed 11pt native insets; iOS 27 insetGrouped rows add 15pt.
+  Its Edit-mode segment is also stale: `17151a4` removed the Edit button,
+  edit mode is unreachable from the UI, and sibling cases assert Edit/Done
+  absence — the segment is removed (long-press reorder covers native rows).
+
+Fix: browse-card Clear List padding 11->15pt (parity with the measured store
+row, restoring `b4282f4`'s intent), `<56` -> `<80` with rationale (still
+catches a restored 56pt minimum, which measures 86pt as a row), and the Edit
+segment removal above. Verified at `00e03b9`: both target tests and
+`testClearAllWithoutAddedItemsAndCancel` pass (executed=1 each), plus
+`testClearAddedPreservesPendingSkippedAndOtherStores` and
+`testAllItemsStoreClearSupportsCancelAddedAndAll` at `b132b78`.
+
 ## Scoped Fresh/Instacart share links — integration branch (13 December 2026)
 
 Branch `feat/us-share-scoped-links` combines PR #42
