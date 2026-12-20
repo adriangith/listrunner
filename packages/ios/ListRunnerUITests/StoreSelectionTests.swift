@@ -1756,9 +1756,9 @@ final class StoreSelectionTests: XCTestCase {
             guard entry.exists, entry.frame.height > 0 else { table.swipeUp(); continue }
             let centre = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             if entry.frame.maxY > table.frame.maxY {
-                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow)
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow, thenHoldForDuration: 0.1)
             } else if entry.frame.minY < table.frame.minY {
-                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow)
+                centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.1)
             } else { break }
         }
         XCTAssertTrue(entry.waitForExistence(timeout: 3), app.debugDescription)
