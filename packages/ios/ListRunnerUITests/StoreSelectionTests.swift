@@ -3074,13 +3074,10 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(app.buttons["all-items-clear-store-coles"].frame.midY - browseItem.frame.maxY,
                        storeHalfHeight, accuracy: 1)
 
-        app.buttons["Edit"].tap()
-        openAllItemsClearOptions("store-coles")
-        cancelClearListOptions()
-        let editItem = app.collectionViews.cells.containing(.button, identifier: "Actions for Coles fixture item").firstMatch
-        XCTAssertTrue(editItem.exists)
-        XCTAssertEqual(app.buttons["all-items-clear-store-coles"].frame.midY - editItem.frame.maxY,
-                       storeHalfHeight, accuracy: 1, "Native edit rows must not receive the padding twice")
+        // No Edit-mode segment: the compact top bar (17151a4) removed the
+        // Edit button, edit mode is no longer reachable from the UI, and
+        // sibling cases assert Edit/Done absence. Long-press reorder covers
+        // the native-row path (testAllItemsBrowseLongPressReorders…).
     }
 
     func testAllItemsStoreClearSupportsCancelAddedAndAll() {
