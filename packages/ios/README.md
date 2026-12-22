@@ -16,6 +16,8 @@ The active Mac checkout is `/Users/adrianzafir/Projects/listrunner`, outside iCl
 
 The Mac state before reconciliation is preserved on `backup/mac-before-sync-20261029`, including its extra source/resource copies, project layout and launch asset variant. Pre-sync archives were also saved outside each checkout under `listrunner-backups/20261029T013952Z` in the corresponding user's home directory; the Linux backup directory contains both archives.
 
+Mac UI-test runs need the lid open and AC power: hold `caffeinate -dims` for the locked job, check lid/AC/battery before booting and around each test, and treat a run as invalid if `pmset -g log` shows any sleep or dark wake inside its window. Two drop-outs in Dec 2026 came from sleep, not load: 20 Dec the Mac was on battery and entered Low Power Sleep at 1% (then panicked in hibernate and restarted); 22 Dec a closed lid caused repeated clamshell sleep/dark wakes with thermal-emergency events, invalidating every run after 13:32.
+
 Keep Xcode Derived Data in its default `~/Library/Developer/Xcode/DerivedData` location, or another build directory outside the checkout and iCloud Drive. A generated compiler-cache file inside `work/DerivedData` previously advertised a 24 GiB logical size and overwhelmed cloud downloads. Git ignore rules prevent generated files from being committed, but **do not stop iCloud from syncing them**. Machine-local Finder/Xcode user state is ignored separately. Git synchronization does not synchronize app lists, cookies or iPhone data.
 
 ### Handoff in either direction
