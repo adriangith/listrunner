@@ -674,6 +674,14 @@ private func entryDismissTap(_ action: @escaping (CGPoint) -> Void) -> some Gest
 final class EntryDismissRegistrar {
     private var registeredID: UUID?
     private(set) var handler: ((CGPoint) -> Void)?
+    // TEMP DIAGNOSTIC (diag/navtap-window only, never merge).
+    private(set) var dismissalRequests = 0
+    private(set) var lastDismissalAt: TimeInterval?
+
+    func recordDismissalRequested() {
+        dismissalRequests += 1
+        lastDismissalAt = Date().timeIntervalSince1970
+    }
 
     func register(id: UUID, handler: @escaping (CGPoint) -> Void) {
         registeredID = id
@@ -704,16 +712,20 @@ private struct WindowTapInstaller: UIViewRepresentable {
     func makeUIView(context: Context) -> WindowInstallView {
         let view = WindowInstallView()
         view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = true
+        context.coordinator.installView = view
         view.onWindowAttach = { [weak view] in
             guard let view else { return }
             context.coordinator.install(from: view, registrar: registrar)
         }
         context.coordinator.install(from: view, registrar: registrar)
+        view.accessibilityIdentifier = context.coordinator.diagnosticID()
         return view
     }
 
     func updateUIView(_ view: WindowInstallView, context: Context) {
         context.coordinator.install(from: view, registrar: registrar)
+        view.accessibilityIdentifier = context.coordinator.diagnosticID()
     }
 
     static func dismantleUIView(_ view: WindowInstallView, coordinator: Coordinator) {
@@ -724,6 +736,18 @@ private struct WindowTapInstaller: UIViewRepresentable {
         private weak var installedWindow: UIWindow?
         private var recognizer: UITapGestureRecognizer?
         private weak var registrar: EntryDismissRegistrar?
+        // TEMP DIAGNOSTIC (diag/navtap-window only, never merge).
+        weak var installView: UIView?
+        private(set) var installCount = 0
+        private(set) var firedCount = 0
+        private(set) var lastFiredAt: TimeInterval?
+
+        func diagnosticID() -> String {
+            let winID = installedWindow.map { ObjectIdentifier($0).hashValue % 100000 } ?? -1
+            let firedAt = lastFiredAt.map { Int($0) } ?? -1
+            let dismissedAt = registrar?.lastDismissalAt.map { Int($0) } ?? -1
+            return "navdiag-window-\(installedWindow != nil)-win-\(winID)-installs-\(installCount)-fired-\(firedCount)-firedat-\(firedAt)-handler-\(registrar?.handler != nil)-dismissals-\(registrar?.dismissalRequests ?? -1)-dismissedat-\(dismissedAt)"
+        }
 
         func install(from view: UIView, registrar: EntryDismissRegistrar) {
             self.registrar = registrar
@@ -738,6 +762,8 @@ private struct WindowTapInstaller: UIViewRepresentable {
             window.addGestureRecognizer(recognizer)
             installedWindow = window
             self.recognizer = recognizer
+            installCount += 1
+            installView?.accessibilityIdentifier = diagnosticID()
         }
 
         func remove() {
@@ -750,7 +776,10 @@ private struct WindowTapInstaller: UIViewRepresentable {
 
         @objc private func handleTap(_ sender: UITapGestureRecognizer) {
             guard sender.state == .ended else { return }
+            firedCount += 1
+            lastFiredAt = Date().timeIntervalSince1970
             registrar?.handler?(sender.location(in: nil))
+            installView?.accessibilityIdentifier = diagnosticID()
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -2206,6 +2235,7 @@ private struct AllItemsScreen: View {
                       !interactionGeometry.editor.contains(location),
                       !interactionGeometry.actions.contains(location),
                       !interactionGeometry.groupAddButtons.values.contains(where: { $0.contains(location) }) else { return }
+                entryDismissRegistrar?.recordDismissalRequested()
                 groupAddRequest = nil
                 entryFocused = false
             },
@@ -3358,6 +3388,7 @@ struct GroceryListScreen: View {
                     guard groceryInputFocused,
                           !groceryInputFrame.contains(location),
                           !addItemsButtonFrame.contains(location) else { return }
+                    entryDismissRegistrar?.recordDismissalRequested()
                     groceryInputFocused = false
                 }
                 isListScreenVisible = true
