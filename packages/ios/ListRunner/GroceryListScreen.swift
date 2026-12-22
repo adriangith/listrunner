@@ -700,6 +700,26 @@ private final class WindowInstallView: UIView {
     }
 }
 
+// TEMP DIAGNOSTIC (diag/navtap-oslog only, never merge).
+private final class LoggingTapRecognizer: UITapGestureRecognizer {
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        os_log("gesture touchesBegan state=%d", log: navtapOSLog, type: .info, Int(state.rawValue))
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        os_log("gesture touchesMoved state=%d", log: navtapOSLog, type: .info, Int(state.rawValue))
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        os_log("gesture touchesEnded state=%d", log: navtapOSLog, type: .info, Int(state.rawValue))
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        os_log("gesture touchesCancelled state=%d", log: navtapOSLog, type: .info, Int(state.rawValue))
+    }
+}
+
 private struct WindowTapInstaller: UIViewRepresentable {
     let registrar: EntryDismissRegistrar
 
@@ -739,7 +759,7 @@ private struct WindowTapInstaller: UIViewRepresentable {
             if let recognizer {
                 installedWindow?.removeGestureRecognizer(recognizer)
             }
-            let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+            let recognizer = LoggingTapRecognizer(target: self, action: #selector(handleTap(_:)))
             recognizer.cancelsTouchesInView = false
             recognizer.delegate = self
             window.addGestureRecognizer(recognizer)
@@ -773,8 +793,23 @@ private struct WindowTapInstaller: UIViewRepresentable {
                 if view is UINavigationBar { accepted = true; break }
                 candidate = view.superview
             }
-            os_log("shouldReceive accepted=%d chain=%@", log: navtapOSLog, type: .info, accepted ? 1 : 0, chain.joined(separator: " < ") as NSString)
+            let loc = touch.location(in: touch.window)
+            let liveBarFrame = Self.liveNavigationBar(in: touch.window).map { "(${$0.frame.origin.x),(${$0.frame.origin.y)) \(${$0.frame.width))x\(${$0.frame.height))" } ?? "none"
+            os_log("shouldReceive accepted=%d loc=(%f,%f) view=%@ chain=%@ liveBar=%@", log: navtapOSLog, type: .info, accepted ? 1 : 0, loc.x, loc.y, String(describing: type(of: touch.view)) as NSString, chain.joined(separator: " < ") as NSString, liveBarFrame as NSString)
             return accepted
+        }
+
+        private static func liveNavigationBar(in window: UIWindow?) -> UINavigationBar? {
+            guard let window else { return nil }
+            var queue: [UIView] = window.subviews
+            var index = 0
+            while index < queue.count {
+                let view = queue[index]
+                index += 1
+                if let bar = view as? UINavigationBar { return bar }
+                queue.append(contentsOf: view.subviews)
+            }
+            return nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -4760,6 +4795,7 @@ private struct ProductEntryEditor: UIViewRepresentable {
                 self.focusUpdateScheduled = false
                 guard !self.isDismantled, let view, view.window != nil,
                       self.parent.focusControl.view === view else { return }
+                os_log("sync focused=%d isFR=%d action=%@", log: navtapOSLog, type: .info, self.parent.isFocused ? 1 : 0, view.isFirstResponder ? 1 : 0, (self.parent.isFocused && !view.isFirstResponder) ? "become" : (!self.parent.isFocused && view.isFirstResponder ? "resign" : "none") as NSString)
                 if self.parent.isFocused && !view.isFirstResponder {
                     // A remade editor was seeded from the binding at make
                     // time; the superseded editor may have accepted more
@@ -4840,13 +4876,23 @@ private struct ProductEntryEditor: UIViewRepresentable {
         static var lastFocusUpdateAnimationsEnabled: Bool?
         static var lastResignAnimationsEnabled: Bool?
 
+        override func becomeFirstResponder() -> Bool {
+            let result = super.becomeFirstResponder()
+            let caller = Thread.callStackSymbols.dropFirst(2).first ?? "?"
+            os_log("becomeFirstResponder result=%d caller=%@", log: navtapOSLog, type: .info, result ? 1 : 0, caller as NSString)
+            return result
+        }
+
         override func resignFirstResponder() -> Bool {
             if isFirstResponder,
                ProcessInfo.processInfo.environment["LISTRUNNER_ENTRY_ANIMATION_TEST_FIXTURE"] == "enabled",
                ProcessInfo.processInfo.environment["LISTRUNNER_UI_TEST_SESSION"].flatMap(UUID.init(uuidString:)) != nil {
                 Self.lastResignAnimationsEnabled = UIView.areAnimationsEnabled
             }
-            return super.resignFirstResponder()
+            let result = super.resignFirstResponder()
+            let caller = Thread.callStackSymbols.dropFirst(2).first ?? "?"
+            os_log("resignFirstResponder result=%d caller=%@", log: navtapOSLog, type: .info, result ? 1 : 0, caller as NSString)
+            return result
         }
         #endif
 
