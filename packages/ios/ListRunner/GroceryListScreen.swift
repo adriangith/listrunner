@@ -2208,10 +2208,8 @@ private struct AllItemsScreen: View {
                       !interactionGeometry.groupAddButtons.values.contains(where: { $0.contains(location) }) else { return }
                 groupAddRequest = nil
                 entryFocused = false
-                // Resign synchronously: relying on the deferred focus sync
-                // alone delayed the actual resign by seconds under load
-                // (measured 4.4s tap-to-resign), leaving the keyboard
-                // window present past outside-tap dismissal checks.
+                // Resign synchronously rather than relying on the deferred
+                // focus sync alone to notice the binding change.
                 entryFocus.resignFirstResponder()
             },
             including: entryFocused && !showingSettings && !showingStoreManagement
