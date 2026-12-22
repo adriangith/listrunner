@@ -968,11 +968,17 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertFalse(app.buttons["welcome-choose-store"].exists)
     }
 
-    func testFirstStoreWelcomePreviewOverridesAllItemsWithoutChangingSavedScope() throws {
-        try XCTSkipIf(true, "Quarantined: store-picker absent/not-hittable in snapshots during welcome crossfade — see #52")
+    func testFirstStoreWelcomePreviewOverridesAllItemsWithoutChangingSavedScope() {
         XCTAssertTrue(app.buttons["welcome-choose-store"].waitForExistence(timeout: 10))
         app.buttons["welcome-choose-store"].tap()
         enableWelcomeStore("coles")
+        // All items is only offered with more than one list
+        // (ShoppingListNavigationPolicy.offersAllItems); enable Woolworths
+        // first or the picker menu has no All items entry to choose.
+        scopePicker().tap()
+        app.buttons["Manage Stores"].tap()
+        setStoreVisibility("woolworths", shown: true)
+        tapNavigationBack()
         choose("All items")
         XCTAssertTrue(app.buttons["all-items-scope-picker"].waitForExistence(timeout: 5))
 
