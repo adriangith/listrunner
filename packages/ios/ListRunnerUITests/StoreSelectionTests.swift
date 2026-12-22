@@ -3635,8 +3635,7 @@ final class StoreSelectionTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
-    func testAllDisabledBunningsThenColesSelectsEnabledListAndPreservesSavedLists() throws {
-        try XCTSkipIf(true, "Quarantined: store-picker never settles/hittable in snapshots after clear-list scope transitions — see #52")
+    func testAllDisabledBunningsThenColesSelectsEnabledListAndPreservesSavedLists() {
         choose("Bunnings")
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
@@ -3646,7 +3645,9 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["store-picker"].tap()
         app.buttons["Manage Stores"].tap()
         openStoreSettings("bunnings")
-        app.switches["store-visibility-bunnings"].tap()
+        // Tap at the switch knob offset (as setStoreVisibility does): a
+        // centre tap does not move this switch, so no blocker alert is due.
+        app.switches["store-visibility-bunnings"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let blocker = app.alerts["Store can’t be disabled yet"]
         XCTAssertTrue(blocker.waitForExistence(timeout: 3))
         blocker.buttons["View List"].tap()
