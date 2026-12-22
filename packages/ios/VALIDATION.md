@@ -81,6 +81,35 @@ Evidence: `~/listrunner-us-evidence/us-final-verify-20261219T060914`
 on the Mac. No sign-in, live cart, ZIP or identity change was made by
 any verification job; retailer contact was read-only GET search only.
 
+## ManageStore focus reactivation: real regression, split fix (22 December 2026)
+
+Branch `fix/ui5-manage-focus` (split from the combined Group-2 branch so each
+focus fix is reviewed and verified independently).
+
+**Verdict: real regression.** `testManageStoreRowsRespondAfterLeavingFocusedInput`
+passed at its birth `af81d47` and at `7c2d909`; it fails at `2c28574`
+("Defer product-entry responder changes to preserve keyboard animation") and
+at every tested SHA after it (`7973372`, `ec3027b`, `4737993`, `a5d8f40`,
+main `2a8dd9a`). Suspect `2d63a2c` is cleared (already failing 6 Nov, before
+it). Locked Mac runs at exact SHAs: `bisect-af81d47`, `bisect-2c28574parent`,
+`pinpoint-2c28574`, `bisect-7973372` (evidence `~/listrunner-ui5-evidence/`).
+
+Cause: `2c28574` deferred responder changes to a main-queue block. The store
+screen cleared only the focus *binding* when leaving (All items already
+resigned explicitly), and the deferred sync could skip its resign entirely
+(dismantled/window/identity guards), leaving the covered editor first
+responder — so returning from Settings reactivated the keyboard. Only the
+focused iteration fails; the draft itself is preserved.
+
+Fix: resign directly on the store Settings tap and on disappear (All items
+parity), and let the deferred sync resign a superseded editor whenever the
+binding is false. Becoming first responder stays identity-gated, preserving
+`2d63a2c`'s list-reuse protection. Verified at `9729c89` (locked Mac,
+UI5Sim): ManageStore PASS plus `testKeyboardDismissalAnimationOnOutsideTap`,
+`testKeyboardDismissalAnimationOnEmptyReturn` and
+`testEmptyListOutsideEntryDismissesKeyboard` PASS, all stall-valid
+(evidence `verify-pr1-20261222T121824`). Head adds only this entry.
+
 ## Swipe-left delete / upward overlay pull: harness scope bug (20 December 2026)
 
 Branch `fix/ui5-swipe-overlay-scope`. Locked Mac runs (slot1, UI5Sim/Xcode
