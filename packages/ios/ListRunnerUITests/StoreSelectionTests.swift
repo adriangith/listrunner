@@ -4926,7 +4926,11 @@ final class StoreSelectionTests: XCTestCase {
         input.tap()
         input.typeText("Draft item")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
-        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // Tap the summary text (visible, outside the entry card, not a
+        // control) instead of the navigation bar: since 13be0dd the bar
+        // centre is the scope picker, so a bar tap opens its menu rather
+        // than dismissing the keyboard like an outside tap.
+        app.staticTexts["Ready when you are"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
         XCTAssertEqual(input.value as? String, "Draft item")
         input.tap()
