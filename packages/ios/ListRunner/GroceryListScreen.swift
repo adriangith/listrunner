@@ -2,6 +2,10 @@ import Combine
 import SwiftData
 import SwiftUI
 import UIKit
+import OSLog
+
+// TEMP DIAGNOSTIC (diag/navtap-oslog only, never merge).
+private let navtapLog = Logger(subsystem: "com.adrianzafir.listrunner.navtap", category: "navtap")
 
 struct ShareImportAccess {
     let queue: () -> ShareImportQueue
@@ -727,7 +731,10 @@ private struct WindowTapInstaller: UIViewRepresentable {
 
         func install(from view: UIView, registrar: EntryDismissRegistrar) {
             self.registrar = registrar
-            guard let window = view.window else { return }
+            guard let window = view.window else {
+                navtapLog.log("install: no window yet")
+                return
+            }
             if installedWindow === window, recognizer != nil { return }
             if let recognizer {
                 installedWindow?.removeGestureRecognizer(recognizer)
@@ -738,6 +745,7 @@ private struct WindowTapInstaller: UIViewRepresentable {
             window.addGestureRecognizer(recognizer)
             installedWindow = window
             self.recognizer = recognizer
+            navtapLog.log("install: recognizer on window \(String(describing: window))")
         }
 
         func remove() {
@@ -750,17 +758,23 @@ private struct WindowTapInstaller: UIViewRepresentable {
 
         @objc private func handleTap(_ sender: UITapGestureRecognizer) {
             guard sender.state == .ended else { return }
-            registrar?.handler?(sender.location(in: nil))
+            let loc = sender.location(in: nil)
+            navtapLog.log("fired: location=\(loc.x),\(loc.y) handler=\(self.registrar?.handler != nil)")
+            registrar?.handler?(loc)
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldReceive touch: UITouch) -> Bool {
+            var chain: [String] = []
             var candidate = touch.view
+            var accepted = false
             while let view = candidate {
-                if view is UINavigationBar { return true }
+                chain.append(String(describing: type(of: view)))
+                if view is UINavigationBar { accepted = true; break }
                 candidate = view.superview
             }
-            return false
+            navtapLog.log("shouldReceive accepted=\(accepted) chain=\(chain.joined(separator: " < "))")
+            return accepted
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -2323,10 +2337,11 @@ private struct AllItemsScreen: View {
         }
         .onAppear {
             entryDismissRegistrar?.register(id: entryDismissRegistrationID) { location in
-                guard entryFocused,
-                      !interactionGeometry.editor.contains(location),
-                      !interactionGeometry.actions.contains(location),
-                      !interactionGeometry.groupAddButtons.values.contains(where: { $0.contains(location) }) else { return }
+                let inEditor = interactionGeometry.editor.contains(location)
+                let inActions = interactionGeometry.actions.contains(location)
+                let inGroupAdd = interactionGeometry.groupAddButtons.values.contains(where: { $0.contains(location) })
+                navtapLog.log("allitems-handler focused=\(entryFocused) inEditor=\(inEditor) inActions=\(inActions) inGroupAdd=\(inGroupAdd) loc=\(location.x),\(location.y)")
+                guard entryFocused, !inEditor, !inActions, !inGroupAdd else { return }
                 groupAddRequest = nil
                 entryFocused = false
             }
@@ -3355,9 +3370,10 @@ struct GroceryListScreen: View {
             }
             .onAppear {
                 entryDismissRegistrar?.register(id: entryDismissRegistrationID) { location in
-                    guard groceryInputFocused,
-                          !groceryInputFrame.contains(location),
-                          !addItemsButtonFrame.contains(location) else { return }
+                    let inEditor = groceryInputFrame.contains(location)
+                    let inActions = addItemsButtonFrame.contains(location)
+                    navtapLog.log("store-handler focused=\(groceryInputFocused) inEditor=\(inEditor) inActions=\(inActions) loc=\(location.x),\(location.y) editorFrame=\(groceryInputFrame) actionsFrame=\(addItemsButtonFrame)")
+                    guard groceryInputFocused, !inEditor, !inActions else { return }
                     groceryInputFocused = false
                 }
                 isListScreenVisible = true
