@@ -81,6 +81,38 @@ Evidence: `~/listrunner-us-evidence/us-final-verify-20261219T060914`
 on the Mac. No sign-in, live cart, ZIP or identity change was made by
 any verification job; retailer contact was read-only GET search only.
 
+## TappingOutside verdict corrected; PR2 dropped (22 December 2026)
+
+Correction to the 20 December classification above ("TappingOutside …
+suspect adaptive-navigation restructure 4737993") and to later working
+notes in this session: `13be0dd` did not break keyboard dismissal. It moved
+the scope picker into the navigation bar, so the test's tap at the bar's
+centre (0.5, 0.5) lands on the picker control and opens its menu — the
+keyboard hides behind the menu and returns, which is what line 4930 saw.
+Screen recordings: d3d54c2 run 00 shows the picker menu opening on that tap;
+4da48a1 run 00 shows the same, then the following input tap landing on
+"Manage Stores" in the open menu (failure at 4933, not 4930 — earlier
+reports conflated the two runs).
+
+Consequences: the window-recognizer PR (`fix/ui5-navtap-dismiss`, commits
+d3d54c2/4da48a1/10e9658) is dropped unmerged — the app already dismisses on
+outside taps; the test was tapping a control. The branch and the diagnostic
+branches (`diag/navtap-recognizer`, `diag/navtap-window`,
+`diag/navtap-oslog`) stay unmerged as evidence. The earlier "4.4s
+tap-to-resign under load" claim is withdrawn: that trace was recorded after
+13:32 on 22 Dec during repeated clamshell sleep/dark wakes and is invalid
+evidence; both resign timings later failed validly only because the tap
+opens the picker menu. The diagnostic builds' setUp failures were also not
+memory: their full-frame accessibility element covered the welcome button
+(cf47ab8 and a32e90c hierarchies: element {{0,62,402,778}} over
+welcome-choose-store {{36,578,330,52}}; clean builds passed setUp 9/9,
+diagnostic builds 0/6, same swap).
+
+Both Dec Mac drop-outs were sleep, not load crashes: 20 Dec on battery at
+1% (Low Power Sleep, hibernate panic); 22 Dec closed lid (clamshell
+sleep/dark wakes, thermal-emergency events; no panic/Jetsam). See the
+lid/AC rule in `packages/ios/README.md` and root `AGENTS.md`.
+
 ## Swipe-left delete / upward overlay pull: harness scope bug (20 December 2026)
 
 Branch `fix/ui5-swipe-overlay-scope`. Locked Mac runs (slot1, UI5Sim/Xcode
