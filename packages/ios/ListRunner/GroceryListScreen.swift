@@ -2208,6 +2208,11 @@ private struct AllItemsScreen: View {
                       !interactionGeometry.groupAddButtons.values.contains(where: { $0.contains(location) }) else { return }
                 groupAddRequest = nil
                 entryFocused = false
+                // Resign synchronously: relying on the deferred focus sync
+                // alone delayed the actual resign by seconds under load
+                // (measured 4.4s tap-to-resign), leaving the keyboard
+                // window present past outside-tap dismissal checks.
+                entryFocus.resignFirstResponder()
             },
             including: entryFocused && !showingSettings && !showingStoreManagement
                 && shoppingDestination == nil && importDestination == nil ? .all : .subviews
@@ -3359,6 +3364,7 @@ struct GroceryListScreen: View {
                           !groceryInputFrame.contains(location),
                           !addItemsButtonFrame.contains(location) else { return }
                     groceryInputFocused = false
+                    productEntryFocus.resignFirstResponder()
                 }
                 isListScreenVisible = true
                 if storeLaunchRequested {
