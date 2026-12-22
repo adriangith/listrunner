@@ -81,6 +81,45 @@ Evidence: `~/listrunner-us-evidence/us-final-verify-20261219T060914`
 on the Mac. No sign-in, live cart, ZIP or identity change was made by
 any verification job; retailer contact was read-only GET search only.
 
+## Scope-quarantine root causes from recordings (23 December 2026)
+
+Correction to the quarantine reasons in `fa63e2b` and to the timing guesses
+in earlier working notes. Causes below are from the main8102 failed-run
+recordings/hierarchies plus locked reruns (`scopefix-20261223T000555`,
+`taptest-20261222T235046` evidence on the Mac):
+
+- **TappingOutsideGroceryInputDismissesKeyboard — outdated test, fixed
+  (#57).** Since `13be0dd` the nav-bar centre is the scope picker; the tap
+  opens its menu (recordings), it does not dismiss like an outside tap.
+  Test now taps the summary text. The window-recognizer app fix is dropped
+  (see correction above).
+- **NewItemsAreAddedToFrontInEnteredOrder — outdated scope assumption,
+  fixed (#58).** setUp lands on Woolworths (most-recently-enabled); the
+  test never chose Coles and looked for the Coles fixture row on the
+  Woolworths list.
+- **WelcomePreviewOverrides / WelcomePreviewHides — single-store picker,
+  fixed (cherry-picked to main).** With only Coles enabled the picker menu
+  holds just Coles + Manage Stores: `offersAllItems` needs more than one
+  list, so `choose("All items")` could never succeed and its retry tap
+  then failed under the open menu. Tests now enable Woolworths first.
+  Both pass 3/3 valid.
+- **SeparateStoreHeader — still failing validly.** The edge taps at
+  ±3pt outside the picker frame miss the picker on iOS 27.2 (recording:
+  menu never opens; picker present, no menu items). Original failure was
+  the same miss from the other side: with the menu open, the picker
+  button is replaced in AX by menu items, and `app.buttons["Coles"]`
+  matched the picker behind the menu. Stays quarantined.
+- **AllDisabledBunnings — still failing validly.** Knob-offset tap fixed
+  the blocker step (alert appears, View List works, list clears — frames
+  prove it); it now fails at the post-clear `store-picker` tap, after
+  which the menu does not open (Manage Stores element absent at failure,
+  picker present). Stays quarantined.
+- **FakeSharedListAcceptanceLeaveFoldsIntoOwnList — stays quarantined
+  until PR #45 (list sharing) is settled.** The share button is gated off
+  when `syncCoordinator` is nil (always in tests), and the shared caption
+  has no tap action, so the test's Leave path is unreachable in the
+  simulator. Needs an app-side decision, not a test tweak.
+
 ## TappingOutside verdict corrected; PR2 dropped (22 December 2026)
 
 Correction to the 20 December classification above ("TappingOutside …
