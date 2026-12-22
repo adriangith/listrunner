@@ -3204,8 +3204,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(app.buttons["all-items-filter"].label, "Filter, grouped by category")
     }
 
-    func testSeparateStoreHeaderKeepsOneBackAndNativeNavigation() throws {
-        try XCTSkipIf(true, "Quarantined: store-picker snapshot miss during separate-store navigation transition — see #52")
+    func testSeparateStoreHeaderKeepsOneBackAndNativeNavigation() {
         choose("Coles")
         let back = app.descendants(matching: .any).matching(identifier: "BackButton")
         XCTAssertEqual(back.count, 1, "The separate header must retain just one native Back target")
@@ -3217,8 +3216,13 @@ final class StoreSelectionTests: XCTestCase {
         for edge in [CGFloat(0), 1] {
             app.buttons["store-picker"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: edge))
                 .withOffset(CGVector(dx: 0, dy: edge == 0 ? -3 : 3)).tap()
-            XCTAssertTrue(app.buttons["Coles"].firstMatch.waitForExistence(timeout: 3))
-            app.buttons["Coles"].firstMatch.tap()
+            // The picker button itself is labelled Coles, so match the menu
+            // item by excluding the store-picker identifier.
+            let menuColes = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Coles", "store-picker")).firstMatch
+            XCTAssertTrue(menuColes.waitForExistence(timeout: 3))
+            menuColes.tap()
+            XCTAssertTrue(app.buttons["store-picker-manage-stores"].waitForNonExistence(timeout: 3),
+                          "Picker menu must close before the next edge tap")
         }
         let coles = XCTAttachment(screenshot: app.screenshot())
         coles.name = "Separate native Back and Coles chooser"
