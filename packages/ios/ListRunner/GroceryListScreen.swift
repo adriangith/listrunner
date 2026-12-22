@@ -794,7 +794,10 @@ private struct WindowTapInstaller: UIViewRepresentable {
                 candidate = view.superview
             }
             let loc = touch.location(in: touch.window)
-            let liveBarFrame = Self.liveNavigationBar(in: touch.window).map { "(${$0.frame.origin.x),(${$0.frame.origin.y)) \(${$0.frame.width))x\(${$0.frame.height))" } ?? "none"
+            let liveBarFrame = Self.liveNavigationBar(in: touch.window).map { bar in
+                let f = bar.frame
+                return "(\(f.origin.x),\(f.origin.y)) \(f.width)x\(f.height)"
+            } ?? "none"
             os_log("shouldReceive accepted=%d loc=(%f,%f) view=%@ chain=%@ liveBar=%@", log: navtapOSLog, type: .info, accepted ? 1 : 0, loc.x, loc.y, String(describing: type(of: touch.view)) as NSString, chain.joined(separator: " < ") as NSString, liveBarFrame as NSString)
             return accepted
         }
