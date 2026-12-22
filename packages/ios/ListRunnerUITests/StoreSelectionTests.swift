@@ -968,11 +968,11 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertFalse(app.buttons["welcome-choose-store"].exists)
     }
 
-    func testFirstStoreWelcomePreviewOverridesAllItemsWithoutChangingSavedScope() throws {
-        try XCTSkipIf(true, "Quarantined: store-picker absent/not-hittable in snapshots during welcome crossfade — see #52")
+    func testFirstStoreWelcomePreviewOverridesAllItemsWithoutChangingSavedScope() {
         XCTAssertTrue(app.buttons["welcome-choose-store"].waitForExistence(timeout: 10))
         app.buttons["welcome-choose-store"].tap()
         enableWelcomeStore("coles")
+        XCTAssertTrue(scopePicker().waitUntilSettled(timeout: 5))
         choose("All items")
         XCTAssertTrue(app.buttons["all-items-scope-picker"].waitForExistence(timeout: 5))
 
@@ -1005,8 +1005,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertFalse(app.buttons["welcome-choose-store"].exists)
     }
 
-    func testFirstStoreWelcomePreviewHidesSavedItemsShortcutAndPreservesLists() throws {
-        try XCTSkipIf(true, "Quarantined: store-picker absent/not-hittable in snapshots during welcome crossfade — see #52")
+    func testFirstStoreWelcomePreviewHidesSavedItemsShortcutAndPreservesLists() {
         XCTAssertTrue(app.buttons["welcome-choose-store"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["view-saved-items"].exists, "Fresh installs have no saved items to view")
         app.buttons["welcome-choose-store"].tap()
@@ -1018,6 +1017,7 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["Add Items"].tap()
         XCTAssertTrue(row("Saved welcome preview item", status: "Pending").waitForExistence(timeout: 5))
 
+        XCTAssertTrue(scopePicker().waitUntilSettled(timeout: 5))
         choose("All items")
         XCTAssertTrue(app.buttons["all-items-scope-picker"].waitForExistence(timeout: 5))
         app.terminate()
@@ -2631,7 +2631,7 @@ final class StoreSelectionTests: XCTestCase {
                     withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(app.buttons["store-picker"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["store-picker"].label.contains("Woolworths"))
-        XCTAssertTrue(app.buttons["store-picker"].isHittable)
+        XCTAssertTrue(app.buttons["store-picker"].waitUntilSettled(timeout: 5))
         XCTAssertFalse(app.buttons["all-items-scope-picker"].exists)
         app.terminate()
         app.launch()
@@ -3204,8 +3204,7 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertEqual(app.buttons["all-items-filter"].label, "Filter, grouped by category")
     }
 
-    func testSeparateStoreHeaderKeepsOneBackAndNativeNavigation() throws {
-        try XCTSkipIf(true, "Quarantined: store-picker snapshot miss during separate-store navigation transition — see #52")
+    func testSeparateStoreHeaderKeepsOneBackAndNativeNavigation() {
         choose("Coles")
         let back = app.descendants(matching: .any).matching(identifier: "BackButton")
         XCTAssertEqual(back.count, 1, "The separate header must retain just one native Back target")
@@ -3215,10 +3214,13 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(back.firstMatch.frame.height, 44)
         // Exercise the native chooser's hit area, not just its visible label.
         for edge in [CGFloat(0), 1] {
+            XCTAssertTrue(app.buttons["store-picker"].waitUntilSettled(timeout: 5))
             app.buttons["store-picker"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: edge))
                 .withOffset(CGVector(dx: 0, dy: edge == 0 ? -3 : 3)).tap()
             XCTAssertTrue(app.buttons["Coles"].firstMatch.waitForExistence(timeout: 3))
             app.buttons["Coles"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Coles"].firstMatch.waitForNonExistence(timeout: 3),
+                          "Picker menu must close before the next edge tap")
         }
         let coles = XCTAttachment(screenshot: app.screenshot())
         coles.name = "Separate native Back and Coles chooser"
@@ -3622,8 +3624,7 @@ final class StoreSelectionTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
-    func testAllDisabledBunningsThenColesSelectsEnabledListAndPreservesSavedLists() throws {
-        try XCTSkipIf(true, "Quarantined: store-picker never settles/hittable in snapshots after clear-list scope transitions — see #52")
+    func testAllDisabledBunningsThenColesSelectsEnabledListAndPreservesSavedLists() {
         choose("Bunnings")
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
@@ -3644,7 +3645,7 @@ final class StoreSelectionTests: XCTestCase {
         app.buttons["store-picker-manage-stores"].tap()
         for id in ["coles", "woolworths", "bunnings"] { setStoreVisibility(id, shown: false) }
         tapNavigationBack()
-        XCTAssertTrue(app.staticTexts["No stores enabled"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["No stores enabled"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["store-picker"].exists)
         XCTAssertFalse(row("Bunnings saved list item", status: "Pending").exists)
         XCTAssertFalse(input.exists)
@@ -4562,8 +4563,8 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(pasta.exists, "Literal manual wording must survive relaunch")
     }
 
-    func testNewItemsAreAddedToFrontInEnteredOrder() throws {
-        try XCTSkipIf(true, "Quarantined: snapshot miss for pending fixture rows after scope transitions — see #52")
+    func testNewItemsAreAddedToFrontInEnteredOrder() {
+        choose("Coles")
         let input = app.descendants(matching: .any)["grocery-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 3))
         input.tap()
