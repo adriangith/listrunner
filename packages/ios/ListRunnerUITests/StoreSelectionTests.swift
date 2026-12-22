@@ -4562,8 +4562,11 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(pasta.exists, "Literal manual wording must survive relaunch")
     }
 
-    func testNewItemsAreAddedToFrontInEnteredOrder() throws {
-        try XCTSkipIf(true, "Quarantined: snapshot miss for pending fixture rows after scope transitions — see #52")
+    func testNewItemsAreAddedToFrontInEnteredOrder() {
+        // setUp ends on Woolworths (most recently enabled store is
+        // selected), so choose Coles explicitly: this case asserts the
+        // Coles fixture row and entry order on the Coles list.
+        choose("Coles")
         let input = app.descendants(matching: .any)["grocery-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 3))
         input.tap()
