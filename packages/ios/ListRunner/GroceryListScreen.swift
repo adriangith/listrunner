@@ -1,7 +1,21 @@
 import Combine
+import os
 import SwiftData
 import SwiftUI
 import UIKit
+
+// THROWAWAY STALL PROBE (never merge): counted os_log events to decide
+// between loop hypotheses in one Mac run. Logs every hit, then every 250th.
+private enum StallProbe {
+    static let log = Logger(subsystem: "com.adrianzafir.listrunner", category: "stallprobe")
+    private static var counts: [String: Int] = [:]
+    static func hit(_ name: String) {
+        let n = (counts[name] ?? 0) + 1
+        counts[name] = n
+        if n == 1 || n % 250 == 0 { log.notice("\(name) count=\(n, privacy: .public)") }
+    }
+    static func event(_ msg: String) { log.notice("\(msg, privacy: .public)") }
+}
 
 struct ShareImportAccess {
     let queue: () -> ShareImportQueue
@@ -3028,6 +3042,7 @@ struct GroceryListScreen: View {
     }
 
     private func userScrolled() {
+        StallProbe.hit("user-scrolled")
         // A deliberate scroll wins over automatic editor/item reveal.
         cancelAddedItemScroll()
         productEntryRevealTask?.cancel()
@@ -3068,6 +3083,7 @@ struct GroceryListScreen: View {
             ShoppingListPage(isWelcome: showingStoreWelcome,
                 keyboardDismissMode: isRevealingProductEntry ? .never : .interactively,
                 onViewportChange: { frame in
+                    StallProbe.hit("viewport-geometry")
                     listViewportFrame = frame
                     revealFocusedProductEntry()
                     if let itemID = scrollTargetItemID { scrollToAddedItem(itemID, using: scrollProxy) }
@@ -3087,6 +3103,7 @@ struct GroceryListScreen: View {
                         }
                         .modifier(StoreLaunchButtonStyle(tint: storePrimaryColor))
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            StallProbe.hit("footer-geometry")
                             showStoreFrame = frame
                             revealFocusedProductEntry()
                         }
@@ -3177,10 +3194,11 @@ struct GroceryListScreen: View {
                             scrollTargetItemID = nil
                             revealFocusedProductEntry()
                         }, onEditorFrame: { frame in
+                                 StallProbe.hit("editor-geometry")
                                  let heightChanged = abs(groceryInputFrame.height - frame.height) > 0.5
                                  groceryInputFrame = frame
-                                 if heightChanged { revealFocusedProductEntry() }
-                        }, onActionsFrame: { productActionsFrame = $0 }, onManualScroll: userScrolled,
+                                 if heightChanged { StallProbe.hit("editor-height-reveal"); revealFocusedProductEntry() }
+                        }, onActionsFrame: { frame in StallProbe.hit("actions-geometry"); productActionsFrame = frame }, onManualScroll: userScrolled,
                         existingSuggestions: suggestionExistingItems, historyDefaults: entryHistoryDefaults) {
                             Button("Add Items") {
                                 addItems(keepingInputFocused: true)
@@ -3479,6 +3497,7 @@ struct GroceryListScreen: View {
             scrollToAddedItem(itemID, using: scrollProxy)
         }
         .onChange(of: groceryInputFocused) { _, focused in
+            StallProbe.event("focus-change focused=\(String(describing: focused), privacy: .public)")
             productEntryRevealTask?.cancel()
             if focused { revealFocusedProductEntry() }
         }
@@ -3490,9 +3509,11 @@ struct GroceryListScreen: View {
             scrollToAddedItem(itemID, using: scrollProxy)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            StallProbe.hit("kb-show")
             revealFocusedProductEntry()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            StallProbe.hit("kb-hide")
             #if DEBUG
             if let enabled = ProductEntryEditor.EntryTextView.lastResignAnimationsEnabled {
                 let updateEnabled = ProductEntryEditor.EntryTextView.lastFocusUpdateAnimationsEnabled == true
@@ -3604,6 +3625,7 @@ struct GroceryListScreen: View {
                 scrollTargetItemID == item.id ? geometry.frame(in: .global) : nil
             } action: { frame in
                 guard let frame, scrollTargetItemID == item.id else { return }
+                StallProbe.hit("row-geometry-target")
                 itemFrames[item.id] = frame
                 // UIKit may restore the field's scroll position after Return.
                 // Correct a clipped row after that layout, with room for insets.
@@ -3755,20 +3777,25 @@ struct GroceryListScreen: View {
     }
 
     private func revealFocusedProductEntry() {
+        StallProbe.hit("reveal-call")
         productEntryRevealTask?.cancel()
-        guard groceryInputFocused, scrollTargetItemID == nil else { return }
+        guard groceryInputFocused, scrollTargetItemID == nil else {
+            StallProbe.hit(groceryInputFocused ? "reveal-skip-target" : "reveal-skip-unfocused")
+            return
+        }
         productEntryRevealTask = productEntryFocus.revealCard(geometry: {
             guard groceryInputFocused, scrollTargetItemID == nil else { return nil }
             return ProductEntryRevealGeometry(editor: groceryInputFrame, actions: productActionsFrame,
                 viewport: listViewportFrame, footerTop: items.isEmpty || showStoreFrame.height == 0 ? nil : showStoreFrame.minY)
-        }, onRevealing: { isRevealingProductEntry = $0 }, onStatus: { productEntryRevealStatus = $0 })
+        }, onRevealing: { StallProbe.hit($0 ? "reveal-on" : "reveal-off"); isRevealingProductEntry = $0 }, onStatus: { productEntryRevealStatus = $0 })
     }
 
     private func scrollToAddedItem(_ itemID: UUID, using proxy: ScrollViewProxy, animated: Bool = true) {
+        StallProbe.hit("scroll-call")
         // Geometry, query and onAppear callbacks can arrive in the same layout
         // pass. Coalesce them instead of repeatedly cancelling the queued scroll.
-        guard !isAddedItemFullyVisible(itemID) else { return }
-        guard addedItemScrollTask == nil else { return }
+        guard !isAddedItemFullyVisible(itemID) else { StallProbe.hit("scroll-visible-exit"); return }
+        guard addedItemScrollTask == nil else { StallProbe.hit("scroll-busy-exit"); return }
         let requestID = UUID()
         addedItemScrollRequestID = requestID
         addedItemScrollTask = ListItemReveal.start(isCurrent: {
@@ -3777,6 +3804,7 @@ struct GroceryListScreen: View {
             guard let target = itemFrames[itemID] else { return nil }
             return ListItemRevealGeometry(target: target, viewport: listViewportFrame)
         }, scroll: { anchor, firstAdjustment in
+            StallProbe.hit("scroll-exec")
             withAnimation(animated && firstAdjustment ? .easeInOut(duration: 0.35) : nil) {
                 proxy.scrollTo(itemID, anchor: anchor)
             }
@@ -4377,6 +4405,7 @@ private final class ProductEntryFocus {
                 else if cardTop < frame.viewport.minY - 0.5 { adjustment = cardTop - frame.viewport.minY }
                 else { continue }
                 onStatus("scroll adjustment=\(adjustment)")
+                StallProbe.event("reveal-adjust dy=\(String(describing: adjustment), privacy: .public)")
                 adjustListOffset(by: adjustment)
             }
         }
