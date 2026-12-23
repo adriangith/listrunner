@@ -103,22 +103,75 @@ recordings/hierarchies plus locked reruns (`scopefix-20261223T000555`,
   list, so `choose("All items")` could never succeed and its retry tap
   then failed under the open menu. Tests now enable Woolworths first.
   Both pass 3/3 valid.
-- **SeparateStoreHeader — still failing validly.** The edge taps at
+- **SeparateStoreHeader — fixed 23 December (this branch).** The edge taps at
   ±3pt outside the picker frame miss the picker on iOS 27.2 (recording:
   menu never opens; picker present, no menu items). Original failure was
   the same miss from the other side: with the menu open, the picker
   button is replaced in AX by menu items, and `app.buttons["Coles"]`
-  matched the picker behind the menu. Stays quarantined.
-- **AllDisabledBunnings — still failing validly.** Knob-offset tap fixed
-  the blocker step (alert appears, View List works, list clears — frames
-  prove it); it now fails at the post-clear `store-picker` tap, after
-  which the menu does not open (Manage Stores element absent at failure,
-  picker present). Stays quarantined.
+  matched the picker behind the menu. Test now taps just inside the
+  picker's top/bottom edges (its AX frame is the whole 78×36 capsule),
+  matches the menu item excluding `store-picker`, and waits for the menu
+  to close between edge taps. Passes 3/3 valid; quarantine removed.
+- **AllDisabledBunnings — fixed 23 December (this branch).** The knob-offset
+  tap fixed the blocker step (alert appears, View List works). Correction
+  to the earlier note here: in the run-11 recording the list does **not**
+  clear — "Clear All" is tapped while the confirmation dialog is still
+  animating in, the dialog dismisses, and the failure hierarchy plus
+  frames show "Bunnings saved list item" still present, so the following
+  picker tap finds no menu. Test now waits for Clear All to settle, proves
+  the item is gone, then uses settled picker/Manage Stores taps. Passes
+  3/3 valid; quarantine removed.
 - **FakeSharedListAcceptanceLeaveFoldsIntoOwnList — stays quarantined
   until PR #45 (list sharing) is settled.** The share button is gated off
   when `syncCoordinator` is nil (always in tests), and the shared caption
   has no tap action, so the test's Leave path is unreachable in the
   simulator. Needs an app-side decision, not a test tweak.
+
+## Last UI5 failures from recordings — all test faults (23 December 2026)
+
+Causes from exported `.xcresult` recordings (last-15s and zoomed contact
+sheets, Linux ffmpeg) plus the exact failing lines/logs, for the three
+non-quarantined failures in the full suite at `634d7c1` (suite5/suite3
+evidence folders):
+
+- **testShareSheetOpenButtonOpensDestinationList (line 6566) — test picked
+  the wrong element; the shipped Open feature was never reached.** Line
+  6566 is the tap on "ListRunner" in the *system* share sheet, before the
+  extension opens. The query matched the full-screen remote-sheet
+  container labelled "ListRunner" (frame 402×874, hit point `-1,-1`, not
+  hittable in all 3 retries); the recording ends on the system share sheet
+  with the ListRunner cell showing. The passing sibling proofs
+  (browser-product/99Bikes, same Open flow) already used a
+  hittable-cell-under-200pt search; this test now uses the same loop.
+  The Open ListRunner workaround itself is therefore not shown broken on
+  iOS 27.2/Xcode 27.3 — these same recordings' siblings pass through it.
+- **testStoreProductCardHoldDeletesActiveItemAndMovesToNextPending
+  (line 5419) — tap during context-menu animation.** The Delete pill shows
+  but the immediate tap misses it: pill stays up, card still "Tool one
+  1 of 4" through the failure. The passing single-card sibling waits for
+  the pill to exist first; this test now waits until the pill is hittable
+  and settled (`waitUntilSettled`) before tapping.
+- **testShoppingCountryChangePersistsWithoutChangingVisibilityOrActiveStore
+  (line 3793) — stale scope assumption (same mechanism as #58).** The
+  recording relaunches on Woolworths (most-recently-enabled fixture store)
+  showing "Woolworths fixture item"; the test asserted the picker label is
+  "Coles" without ever choosing it. Test now chooses Coles explicitly at
+  the start, so the relaunch assertion proves the country change kept the
+  chosen active store.
+
+Verification (test-only change, no app code): `45ce7738ea0102434511166234371013abf43b28`
+on Mac UI5Sim (iOS 27.2), locked slot1 session, lid open + AC throughout,
+`sleep_hits=0` on every run, stall-valid on every counted run:
+all five tests (the three above plus SeparateStoreHeader and
+AllDisabledBunnings) **PASS 3/3 valid** — evidence
+`~/listrunner-ui5-evidence/lastfail-rep1-20261223T112917`,
+`lastfail-rep2-20261223T114842`, `lastfail-rep3-20261223T120113`.
+Neighbours in `lastfail-neighbours-20261223T121319`: HoldDeletesLast,
+BrowserProduct share, SeparateStoreHeaderDark, and ShoppingCountryDefaults
+all PASS valid. DisablingActiveBunningsRequiresClearingItsList (untouched
+by this branch) is **INVALID-STALL** there (60s event-loop gaps over a
+355s run, failing its "Your list is empty" wait) — the known stall-prone
+neighbour, recorded as invalid, not as a regression from this change.
 
 ## TappingOutside verdict corrected; PR2 dropped (22 December 2026)
 
