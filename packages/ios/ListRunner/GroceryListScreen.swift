@@ -3293,6 +3293,11 @@ struct GroceryListScreen: View {
             }
             .onDisappear {
                 groceryInputFocused = false
+                // Resign directly, not only via the queued focus sync: while
+                // covered the async sync can be skipped (dismantled/window
+                // guards), leaving the editor first responder so returning
+                // reactivates the keyboard. All items already resigns here.
+                productEntryFocus.resignFirstResponder()
                 isListScreenVisible = false
                 onListVisibilityChange(false)
             }
@@ -3348,6 +3353,7 @@ struct GroceryListScreen: View {
                                 },
                                 onShare: canShareList ? { shareOptionsPresented = true } : nil) {
                     groceryInputFocused = false
+                    productEntryFocus.resignFirstResponder()
                     showingSettings = true
                 }
             }
@@ -4637,8 +4643,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self else { return }
                 self.focusUpdateScheduled = false
-                guard !self.isDismantled, let view, view.window != nil,
-                      self.parent.focusControl.view === view else { return }
+                guard !self.isDismantled, let view, view.window != nil else { return }
+                if self.parent.isFocused {
+                    // Only the current editor may take focus (a recycled
+                    // editor must not steal it). The resign path below is
+                    // deliberately not identity-gated: when the binding is
+                    // false, no editor may stay first responder, and
+                    // skipping the resign because focusControl.view lags a
+                    // remade editor left the keyboard to reactivate when
+                    // the covered list reappeared.
+                    guard self.parent.focusControl.view === view else { return }
+                }
                 if self.parent.isFocused && !view.isFirstResponder {
                     // A remade editor was seeded from the binding at make
                     // time; the superseded editor may have accepted more
