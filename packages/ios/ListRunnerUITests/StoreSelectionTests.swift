@@ -3515,6 +3515,28 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your list is empty"].waitForExistence(timeout: 5))
     }
 
+    // THROWAWAY probe (never merge): does opening an Added item's Actions
+    // menu while the entry field is focused spin the main thread, with no
+    // store-settings navigation involved?
+    func testProbeActionsMenuWithKeyboardUpOnAddedItem() {
+        choose("Bunnings")
+        let input = app.descendants(matching: .any)["grocery-input"]
+        input.tap()
+        input.typeText("Probe saved item")
+        app.buttons["Add Items"].tap()
+        XCTAssertTrue(row("Probe saved item", status: "Pending").waitForExistence(timeout: 3))
+        app.buttons["Actions for Probe saved item"].tap()
+        app.buttons["Mark Added"].tap()
+        XCTAssertTrue(row("Probe saved item", status: "Added").waitForExistence(timeout: 3))
+        input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Actions for Probe saved item"].tap()
+        let delete = app.buttons["Delete Item"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 3))
+        app.buttons["Mark Pending"].tap()
+        XCTAssertTrue(row("Probe saved item", status: "Pending").waitForExistence(timeout: 3))
+    }
+
     func testAppearanceSelectionPersistsAcrossRelaunch() {
         app.buttons["Settings"].tap()
         let picker = app.buttons["appearance-setting"]
