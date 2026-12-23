@@ -3198,7 +3198,7 @@ struct GroceryListScreen: View {
                                  let heightChanged = abs(groceryInputFrame.height - frame.height) > 0.5
                                  groceryInputFrame = frame
                                  if heightChanged { StallProbe.hit("editor-height-reveal"); revealFocusedProductEntry() }
-                        }, onActionsFrame: { frame in StallProbe.hit("actions-geometry"); productActionsFrame = frame }, onManualScroll: userScrolled,
+                        }, onActionsFrame: { StallProbe.hit("actions-geometry"); productActionsFrame = $0 }, onManualScroll: userScrolled,
                         existingSuggestions: suggestionExistingItems, historyDefaults: entryHistoryDefaults) {
                             Button("Add Items") {
                                 addItems(keepingInputFocused: true)
@@ -3497,7 +3497,7 @@ struct GroceryListScreen: View {
             scrollToAddedItem(itemID, using: scrollProxy)
         }
         .onChange(of: groceryInputFocused) { _, focused in
-            StallProbe.event("focus-change focused=\(String(describing: focused), privacy: .public)")
+            StallProbe.event("focus-change focused=\(String(describing: focused))")
             productEntryRevealTask?.cancel()
             if focused { revealFocusedProductEntry() }
         }
@@ -4405,7 +4405,7 @@ private final class ProductEntryFocus {
                 else if cardTop < frame.viewport.minY - 0.5 { adjustment = cardTop - frame.viewport.minY }
                 else { continue }
                 onStatus("scroll adjustment=\(adjustment)")
-                StallProbe.event("reveal-adjust dy=\(String(describing: adjustment), privacy: .public)")
+                StallProbe.event("reveal-adjust dy=\(String(describing: adjustment))")
                 adjustListOffset(by: adjustment)
             }
         }
