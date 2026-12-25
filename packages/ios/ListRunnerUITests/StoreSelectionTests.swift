@@ -3515,10 +3515,11 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your list is empty"].waitForExistence(timeout: 5))
     }
 
-    // THROWAWAY probe (never merge): does opening an Added item's Actions
-    // menu while the entry field is focused spin the main thread, with no
-    // store-settings navigation involved?
-    func testProbeActionsMenuWithKeyboardUpOnAddedItem() {
+    // Regression: opening an Added item's Actions menu while the entry
+    // field is focused (keyboard up) spun the main thread forever
+    // (keyboardDidShow -> entry reveal -> menu re-display cycle), with
+    // no store-settings navigation involved. The menu must open and act.
+    func testRowActionsMenuWithKeyboardUpOpensAndActs() {
         choose("Bunnings")
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
