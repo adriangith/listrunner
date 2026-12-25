@@ -3515,10 +3515,13 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your list is empty"].waitForExistence(timeout: 5))
     }
 
-    // THROWAWAY probe (never merge): does opening an Added item's Actions
-    // menu while the entry field is focused spin the main thread, with no
-    // store-settings navigation involved?
-    func testProbeActionsMenuWithKeyboardUpOnAddedItem() {
+    // Regression: opening an Added item's Actions menu while the entry
+    // field is focused (keyboard up) spun the main thread forever
+    // (keyboardDidShow -> entry reveal -> menu re-display cycle), with
+    // no store-settings navigation involved. The unfixed app still
+    // "passes" this scenario slowly (60s idle misses), so the time
+    // limit below is the assertion that catches the loop.
+    func testRowActionsMenuWithKeyboardUpOpensAndActs() {
         choose("Bunnings")
         let input = app.descendants(matching: .any)["grocery-input"]
         input.tap()
@@ -3530,11 +3533,14 @@ final class StoreSelectionTests: XCTestCase {
         XCTAssertTrue(row("Probe saved item", status: "Added").waitForExistence(timeout: 3))
         input.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        let menuStart = Date()
         app.buttons["Actions for Probe saved item"].tap()
         let delete = app.buttons["Delete Item"]
         XCTAssertTrue(delete.waitForExistence(timeout: 3))
         app.buttons["Mark Pending"].tap()
         XCTAssertTrue(row("Probe saved item", status: "Pending").waitForExistence(timeout: 3))
+        XCTAssertLessThan(Date().timeIntervalSince(menuStart), 30,
+                          "Actions menu with keyboard up must act promptly, not stall (entry-reveal/keyboardDidShow loop regression)")
     }
 
     func testAppearanceSelectionPersistsAcrossRelaunch() {

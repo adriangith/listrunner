@@ -2853,6 +2853,7 @@ struct GroceryListScreen: View {
     @State private var productActionsFrame: CGRect = .zero
     @State private var showStoreFrame: CGRect = .zero
     @State private var productEntryRevealTask: Task<Void, Never>?
+    @State private var productEntryRevealedForKeyboard = false
     @State private var isRevealingProductEntry = false
     @State private var productEntryRevealStatus = "idle"
     @State private var recentlyAddedItemIDs = Set<UUID>()
@@ -3499,6 +3500,7 @@ struct GroceryListScreen: View {
         .onChange(of: groceryInputFocused) { _, focused in
             StallProbe.event("focus-change focused=\(String(describing: focused))")
             productEntryRevealTask?.cancel()
+            productEntryRevealedForKeyboard = false
             if focused { revealFocusedProductEntry() }
         }
         .onChange(of: items.map(\.id)) { _, itemIDs in
@@ -3510,10 +3512,22 @@ struct GroceryListScreen: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
             StallProbe.hit("kb-show")
-            revealFocusedProductEntry()
+            // Reveal once when the keyboard appears. Repeated shows
+            // (e.g. first-responder reloads while a row menu is
+            // presented) must not restart it: the reveal's isRevealing
+            // toggle flips keyboardDismissMode and re-evaluates the
+            // page, which re-presents the menu and re-fires
+            // keyboardDidShow — an endless loop. The flag is set only
+            // here, when a post-show reveal really starts; the
+            // focus-change reveal above runs before the show.
+            if !productEntryRevealedForKeyboard, groceryInputFocused, scrollTargetItemID == nil {
+                productEntryRevealedForKeyboard = true
+                revealFocusedProductEntry()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             StallProbe.hit("kb-hide")
+            productEntryRevealedForKeyboard = false
             #if DEBUG
             if let enabled = ProductEntryEditor.EntryTextView.lastResignAnimationsEnabled {
                 let updateEnabled = ProductEntryEditor.EntryTextView.lastFocusUpdateAnimationsEnabled == true
