@@ -173,6 +173,47 @@ by this branch) is **INVALID-STALL** there (60s event-loop gaps over a
 355s run, failing its "Your list is empty" wait) — the known stall-prone
 neighbour, recorded as invalid, not as a regression from this change.
 
+## Entry-reveal/keyboardDidShow loop freeze (28 December 2026)
+
+`testDisablingActiveBunningsRequiresClearingItsList` stalled the app in
+both the 23 Dec suite (704s, 6 idle misses, ultimately passed) and a
+later neighbour rerun (355s, failed): after opening a row's Actions menu
+with the keyboard up, the app never went idle again (60s idle +
+animation timeouts on every subsequent wait; main thread ~85% CPU in
+suite3 spindumps, with `GroceryListScreen.body` re-evaluating
+continuously). A throwaway probe reproduced it with no store-settings
+navigation: focus the entry field, open an Added item's Actions menu.
+
+Counted os_log instrumentation on the unfixed build pinpointed the
+cycle: `reveal-call`, `reveal-on/off` and `kb-show` climb in lockstep
+(1000+ in ~80s) while every geometry/scroll counter stays at 1 and the
+reveal never adjusts scroll. The stall sample's main thread is in
+`_UIContextMenuView _displayMenu` → `_replaceVisibleMenu` → row move →
+`reloadInputViews` (become first responder). Loop: keyboardDidShow →
+entry reveal (`isRevealing` toggle flips `keyboardDismissMode` and
+re-evaluates the page) → presented menu re-displays → input views
+reload → keyboardDidShow again. Users would notice heat/battery/a
+frozen-feeling menu whenever this sequence occurs.
+
+Fix: reveal on keyboardDidShow only once per keyboard-show cycle
+(flag set only there when a reveal really starts; reset on focus
+change and keyboard hide). Regression test
+`testRowActionsMenuWithKeyboardUpOpensAndActs` times the Actions-tap →
+row-Pending segment (30s limit): on `aaeded3` it fails at ~110s; with
+the fix it passes promptly.
+
+Verification (Mac UI5Sim, iOS 27.2, locked sessions): instrumented fix
+build — timed test 3/3 PASS valid, DisablingActiveBunnings 3/3 PASS
+valid, neighbours (FocusedProductEntryRevealsEntireCard,
+KeyboardDismissal×2, FirstItemAutoScrollsIntoView,
+AlreadyVisibleNewItemDoesNotRepositionList, SwipeLeftRevealsDelete,
+CardHoldDeletesLast) PASS valid; counters never pass count=1 per
+process. Unfixed timed test fails on the time limit in both attempts
+(110.8s, 109.2s). Timed `top` samples 5s after Actions taps during
+fixed runs show the menu displaying/serving the test's own taps, not
+sustained spin; the decisive idle proof is XCTest idle waits
+succeeding (idle_missed=0) with counters flat.
+
 ## TappingOutside verdict corrected; PR2 dropped (22 December 2026)
 
 Correction to the 20 December classification above ("TappingOutside …
