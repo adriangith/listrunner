@@ -186,14 +186,18 @@ navigation: focus the entry field, open an Added item's Actions menu.
 
 Counted os_log instrumentation on the unfixed build pinpointed the
 cycle: `reveal-call`, `reveal-on/off` and `kb-show` climb in lockstep
-(1000+ in ~80s) while every geometry/scroll counter stays at 1 and the
+(1000+ in ~80s; the counter logging emits only the 1st and every 250th
+hit) while no geometry/scroll counter reaches its 250th hit and the
 reveal never adjusts scroll. The stall sample's main thread is in
 `_UIContextMenuView _displayMenu` → `_replaceVisibleMenu` → row move →
 `reloadInputViews` (become first responder). Loop: keyboardDidShow →
 entry reveal (`isRevealing` toggle flips `keyboardDismissMode` and
 re-evaluates the page) → presented menu re-displays → input views
-reload → keyboardDidShow again. Users would notice heat/battery/a
-frozen-feeling menu whenever this sequence occurs.
+reload → keyboardDidShow again. Observed in the simulator: the app
+kept redrawing the list screen and the presented menu (main thread
+~4.2s CPU in each 5s spindump; 91% CPU for the app process in a later
+stall sample), XCTest's idle waits timed out at 60s on every
+subsequent tap, and the timed test's menu step took ~110s.
 
 Fix: reveal on keyboardDidShow only once per keyboard-show cycle
 (flag set only there when a reveal really starts; reset on focus
@@ -207,12 +211,13 @@ build — timed test 3/3 PASS valid, DisablingActiveBunnings 3/3 PASS
 valid, neighbours (FocusedProductEntryRevealsEntireCard,
 KeyboardDismissal×2, FirstItemAutoScrollsIntoView,
 AlreadyVisibleNewItemDoesNotRepositionList, SwipeLeftRevealsDelete,
-CardHoldDeletesLast) PASS valid; counters never pass count=1 per
-process. Unfixed timed test fails on the time limit in both attempts
+CardHoldDeletesLast) PASS valid; no counter reaches its 250th hit in
+any process (the logging emits only the 1st and every 250th hit, so
+“count=1” means fewer than 250, not never). Unfixed timed test fails on the time limit in both attempts
 (110.8s, 109.2s). Timed `top` samples 5s after Actions taps during
 fixed runs show the menu displaying/serving the test's own taps, not
 sustained spin; the decisive idle proof is XCTest idle waits
-succeeding (idle_missed=0) with counters flat.
+succeeding (idle_missed=0) with no counter reaching 250.
 
 ## TappingOutside verdict corrected; PR2 dropped (22 December 2026)
 
