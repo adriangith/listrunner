@@ -1952,7 +1952,10 @@ private struct AllItemsScreen: View {
                         }
                         // Browse cards use a VStack, so supply the vertical
                         // insets that native List rows already add in edit/store lists.
-                        .padding(.vertical, usesNativeGroupRows ? 0 : 11)
+                        // Native insetGrouped rows add 15pt top/bottom on
+                        // iOS 27 (measured: store Clear row half-height 37pt
+                        // with the 44pt button), matching the store row.
+                        .padding(.vertical, usesNativeGroupRows ? 0 : 15)
                         .accessibilityLabel("Clear \(group.title) list")
                         .accessibilityIdentifier("all-items-clear-\(group.id)")
                         .confirmationDialog("Clear your list?", isPresented: Binding(
