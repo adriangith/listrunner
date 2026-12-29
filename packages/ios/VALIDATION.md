@@ -110,6 +110,177 @@ UI5Sim): ManageStore PASS plus `testKeyboardDismissalAnimationOnOutsideTap`,
 `testEmptyListOutsideEntryDismissesKeyboard` PASS, all stall-valid
 (evidence `verify-pr1-20261222T121824`). Head adds only this entry.
 
+## Scope-quarantine root causes from recordings (23 December 2026)
+
+Correction to the quarantine reasons in `fa63e2b` and to the timing guesses
+in earlier working notes. Causes below are from the main8102 failed-run
+recordings/hierarchies plus locked reruns (`scopefix-20261223T000555`,
+`taptest-20261222T235046` evidence on the Mac):
+
+- **TappingOutsideGroceryInputDismissesKeyboard — outdated test, fixed
+  (#57).** Since `13be0dd` the nav-bar centre is the scope picker; the tap
+  opens its menu (recordings), it does not dismiss like an outside tap.
+  Test now taps the summary text. The window-recognizer app fix is dropped
+  (see correction above).
+- **NewItemsAreAddedToFrontInEnteredOrder — outdated scope assumption,
+  fixed (#58).** setUp lands on Woolworths (most-recently-enabled); the
+  test never chose Coles and looked for the Coles fixture row on the
+  Woolworths list.
+- **WelcomePreviewOverrides / WelcomePreviewHides — single-store picker,
+  fixed (cherry-picked to main).** With only Coles enabled the picker menu
+  holds just Coles + Manage Stores: `offersAllItems` needs more than one
+  list, so `choose("All items")` could never succeed and its retry tap
+  then failed under the open menu. Tests now enable Woolworths first.
+  Both pass 3/3 valid.
+- **SeparateStoreHeader — fixed 23 December (this branch).** The edge taps at
+  ±3pt outside the picker frame miss the picker on iOS 27.2 (recording:
+  menu never opens; picker present, no menu items). Original failure was
+  the same miss from the other side: with the menu open, the picker
+  button is replaced in AX by menu items, and `app.buttons["Coles"]`
+  matched the picker behind the menu. Test now taps just inside the
+  picker's top/bottom edges (its AX frame is the whole 78×36 capsule),
+  matches the menu item excluding `store-picker`, and waits for the menu
+  to close between edge taps. Passes 3/3 valid; quarantine removed.
+- **AllDisabledBunnings — fixed 23 December (this branch).** The knob-offset
+  tap fixed the blocker step (alert appears, View List works). Correction
+  to the earlier note here: in the run-11 recording the list does **not**
+  clear — "Clear All" is tapped while the confirmation dialog is still
+  animating in, the dialog dismisses, and the failure hierarchy plus
+  frames show "Bunnings saved list item" still present, so the following
+  picker tap finds no menu. Test now waits for Clear All to settle, proves
+  the item is gone, then uses settled picker/Manage Stores taps. Passes
+  3/3 valid; quarantine removed.
+- **FakeSharedListAcceptanceLeaveFoldsIntoOwnList — stays quarantined
+  until PR #45 (list sharing) is settled.** The share button is gated off
+  when `syncCoordinator` is nil (always in tests), and the shared caption
+  has no tap action, so the test's Leave path is unreachable in the
+  simulator. Needs an app-side decision, not a test tweak.
+
+## Last UI5 failures from recordings — all test faults (23 December 2026)
+
+Causes from exported `.xcresult` recordings (last-15s and zoomed contact
+sheets, Linux ffmpeg) plus the exact failing lines/logs, for the three
+non-quarantined failures in the full suite at `634d7c1` (suite5/suite3
+evidence folders):
+
+- **testShareSheetOpenButtonOpensDestinationList (line 6566) — test picked
+  the wrong element; the shipped Open feature was never reached.** Line
+  6566 is the tap on "ListRunner" in the *system* share sheet, before the
+  extension opens. The query matched the full-screen remote-sheet
+  container labelled "ListRunner" (frame 402×874, hit point `-1,-1`, not
+  hittable in all 3 retries); the recording ends on the system share sheet
+  with the ListRunner cell showing. The passing sibling proofs
+  (browser-product/99Bikes, same Open flow) already used a
+  hittable-cell-under-200pt search; this test now uses the same loop.
+  The Open ListRunner workaround itself is therefore not shown broken on
+  iOS 27.2/Xcode 27.3 — these same recordings' siblings pass through it.
+- **testStoreProductCardHoldDeletesActiveItemAndMovesToNextPending
+  (line 5419) — tap during context-menu animation.** The Delete pill shows
+  but the immediate tap misses it: pill stays up, card still "Tool one
+  1 of 4" through the failure. The passing single-card sibling waits for
+  the pill to exist first; this test now waits until the pill is hittable
+  and settled (`waitUntilSettled`) before tapping.
+- **testShoppingCountryChangePersistsWithoutChangingVisibilityOrActiveStore
+  (line 3793) — stale scope assumption (same mechanism as #58).** The
+  recording relaunches on Woolworths (most-recently-enabled fixture store)
+  showing "Woolworths fixture item"; the test asserted the picker label is
+  "Coles" without ever choosing it. Test now chooses Coles explicitly at
+  the start, so the relaunch assertion proves the country change kept the
+  chosen active store.
+
+Verification (test-only change, no app code): `45ce7738ea0102434511166234371013abf43b28`
+on Mac UI5Sim (iOS 27.2), locked slot1 session, lid open + AC throughout,
+`sleep_hits=0` on every run, stall-valid on every counted run:
+all five tests (the three above plus SeparateStoreHeader and
+AllDisabledBunnings) **PASS 3/3 valid** — evidence
+`~/listrunner-ui5-evidence/lastfail-rep1-20261223T112917`,
+`lastfail-rep2-20261223T114842`, `lastfail-rep3-20261223T120113`.
+Neighbours in `lastfail-neighbours-20261223T121319`: HoldDeletesLast,
+BrowserProduct share, SeparateStoreHeaderDark, and ShoppingCountryDefaults
+all PASS valid. DisablingActiveBunningsRequiresClearingItsList (untouched
+by this branch) is **INVALID-STALL** there (60s event-loop gaps over a
+355s run, failing its "Your list is empty" wait) — the known stall-prone
+neighbour, recorded as invalid, not as a regression from this change.
+
+## Entry-reveal/keyboardDidShow loop freeze (28 December 2026)
+
+`testDisablingActiveBunningsRequiresClearingItsList` stalled the app in
+both the 23 Dec suite (704s, 6 idle misses, ultimately passed) and a
+later neighbour rerun (355s, failed): after opening a row's Actions menu
+with the keyboard up, the app never went idle again (60s idle +
+animation timeouts on every subsequent wait; main thread ~85% CPU in
+suite3 spindumps, with `GroceryListScreen.body` re-evaluating
+continuously). A throwaway probe reproduced it with no store-settings
+navigation: focus the entry field, open an Added item's Actions menu.
+
+Counted os_log instrumentation on the unfixed build pinpointed the
+cycle: `reveal-call`, `reveal-on/off` and `kb-show` climb in lockstep
+(1000+ in ~80s; the counter logging emits only the 1st and every 250th
+hit) while no geometry/scroll counter reaches its 250th hit and the
+reveal never adjusts scroll. The stall sample's main thread is in
+`_UIContextMenuView _displayMenu` → `_replaceVisibleMenu` → row move →
+`reloadInputViews` (become first responder). Loop: keyboardDidShow →
+entry reveal (`isRevealing` toggle flips `keyboardDismissMode` and
+re-evaluates the page) → presented menu re-displays → input views
+reload → keyboardDidShow again. Observed in the simulator: the app
+kept redrawing the list screen and the presented menu (main thread
+~4.2s CPU in each 5s spindump; 91% CPU for the app process in a later
+stall sample), XCTest's idle waits timed out at 60s on every
+subsequent tap, and the timed test's menu step took ~110s.
+
+Fix: reveal on keyboardDidShow only once per keyboard-show cycle
+(flag set only there when a reveal really starts; reset on focus
+change and keyboard hide). Regression test
+`testRowActionsMenuWithKeyboardUpOpensAndActs` times the Actions-tap →
+row-Pending segment (30s limit): on `aaeded3` it fails at ~110s; with
+the fix it passes promptly.
+
+Verification (Mac UI5Sim, iOS 27.2, locked sessions): instrumented fix
+build — timed test 3/3 PASS valid, DisablingActiveBunnings 3/3 PASS
+valid, neighbours (FocusedProductEntryRevealsEntireCard,
+KeyboardDismissal×2, FirstItemAutoScrollsIntoView,
+AlreadyVisibleNewItemDoesNotRepositionList, SwipeLeftRevealsDelete,
+CardHoldDeletesLast) PASS valid; no counter reaches its 250th hit in
+any process (the logging emits only the 1st and every 250th hit, so
+“count=1” means fewer than 250, not never). Unfixed timed test fails on the time limit in both attempts
+(110.8s, 109.2s). Timed `top` samples 5s after Actions taps during
+fixed runs show the menu displaying/serving the test's own taps, not
+sustained spin; the decisive idle proof is XCTest idle waits
+succeeding (idle_missed=0) with no counter reaching 250.
+
+## TappingOutside verdict corrected; PR2 dropped (22 December 2026)
+
+Correction to the 20 December classification above ("TappingOutside …
+suspect adaptive-navigation restructure 4737993") and to later working
+notes in this session: `13be0dd` did not break keyboard dismissal. It moved
+the scope picker into the navigation bar, so the test's tap at the bar's
+centre (0.5, 0.5) lands on the picker control and opens its menu — the
+keyboard hides behind the menu and returns, which is what line 4930 saw.
+Screen recordings: d3d54c2 run 00 shows the picker menu opening on that tap;
+4da48a1 run 00 shows the same, then the following input tap landing on
+"Manage Stores" in the open menu (failure at 4933, not 4930 — earlier
+reports conflated the two runs).
+
+Consequences: the window-recognizer PR (`fix/ui5-navtap-dismiss`, commits
+d3d54c2/4da48a1/10e9658) is dropped unmerged — the app already dismisses on
+outside taps; the test was tapping a control. The branch and the diagnostic
+branches (`diag/navtap-recognizer`, `diag/navtap-window`,
+`diag/navtap-oslog`) stay unmerged as evidence. The earlier "4.4s
+tap-to-resign under load" claim is withdrawn: that trace was recorded after
+13:32 on 22 Dec during repeated clamshell sleep/dark wakes and is invalid
+evidence; both resign timings later failed validly only because the tap
+opens the picker menu. The diagnostic builds' setUp failures were also not
+memory: their full-frame accessibility element covered the welcome button
+(cf47ab8 and a32e90c hierarchies: element {{0,62,402,778}} over
+welcome-choose-store {{36,578,330,52}}; clean builds passed setUp 9/9,
+diagnostic builds 0/6, same swap).
+
+Both Dec Mac drop-outs were sleep, not load crashes: 20 Dec on battery at
+1% (Low Power Sleep, hibernate panic); 22 Dec closed lid (clamshell
+sleep/dark wakes, thermal-emergency events; no panic/Jetsam). See the
+lid/AC rule in `packages/ios/README.md` and root `AGENTS.md`.
+
+
 ## Swipe-left delete / upward overlay pull: harness scope bug (20 December 2026)
 
 Branch `fix/ui5-swipe-overlay-scope`. Locked Mac runs (slot1, UI5Sim/Xcode
