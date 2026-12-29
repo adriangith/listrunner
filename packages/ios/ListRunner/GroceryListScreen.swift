@@ -2842,6 +2842,7 @@ struct GroceryListScreen: View {
     @State private var productActionsFrame: CGRect = .zero
     @State private var showStoreFrame: CGRect = .zero
     @State private var productEntryRevealTask: Task<Void, Never>?
+    @State private var productEntryRevealedForKeyboard = false
     @State private var isRevealingProductEntry = false
     @State private var productEntryRevealStatus = "idle"
     @State private var recentlyAddedItemIDs = Set<UUID>()
@@ -3278,6 +3279,11 @@ struct GroceryListScreen: View {
             }
             .onDisappear {
                 groceryInputFocused = false
+                // Resign directly, not only via the queued focus sync: while
+                // covered the async sync can be skipped (dismantled/window
+                // guards), leaving the editor first responder so returning
+                // reactivates the keyboard. All items already resigns here.
+                productEntryFocus.resignFirstResponder()
                 isListScreenVisible = false
                 onListVisibilityChange(false)
             }
@@ -3333,6 +3339,7 @@ struct GroceryListScreen: View {
                                 },
                                 onShare: canShareList ? { shareOptionsPresented = true } : nil) {
                     groceryInputFocused = false
+                    productEntryFocus.resignFirstResponder()
                     showingSettings = true
                 }
             }
@@ -3483,6 +3490,7 @@ struct GroceryListScreen: View {
         }
         .onChange(of: groceryInputFocused) { _, focused in
             productEntryRevealTask?.cancel()
+            productEntryRevealedForKeyboard = false
             if focused { revealFocusedProductEntry() }
         }
         .onChange(of: items.map(\.id)) { _, itemIDs in
@@ -3493,9 +3501,21 @@ struct GroceryListScreen: View {
             scrollToAddedItem(itemID, using: scrollProxy)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            revealFocusedProductEntry()
+            // Reveal once when the keyboard appears. Repeated shows
+            // (e.g. first-responder reloads while a row menu is
+            // presented) must not restart it: the reveal's isRevealing
+            // toggle flips keyboardDismissMode and re-evaluates the
+            // page, which re-presents the menu and re-fires
+            // keyboardDidShow — an endless loop. The flag is set only
+            // here, when a post-show reveal really starts; the
+            // focus-change reveal above runs before the show.
+            if !productEntryRevealedForKeyboard, groceryInputFocused, scrollTargetItemID == nil {
+                productEntryRevealedForKeyboard = true
+                revealFocusedProductEntry()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            productEntryRevealedForKeyboard = false
             #if DEBUG
             if let enabled = ProductEntryEditor.EntryTextView.lastResignAnimationsEnabled {
                 let updateEnabled = ProductEntryEditor.EntryTextView.lastFocusUpdateAnimationsEnabled == true
@@ -4611,8 +4631,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self else { return }
                 self.focusUpdateScheduled = false
-                guard !self.isDismantled, let view, view.window != nil,
-                      self.parent.focusControl.view === view else { return }
+                guard !self.isDismantled, let view, view.window != nil else { return }
+                if self.parent.isFocused {
+                    // Only the current editor may take focus (a recycled
+                    // editor must not steal it). The resign path below is
+                    // deliberately not identity-gated: when the binding is
+                    // false, no editor may stay first responder, and
+                    // skipping the resign because focusControl.view lags a
+                    // remade editor left the keyboard to reactivate when
+                    // the covered list reappeared.
+                    guard self.parent.focusControl.view === view else { return }
+                }
                 if self.parent.isFocused && !view.isFirstResponder {
                     // A remade editor was seeded from the binding at make
                     // time; the superseded editor may have accepted more
