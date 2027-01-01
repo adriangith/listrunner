@@ -98,6 +98,85 @@
 		A30000000000000000000018 /* ListRunner/Resources/boots.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000018 /* ListRunner/Resources/boots.json */; };
 		A30000000000000000000019 /* ListRunner/Resources/walgreens.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000019 /* ListRunner/Resources/walgreens.json */; };
 		A30000000000000000000020 /* ListRunner/Resources/cvs.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000020 /* ListRunner/Resources/cvs.json */; };
+		A60000000000000000000001 /* ListRunnerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* ListRunnerApp.swift */; };
+		A60000000000000000000002 /* GroceryListScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* GroceryListScreen.swift */; };
+		A60000000000000000000003 /* ShoppingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000008 /* ShoppingModels.swift */; };
+		A60000000000000000000004 /* StoreShoppingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* StoreShoppingView.swift */; };
+		A60000000000000000000005 /* StoreProductSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000001 /* StoreProductSelection.swift */; };
+		A60000000000000000000006 /* SiriIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000001 /* SiriIntents.swift */; };
+		A60000000000000000000007 /* RecoverySupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* RecoverySupport.swift */; };
+		A60000000000000000000008 /* AppRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* AppRecovery.swift */; };
+		A60000000000000000000009 /* RecoveryServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* RecoveryServices.swift */; };
+		A60000000000000000000010 /* SharedShoppingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000001 /* SharedShoppingStore.swift */; };
+		A60000000000000000000011 /* WidgetShoppingData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000003 /* WidgetShoppingData.swift */; };
+		A60000000000000000000012 /* WidgetActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000004 /* WidgetActions.swift */; };
+		A60000000000000000000013 /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000005 /* ShareImport.swift */; };
+		A60000000000000000000014 /* ShareImportIngestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2100000000000000000006 /* ShareImportIngestion.swift */; };
+		A60000000000000000000015 /* StoreConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* StoreConfiguration.swift */; };
+		A60000000000000000000016 /* ShoppingLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* ShoppingLists.swift */; };
+		A60000000000000000000017 /* StoreSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000015 /* StoreSessions.swift */; };
+		A60000000000000000000018 /* SyncModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000091 /* SyncModel.swift */; };
+		A60000000000000000000019 /* SyncFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000092 /* SyncFeature.swift */; };
+		A60000000000000000000020 /* SyncSidecar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000093 /* SyncSidecar.swift */; };
+		A60000000000000000000021 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000094 /* CloudSync.swift */; };
+		A60000000000000000000022 /* ListSharingUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000095 /* ListSharingUI.swift */; };
+		A60000000000000000000023 /* PaprikaReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000018 /* PaprikaReminders.swift */; };
+		A60000000000000000000024 /* IngredientQuantity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000019 /* IngredientQuantity.swift */; };
+		A60000000000000000000025 /* IngredientParseResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000020 /* IngredientParseResult.swift */; };
+		A60000000000000000000026 /* IngredientDictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000021 /* IngredientDictionary.swift */; };
+		A60000000000000000000027 /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* IngredientParser.swift */; };
+		A60000000000000000000028 /* ItemAisle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000096 /* ItemAisle.swift */; };
+		A60000000000000000000029 /* ListRunner/RegionalIngredientSearchResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000031 /* ListRunner/RegionalIngredientSearchResolver.swift */; };
+		A60000000000000000000030 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* Assets.xcassets */; };
+		A60000000000000000000031 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* LaunchScreen.storyboard */; };
+		A60000000000000000000032 /* Resources/coles.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000016 /* Resources/coles.json */; };
+		A60000000000000000000033 /* Resources/woolworths.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000017 /* Resources/woolworths.json */; };
+		A60000000000000000000034 /* Resources/ingredients.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000023 /* Resources/ingredients.json */; };
+		A60000000000000000000035 /* Resources/costco.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000024 /* Resources/costco.json */; };
+		A60000000000000000000036 /* Resources/tesco.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000025 /* Resources/tesco.json */; };
+		A60000000000000000000037 /* Resources/walmart.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000026 /* Resources/walmart.json */; };
+		A60000000000000000000038 /* ListRunner/Resources/kmart.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000027 /* ListRunner/Resources/kmart.json */; };
+		A60000000000000000000039 /* ListRunner/Resources/costcoUS.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000028 /* ListRunner/Resources/costcoUS.json */; };
+		A60000000000000000000040 /* ListRunner/Resources/bunnings.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000029 /* ListRunner/Resources/bunnings.json */; };
+		A60000000000000000000041 /* ListRunner/Resources/bigW.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000030 /* ListRunner/Resources/bigW.json */; };
+		A60000000000000000000042 /* ListRunner/Resources/ingredient-regional-names.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000032 /* ListRunner/Resources/ingredient-regional-names.json */; };
+		A60000000000000000000043 /* ListRunner/Resources/amazon.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000033 /* ListRunner/Resources/amazon.json */; };
+		A60000000000000000000044 /* ListRunner/Resources/kroger.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000034 /* ListRunner/Resources/kroger.json */; };
+		A60000000000000000000045 /* ListRunner/Resources/target.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000035 /* ListRunner/Resources/target.json */; };
+		A60000000000000000000046 /* ListRunner/Resources/ikeaAU.json in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000036 /* ListRunner/Resources/ikeaAU.json */; };
+		A60000000000000000000047 /* ListRunner/Resources/CartSnapshotAutomation.js in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000037 /* ListRunner/Resources/CartSnapshotAutomation.js */; };
+		A60000000000000000000048 /* ListRunner/Resources/chemistWarehouse.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* ListRunner/Resources/chemistWarehouse.json */; };
+		A60000000000000000000049 /* ListRunner/Resources/priceline.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* ListRunner/Resources/priceline.json */; };
+		A60000000000000000000050 /* ListRunner/Resources/officeworks.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000003 /* ListRunner/Resources/officeworks.json */; };
+		A60000000000000000000051 /* ListRunner/Resources/jbHiFi.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000004 /* ListRunner/Resources/jbHiFi.json */; };
+		A60000000000000000000052 /* ListRunner/Resources/targetAU.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000005 /* ListRunner/Resources/targetAU.json */; };
+		A60000000000000000000053 /* ListRunner/Resources/petbarn.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000006 /* ListRunner/Resources/petbarn.json */; };
+		A60000000000000000000054 /* ListRunner/Resources/supercheapAuto.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000007 /* ListRunner/Resources/supercheapAuto.json */; };
+		A60000000000000000000055 /* ListRunner/Resources/bcf.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000008 /* ListRunner/Resources/bcf.json */; };
+		A60000000000000000000056 /* ListRunner/Resources/bunningsNZ.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000009 /* ListRunner/Resources/bunningsNZ.json */; };
+		A60000000000000000000057 /* ListRunner/Resources/theWarehouse.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000010 /* ListRunner/Resources/theWarehouse.json */; };
+		A60000000000000000000058 /* ListRunner/Resources/newWorld.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000011 /* ListRunner/Resources/newWorld.json */; };
+		A60000000000000000000059 /* ListRunner/Resources/paknsave.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000012 /* ListRunner/Resources/paknsave.json */; };
+		A60000000000000000000060 /* ListRunner/Resources/sainsburys.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000013 /* ListRunner/Resources/sainsburys.json */; };
+		A60000000000000000000061 /* ListRunner/Resources/asda.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000014 /* ListRunner/Resources/asda.json */; };
+		A60000000000000000000062 /* ListRunner/Resources/morrisons.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000015 /* ListRunner/Resources/morrisons.json */; };
+		A60000000000000000000063 /* ListRunner/Resources/ocado.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000016 /* ListRunner/Resources/ocado.json */; };
+		A60000000000000000000064 /* ListRunner/Resources/waitrose.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000017 /* ListRunner/Resources/waitrose.json */; };
+		A60000000000000000000065 /* ListRunner/Resources/boots.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000018 /* ListRunner/Resources/boots.json */; };
+		A60000000000000000000066 /* ListRunner/Resources/walgreens.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000019 /* ListRunner/Resources/walgreens.json */; };
+		A60000000000000000000067 /* ListRunner/Resources/cvs.json in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000020 /* ListRunner/Resources/cvs.json */; };
+		A60000000000000000000068 /* picknSave.json in Resources */ = {isa = PBXBuildFile; fileRef = 57697514E13A64F49AE77A13 /* ListRunner/Resources/picknSave.json */; };
+		A60000000000000000000069 /* fredMeyer.json in Resources */ = {isa = PBXBuildFile; fileRef = 4B1BAEB55292CCEEB7E0D920 /* ListRunner/Resources/fredMeyer.json */; };
+		A60000000000000000000070 /* ralphs.json in Resources */ = {isa = PBXBuildFile; fileRef = 0FE049AC4C70D3F249F82211 /* ListRunner/Resources/ralphs.json */; };
+		A60000000000000000000071 /* smiths.json in Resources */ = {isa = PBXBuildFile; fileRef = 866DB0F6E177A593269DBD91 /* ListRunner/Resources/smiths.json */; };
+		A60000000000000000000072 /* frys.json in Resources */ = {isa = PBXBuildFile; fileRef = 591E789D63CD68A5FC4280C8 /* ListRunner/Resources/frys.json */; };
+		A60000000000000000000073 /* kingSoopers.json in Resources */ = {isa = PBXBuildFile; fileRef = F1D1CBE0FC83402A60302372 /* ListRunner/Resources/kingSoopers.json */; };
+		A60000000000000000000074 /* safeway.json in Resources */ = {isa = PBXBuildFile; fileRef = 7AB688C0A7F1DDA969508B71 /* ListRunner/Resources/safeway.json */; };
+		A60000000000000000000075 /* albertsons.json in Resources */ = {isa = PBXBuildFile; fileRef = 212ABADC62A4BA5A7324405E /* ListRunner/Resources/albertsons.json */; };
+		A60000000000000000000076 /* heb.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A8B211BF4AFBD8C975EEB00 /* ListRunner/Resources/heb.json */; };
+		A60000000000000000000077 /* instacart.json in Resources */ = {isa = PBXBuildFile; fileRef = 25EBC28A0FA67D2275C0D612 /* ListRunner/Resources/instacart.json */; };
+		A60000000000000000000078 /* bikes99AU.json in Resources */ = {isa = PBXBuildFile; fileRef = 86CD89C8E0CC6D7AC9DFCCAF /* ListRunner/Resources/bikes99AU.json */; };
+		A60000000000000000000079 /* amazonAU.json in Resources */ = {isa = PBXBuildFile; fileRef = C406331786F994C9836ABDF2 /* ListRunner/Resources/amazonAU.json */; };
 		C4CC201F180CDD160BDB8DCE /* picknSave.json in Resources */ = {isa = PBXBuildFile; fileRef = 57697514E13A64F49AE77A13; };
 		D6627B93AE374E911E50C7B5 /* fredMeyer.json in Resources */ = {isa = PBXBuildFile; fileRef = 4B1BAEB55292CCEEB7E0D920; };
 		C2EB3E618316333FB84F9108 /* ralphs.json in Resources */ = {isa = PBXBuildFile; fileRef = 0FE049AC4C70D3F249F82211; };
@@ -234,6 +313,9 @@
 		B30000000000000000000018 /* ListRunner/Resources/boots.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/boots.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000019 /* ListRunner/Resources/walgreens.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/walgreens.json; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000020 /* ListRunner/Resources/cvs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/cvs.json; sourceTree = SOURCE_ROOT; };
+		B60000000000000000000007 /* ListRunnerSharingTest.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ListRunnerSharingTest.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B60000000000000000000002 /* ListRunnerSharingTest.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ListRunnerSharingTest.entitlements; sourceTree = "<group>"; };
+		B60000000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		57697514E13A64F49AE77A13 /* picknSave.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/picknSave.json; sourceTree = SOURCE_ROOT; };
 		4B1BAEB55292CCEEB7E0D920 /* fredMeyer.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/fredMeyer.json; sourceTree = SOURCE_ROOT; };
 		0FE049AC4C70D3F249F82211 /* ralphs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ListRunner/Resources/ralphs.json; sourceTree = SOURCE_ROOT; };
@@ -275,6 +357,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C60000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -297,6 +386,7 @@
 				D20000000000000000000001 /* ListRunnerUITests */,
 				DD2200000000000000000001 /* ListRunnerWidgets */,
 				DE2300000000000000000001 /* ListRunnerShare */,
+				D60000000000000000000001 /* ListRunnerSharingTest */,
 				D10000000000000000000003 /* Products */,
 				B10000000000000000000027 /* ListRunner/Resources/kmart.json */,
 				B10000000000000000000028 /* ListRunner/Resources/costcoUS.json */,
@@ -386,6 +476,7 @@
 				B20000000000000000000002 /* ListRunnerUITests.xctest */,
 				BD2200000000000000000003 /* ListRunnerWidgets.appex */,
 				BE2300000000000000000003 /* ListRunnerShare.appex */,
+				B60000000000000000000007 /* ListRunnerSharingTest.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -416,6 +507,15 @@
 				BE2300000000000000000004 /* ListRunnerShare.entitlements */,
 			);
 			path = ListRunnerShare;
+			sourceTree = "<group>";
+		};
+		D60000000000000000000001 /* ListRunnerSharingTest */ = {
+			isa = PBXGroup;
+			children = (
+				B60000000000000000000005 /* Info.plist */,
+				B60000000000000000000002 /* ListRunnerSharingTest.entitlements */,
+			);
+			path = ListRunnerSharingTest;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -487,6 +587,23 @@
 			productReference = BE2300000000000000000003 /* ListRunnerShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		E60000000000000000000001 /* ListRunnerSharingTest */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F60000000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunnerSharingTest" */;
+			buildPhases = (
+				C60000000000000000000002 /* Sources */,
+				C60000000000000000000001 /* Frameworks */,
+				C60000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ListRunnerSharingTest;
+			productName = ListRunnerSharingTest;
+			productReference = B60000000000000000000007 /* ListRunnerSharingTest.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -515,6 +632,9 @@
 							com.apple.ApplicationGroups.iOS = { enabled = 1; };
 						};
 					};
+					E60000000000000000000001 = {
+						CreatedOnToolsVersion = 27.1;
+					};
 				};
 			};
 			buildConfigurationList = F10000000000000000000002 /* Build configuration list for PBXProject "ListRunner" */;
@@ -534,6 +654,7 @@
 				E20000000000000000000001 /* ListRunnerUITests */,
 				ED2200000000000000000001 /* ListRunnerWidgets */,
 				EE2300000000000000000001 /* ListRunnerShare */,
+				E60000000000000000000001 /* ListRunnerSharingTest */,
 			);
 		};
 /* End PBXProject section */
@@ -601,6 +722,64 @@
 			buildActionMask = 2147483647;
 			files = (
 				AE2300000000000000000007 /* ingredients.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C60000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A60000000000000000000030 /* Assets.xcassets in Resources */,
+				A60000000000000000000031 /* LaunchScreen.storyboard in Resources */,
+				A60000000000000000000032 /* Resources/coles.json in Resources */,
+				A60000000000000000000033 /* Resources/woolworths.json in Resources */,
+				A60000000000000000000034 /* Resources/ingredients.json in Resources */,
+				A60000000000000000000035 /* Resources/costco.json in Resources */,
+				A60000000000000000000036 /* Resources/tesco.json in Resources */,
+				A60000000000000000000037 /* Resources/walmart.json in Resources */,
+				A60000000000000000000038 /* ListRunner/Resources/kmart.json in Resources */,
+				A60000000000000000000039 /* ListRunner/Resources/costcoUS.json in Resources */,
+				A60000000000000000000040 /* ListRunner/Resources/bunnings.json in Resources */,
+				A60000000000000000000041 /* ListRunner/Resources/bigW.json in Resources */,
+				A60000000000000000000042 /* ListRunner/Resources/ingredient-regional-names.json in Resources */,
+				A60000000000000000000043 /* ListRunner/Resources/amazon.json in Resources */,
+				A60000000000000000000044 /* ListRunner/Resources/kroger.json in Resources */,
+				A60000000000000000000045 /* ListRunner/Resources/target.json in Resources */,
+				A60000000000000000000046 /* ListRunner/Resources/ikeaAU.json in Resources */,
+				A60000000000000000000047 /* ListRunner/Resources/CartSnapshotAutomation.js in Resources */,
+				A60000000000000000000048 /* ListRunner/Resources/chemistWarehouse.json in Resources */,
+				A60000000000000000000049 /* ListRunner/Resources/priceline.json in Resources */,
+				A60000000000000000000050 /* ListRunner/Resources/officeworks.json in Resources */,
+				A60000000000000000000051 /* ListRunner/Resources/jbHiFi.json in Resources */,
+				A60000000000000000000052 /* ListRunner/Resources/targetAU.json in Resources */,
+				A60000000000000000000053 /* ListRunner/Resources/petbarn.json in Resources */,
+				A60000000000000000000054 /* ListRunner/Resources/supercheapAuto.json in Resources */,
+				A60000000000000000000055 /* ListRunner/Resources/bcf.json in Resources */,
+				A60000000000000000000056 /* ListRunner/Resources/bunningsNZ.json in Resources */,
+				A60000000000000000000057 /* ListRunner/Resources/theWarehouse.json in Resources */,
+				A60000000000000000000058 /* ListRunner/Resources/newWorld.json in Resources */,
+				A60000000000000000000059 /* ListRunner/Resources/paknsave.json in Resources */,
+				A60000000000000000000060 /* ListRunner/Resources/sainsburys.json in Resources */,
+				A60000000000000000000061 /* ListRunner/Resources/asda.json in Resources */,
+				A60000000000000000000062 /* ListRunner/Resources/morrisons.json in Resources */,
+				A60000000000000000000063 /* ListRunner/Resources/ocado.json in Resources */,
+				A60000000000000000000064 /* ListRunner/Resources/waitrose.json in Resources */,
+				A60000000000000000000065 /* ListRunner/Resources/boots.json in Resources */,
+				A60000000000000000000066 /* ListRunner/Resources/walgreens.json in Resources */,
+				A60000000000000000000067 /* ListRunner/Resources/cvs.json in Resources */,
+
+				A60000000000000000000068 /* picknSave.json in Resources */,
+				A60000000000000000000069 /* fredMeyer.json in Resources */,
+				A60000000000000000000070 /* ralphs.json in Resources */,
+				A60000000000000000000071 /* smiths.json in Resources */,
+				A60000000000000000000072 /* frys.json in Resources */,
+				A60000000000000000000073 /* kingSoopers.json in Resources */,
+				A60000000000000000000074 /* safeway.json in Resources */,
+				A60000000000000000000075 /* albertsons.json in Resources */,
+				A60000000000000000000076 /* heb.json in Resources */,
+				A60000000000000000000077 /* instacart.json in Resources */,
+				A60000000000000000000078 /* bikes99AU.json in Resources */,
+				A60000000000000000000079 /* amazonAU.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -682,6 +861,42 @@
 				AE2300000000000000000005 /* IngredientParseResult.swift in Sources */,
 				AE2300000000000000000006 /* IngredientQuantity.swift in Sources */,
 				AE2300000000000000000009 /* ShareAppOpening.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C60000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A60000000000000000000001 /* ListRunnerApp.swift in Sources */,
+				A60000000000000000000002 /* GroceryListScreen.swift in Sources */,
+				A60000000000000000000003 /* ShoppingModels.swift in Sources */,
+				A60000000000000000000004 /* StoreShoppingView.swift in Sources */,
+				A60000000000000000000005 /* StoreProductSelection.swift in Sources */,
+				A60000000000000000000006 /* SiriIntents.swift in Sources */,
+				A60000000000000000000007 /* RecoverySupport.swift in Sources */,
+				A60000000000000000000008 /* AppRecovery.swift in Sources */,
+				A60000000000000000000009 /* RecoveryServices.swift in Sources */,
+				A60000000000000000000010 /* SharedShoppingStore.swift in Sources */,
+				A60000000000000000000011 /* WidgetShoppingData.swift in Sources */,
+				A60000000000000000000012 /* WidgetActions.swift in Sources */,
+				A60000000000000000000013 /* ShareImport.swift in Sources */,
+				A60000000000000000000014 /* ShareImportIngestion.swift in Sources */,
+				A60000000000000000000015 /* StoreConfiguration.swift in Sources */,
+				A60000000000000000000016 /* ShoppingLists.swift in Sources */,
+				A60000000000000000000017 /* StoreSessions.swift in Sources */,
+				A60000000000000000000018 /* SyncModel.swift in Sources */,
+				A60000000000000000000019 /* SyncFeature.swift in Sources */,
+				A60000000000000000000020 /* SyncSidecar.swift in Sources */,
+				A60000000000000000000021 /* CloudSync.swift in Sources */,
+				A60000000000000000000022 /* ListSharingUI.swift in Sources */,
+				A60000000000000000000023 /* PaprikaReminders.swift in Sources */,
+				A60000000000000000000024 /* IngredientQuantity.swift in Sources */,
+				A60000000000000000000025 /* IngredientParseResult.swift in Sources */,
+				A60000000000000000000026 /* IngredientDictionary.swift in Sources */,
+				A60000000000000000000027 /* IngredientParser.swift in Sources */,
+				A60000000000000000000028 /* ItemAisle.swift in Sources */,
+				A60000000000000000000029 /* ListRunner/RegionalIngredientSearchResolver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -979,6 +1194,33 @@
 			};
 			name = Release;
 		};
+		160000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ListRunnerSharingTest/ListRunnerSharingTest.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_ASSET_PATHS = "\"ListRunner/Preview Content\"";
+				DEVELOPMENT_TEAM = KWV4SPU7LX;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ListRunnerSharingTest/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adrianzafir.listrunner.sharingtest;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG LISTRUNNER_SHARING_TEST $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1026,6 +1268,14 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
+		};
+		F60000000000000000000001 /* Build configuration list for PBXNativeTarget "ListRunnerSharingTest" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				160000000000000000000001 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
 	};

@@ -70,8 +70,11 @@ class StoreExpansionTests(unittest.TestCase):
                 refs = re.findall(r'([A-F0-9]{24})\s*=\s*\{\s*isa\s*=\s*PBXFileReference;[^\n]*\bpath\s*=\s*"?ListRunner/Resources/' + store + r'\.json"?\s*;', project)
                 self.assertEqual(len(refs), 1)
                 entries = re.findall(r'([A-F0-9]{24})\s*=\s*\{\s*isa\s*=\s*PBXBuildFile;\s*fileRef\s*=\s*' + refs[0] + r'\s*;', builds)
-                self.assertEqual(len(entries), 1)
-                self.assertEqual(phase.count(entries[0]), 1)
+                # One build file per including target: the ListRunner app,
+                # plus the Debug-only ListRunnerSharingTest variant.
+                self.assertIn(len(entries), (1, 2))
+                for entry in entries:
+                    self.assertEqual(phase.count(entry), 1)
 
 
 if __name__ == "__main__":

@@ -5920,6 +5920,104 @@ above, plus a correction to its #37 wording:
   (`scll` in-body at load ~14 on `68e3693`; scramble also on `main`
   under load), pending resolution of the rapid-typing behaviour.
 
+## Sharing-test variant app — Linux preparation (13 December 2026)
+
+Branch `feat/list-sharing-test-app` from `origin/main` (`ec11716`),
+prepared on Linux only. No Mac build, identifier registration, device
+install, invite or CloudKit traffic in this step; Mac proof and Apple
+registration wait for a separate cleared slot at the pushed SHA.
+
+- **New `ListRunnerSharingTest` target** in the one canonical project,
+  reusing the app target's 29 sources and 38 resources (same file
+  references, new build-file entries), no dependencies and no embedded
+  extensions. Bundle `com.adrianzafir.listrunner.sharingtest`, display
+  name **ListRunner Sharing Test**, own scheme
+  (`ListRunnerSharingTest.xcscheme`, Archive in Debug). Main app
+  target, its entitlements, storage and Release behaviour are
+  untouched.
+- **Isolation:** test entitlements carry only
+  `iCloud.com.adrianzafir.listrunner.sharingtest` (CloudKit) and
+  `aps-environment: development` — **no App Group**. Under
+  `LISTRUNNER_SHARING_TEST` (set only on this target's Debug
+  configuration) the app always opens a persistent app-private store
+  in Application Support with standard defaults and the sync sidecar
+  beside it (`RecoveryServices.swift`, before the UI-test env branch,
+  so cold launches from a share link stay isolated), and
+  `CloudSyncCoordinator.containerIdentifier` selects the test
+  container. The canonical App Group store is never opened; widget
+  tick intents fail closed (no group entitlement in the test app's
+  sandbox). The test `Info.plist` omits the real app's `listrunner`
+  URL scheme and Siri alternate name so neither app can route the
+  other's entry points while both are installed.
+- **Release guard:** the test target has a single Debug configuration,
+  so any archive of it is a development-signed build that cannot be
+  uploaded for TestFlight/App Store distribution; its bundle ID is
+  also not the registered production app ID.
+- **Checks (Linux):** all `packages/ios/tests/test-*.py` suites pass,
+  including `test-release-metadata.py` 7/7 (new
+  `test_sharing_test_variant_is_isolated_and_debug_only`; container
+  scope guard extended to the test bundle) and the store validators,
+  whose exactly-once resource rule now allows one build file per
+  including target while still requiring exactly one in the
+  ListRunner app phase (`tools/store_registration.py`,
+  `tests/test-store-expansion.py`); project-structure audit (every
+  referenced object ID defined, cloned source/resource
+  file-reference sets equal to the app target's, test
+  plists/entitlements parsed, scheme XML valid, and the full
+  `project.pbxproj` parses as an OpenStep property list — the first
+  Mac `xcodebuild` attempt rejected it for a comma dropped by the
+  target generator in the main group list, fixed before requeue).
+  No Swift toolchain on Linux: compile and signing proof are
+  Mac-phase items.
+  Pre-existing on `main` and left untouched: duplicate
+  file-reference ID `BD2100000000000000000003` in `project.pbxproj`,
+  and the orphaned (never-compiled) `PrivateCloudSync.swift`.
+- **Not verified:** Mac build of either target, identifier/container
+  registration, device install, and all live sharing (step 7). The
+  V7 browser-schema branch (#42) touches `ShoppingLists.swift`,
+  `RecoveryServices.swift` (fixture only) and `CloudSync.swift`
+  (copy `productURL`); it does not touch `makeForApp` selection,
+  `containerIdentifier` or `project.pbxproj`, so rebase/revalidation
+  after it lands should be limited to re-running these checks plus
+  the Mac build at the merged SHA.
+
+### Mac verification at `2d6f334` (13 December 2026, slot1)
+
+Run under `~/listrunner-locks/slot1.lock` (blocking flock, bounded
+20-minute load gate, `taskpolicy -b` builds, dedicated simulator
+booted only inside the lock and shut down before release; logs in
+`~/sharing-test-verify-20261213/verify.log` on the Mac). The first
+Mac attempt caught the missing-comma pbxproj error above, fixed in
+`2d6f334`.
+
+- **Compile: both schemes build.** `ListRunner` and
+  `ListRunnerSharingTest` Debug simulator builds succeeded
+  (unsigned, `CODE_SIGNING_ALLOWED=NO`); the main app target is
+  unaffected by the variant conditionals.
+- **Simulator isolation: proven.** Dedicated
+  `ListRunnerSharingTestSim` (iPhone 17, iOS 27.2,
+  `6ECC3C6E-CB75-4D49-8782-F367687834BC`, state kept, shut down): the
+  test app installs and launches with no environment, creates its
+  store at `Library/Application Support/ListRunnerSharingTest/
+  shopping.store` (+ `diagnostics.json`) inside its own data
+  container, uses bundle-specific preferences
+  (`com.adrianzafir.listrunner.sharingtest.plist`), and has **no**
+  `group.com.adrianzafir.listrunner` container (lookup fails).
+  Notes for future runs: `simctl bootstatus` takes `-b` *after* the
+  UDID, and `taskpolicy -b simctl install` hung for 300 s — install
+  without taskpolicy completed in seconds.
+- **Registration: blocked on a signed-in Xcode account.** Neither
+  SSH `xcodebuild` nor the desktop-Xcode MCP instance has an Apple
+  account signed in, so both fail the signed generic-iOS build with
+  "No Accounts" plus the Team profile missing Push, iCloud, the
+  `…sharingtest` container and those entitlements. No identifiers
+  were registered by these attempts. Next step (separate cleared
+  slot): build `ListRunnerSharingTest` for Any iOS Device from the
+  signed-in desktop GUI Xcode (Signing & Capabilities under team
+  `KWV4SPU7LX`), then re-read the codesigned entitlements and
+  embedded profile. Entitlement readback is therefore still pending;
+  the earlier simulator "Sign to Run Locally" build proved nothing
+  about provisioning and is not relied on.
 ## Browser share-sheet product import: PR #42 (13 December 2026)
 
 Branch `feat/share-browser-product` (PR #42). All Mac runs used the
@@ -6475,3 +6573,54 @@ the original waiter, so it remains flake-prone). PR #51's branch is
 kept for its harness work. Remaining open: heights x2, focus x3,
 SwipeLeft (app suspects, unchanged), LongPress flake, and the 6
 quarantined scope tests under #52.
+
+## Sharing-test variant — merge with main and Phase 2 preparation (1 January 2027)
+
+`origin/main` (`c0dfbf8`, 124 commits ahead of the variant base) merged
+into `feat/list-sharing-test-app` (merge commit, no rebase). Conflicts
+only in `project.pbxproj` and this file, both additive insertions at
+the same anchors: both sides kept, plus the test target cloned main's
+12 new store resources (picknSave, fredMeyer, ralphs, smiths, frys,
+kingSoopers, safeway, albertsons, heb, instacart, bikes99AU, amazonAU)
+as new build files (A6…68–79) added to its Resources phase.
+
+Isolation revalidated against current main: variant delta is exactly
+the 10 variant files; main app entitlements, Info.plist, share
+entitlements, main scheme and `SyncFeature` (`releaseEnabled = false`)
+are byte-identical to main; main-app build settings differ only by the
+added test-target block. Main's Siri and share-extension changes flow
+through shared source files only: the test target still has no
+dependencies or embedded extensions, no App Group, no URL scheme or
+Siri alternate name, its own bundle ID/container/entitlements, and the
+app-private store branch still precedes every other launch path
+(including cold share-link launches). No new Swift files on main.
+
+Linux checks after the merge: whole `project.pbxproj` parses as an
+OpenStep plist; structural audit passes (29 sources and 50 resources
+in both app and test phases with identical file references; all
+referenced IDs defined except the pre-existing duplicate
+`BD2100000000000000000003` also present on main); Python suites pass
+(bundled-resources 9, cloud-ci 12, release-metadata 7, store-categories
+2, store-expansion 3, store-onboarding 21); Node suites pass
+(nightly-beta 42, store-inspection 8, store-product-selection 104, and
+462 further cart/DOM tests). Packages/core is untouched by the variant
+delta, so its tests were not rerun. Not runnable on Linux: any Swift
+compile (sync/recovery/native suites), `verify-bundled-resources.py`
+(needs a built app bundle), and all Mac/Xcode signing checks.
+
+Phase 2 is prepared as one locked Mac pass by
+`~/.local/state/listrunner-sharing/phase2_driver.py` on Linux (copied
+into the Mac run at start, not tracked): exact-SHA clean checkout, ≥10 GiB
+free check, AC/lid checks with `caffeinate -dims` held, House Scan
+guard, GUI-Xcode signed build for Any iOS Device with workspace-index
+path guard and scheme-action-result polling, entitlements/profile
+readback from the built product, then simulator proof on the dedicated
+test simulator (shutdown, state kept) and GUI quit. Stop conditions
+include lock/load/House Scan/power/space aborts and Accounts or
+provisioning errors (GUI left open with exact error text). Rollback is
+deleting only the driver's DerivedData outputs on explicit instruction;
+no certificate/profile revocation and no lock-file deletion. A
+simulator without a second iCloud account cannot prove invite
+delivery, second-account acceptance, cross-account sync/push, or cold
+launch from a share link on a second device; that remains the real
+two-iPhone step.
