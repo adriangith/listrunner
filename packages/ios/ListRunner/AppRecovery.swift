@@ -280,9 +280,9 @@ struct SettingsOverviewScreen: View {
 
     private var siriFooter: LocalizedStringKey {
         switch SiriDefaultList(rawValue: siriDefaultList) ?? .inbox {
-        case .inbox: "When you don’t name a list, Siri adds to Inbox and turns it on if needed. Try “Add items in ListRunner”."
-        case .lastUsed: "When you don’t name a list, Siri adds to the list you last opened. Try “Add items in ListRunner”."
-        case .ask: "When you don’t name a list, Siri asks which one to use. Try “Add items in ListRunner”."
+        case .inbox: "When you don’t name a list, Siri adds to Inbox and turns it on if needed. Try “Stock up in ListRunner”."
+        case .lastUsed: "When you don’t name a list, Siri adds to the list you last opened. Try “Stock up in ListRunner”."
+        case .ask: "When you don’t name a list, Siri asks which one to use. Try “Stock up in ListRunner”."
         }
     }
 

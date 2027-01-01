@@ -16,6 +16,8 @@ The active Mac checkout is `/Users/adrianzafir/Projects/listrunner`, outside iCl
 
 The Mac state before reconciliation is preserved on `backup/mac-before-sync-20261029`, including its extra source/resource copies, project layout and launch asset variant. Pre-sync archives were also saved outside each checkout under `listrunner-backups/20261029T013952Z` in the corresponding user's home directory; the Linux backup directory contains both archives.
 
+Mac UI-test runs need the lid open and AC power: hold `caffeinate -dims` for the locked job, check lid/AC/battery before booting and around each test, and treat a run as invalid if `pmset -g log` shows any sleep or dark wake inside its window. Two drop-outs in Dec 2026 came from sleep, not load: 20 Dec the Mac was on battery and entered Low Power Sleep at 1% (then panicked in hibernate and restarted); 22 Dec a closed lid caused repeated clamshell sleep/dark wakes with thermal-emergency events, invalidating every run after 13:32.
+
 Keep Xcode Derived Data in its default `~/Library/Developer/Xcode/DerivedData` location, or another build directory outside the checkout and iCloud Drive. A generated compiler-cache file inside `work/DerivedData` previously advertised a 24 GiB logical size and overwhelmed cloud downloads. Git ignore rules prevent generated files from being committed, but **do not stop iCloud from syncing them**. Machine-local Finder/Xcode user state is ignored separately. Git synchronization does not synchronize app lists, cookies or iPhone data.
 
 ### Handoff in either direction
@@ -309,6 +311,47 @@ isolated guest storage. They reject optional cookies and stop on an unreviewed
 consent category. Resource/archive verification audits the JavaScript byte-for-byte
 as well as every canonical JSON file.
 
+### 99 Bikes and Amazon Australia (13 December 2026)
+
+`bikes99AU` (99 Bikes) and `amazonAU` (Amazon AU) join the catalogue as new
+Australian destinations with their own permanent list and website-data IDs
+(ending `000034` and `000035`). 99 Bikes is a Shopify storefront: the canonical
+host is the apex `99bikes.com.au` (`www` redirects to it), search uses
+`https://99bikes.com.au/search?q={query}`, and its card brings the
+`search.fieldSelector` `input[type="search"][name="q"]`. Amazon AU is the
+Australian region of the existing Amazon brand (shared brand row **Amazon**,
+region **AU**; Amazon US keeps its `amazon` identity, hosts and hidden state
+unchanged): search uses `https://www.amazon.com.au/s?k={query}` with field
+selector `#nav-search-keywords` (the mobile searchbox; `#twotabsearchtextbox`
+matches nothing in the WebKit rendering). Both ship schema-8 `productSelection` rules
+independent of cart automation — 99 Bikes reads `.product-card` tiles and the
+`h1.product__title` heading for its `/products/<handle>` identity, Amazon AU
+reads `div.s-result-item[data-asin]` tiles and `#productTitle` for its
+ten-character ASIN (`/dp/<ASIN>` or `/gp/product/<ASIN>`) — so an exact product
+can be saved to that store's list from the website, or recognised by the
+browser share flow through the same store registration, without changing any
+retailer cart. Cart detection and retailer-cart Undo stay off for both; manual
+Mark Added/Skip/local Undo remain the shopping controls. Amazon AU's search
+now passes the inspector's unchanged acceptance criteria: the final
+identity-scoped probe with the original `coffee beans` + `dog food` queries
+counted 14 unique ASINs per query (13/14 and 14/14 matching; identity
+counting canonicalises same-product `/ref=` variants without merging
+unrecognised paths or filtering non-matches) and reflected **both** queries
+through the genuine mobile search control — visible `input#nav-search-keywords`
+(`role=searchbox`) exactly reflecting each query, plus a visible results
+heading containing it. Earlier reflection misses used desktop identifiers
+(`field-keywords`/`#twotabsearchtextbox`, absent in the mobile rendering)
+and facet text, which never counted as reflection. Amazon AU search is
+therefore **enabled** in JSON and native policy and selectable in normal
+discovery as the Amazon brand's AU region (see `VALIDATION.md`). 99 Bikes' search also
+passed its native probe once the probe web view was attached to a window
+(the site's search app injects results only under viewport-gated rendering,
+which a detached probe web view never triggers; see `VALIDATION.md`):
+`helmet` and `scooter` each reflected with 34/34 matching product links and
+no blockers, so its search is likewise enabled in JSON and native policy
+and it is selectable in normal discovery. See `VALIDATION.md` for the full
+probe evidence for both stores.
+
 ### Twenty-store expansion (1 November 2026 — partial delivery)
 
 Native store definitions use retailer JSON schema 7 (schema 8 for opt-in website
@@ -407,6 +450,10 @@ Walmart, Kroger and Target US enable automatic item search after read-only live 
 
 `LiveUSSearchTests` is an explicit opt-in, read-only iOS WebKit probe using nonpersistent data stores and GET-only exact-host navigation. Ordinary UI tests skip it. It records visible product links and a matching milk product without touching account settings, sign-in or carts. A recorded probe outcome alone does not certify login, cart detection or cart reversal.
 
+### US banner search verification (19 December 2026)
+
+Pick ’n Save, Fred Meyer, Ralphs, Smith’s, Fry’s, King Soopers and H-E-B now enable automatic item search (`https://www.<domain>/search?query={query}` for the Kroger banners and H-E-B) after read-only live probes on macOS (10 queries each in fresh nonpersistent WebKit; no sign-in, cart or ZIP changes). For the Kroger banners the promotion rule is calibrated against a same-queries Kroger control — the strict differential probe passes only 1/5 pairs even on Kroger itself (broad-term exact matching and consent dialogs over working results) — see `docs/adding-a-store.md` and `VALIDATION.md` for per-query counts, pooled rates (Kroger .717; banners .675–.741; H-E-B .751) and top-result examples. Cart detection and retailer-cart Undo remain disabled everywhere in this set; no Kroger selectors, product identity or login exception are inherited by the banners, and consent dialogs remain manual in the WebView. Safeway and Albertsons stay browsing/manual-only: their search pages rendered an empty shell (zero products, no reflection) in fresh WebKit on all 10 queries. Instacart also stays disabled: results render but the query is not reflected and retailers mix in one page, so its retailerSlug-scoped design gap stands. Amazon Fresh is **not** registered (shared `amazon.com` hosts; scoped-link handling for shared Fresh/Instacart product URLs is implemented in the share flow, but guided search remains a recorded design gap).
+
 ### Import source setup (30 October 2026)
 
 **Simplified controls:** Reminders list and Remove reminders after import now live on **Import from Paprika**, reached through the source chooser (including Settings → Import source → Paprika). Top-level Settings no longer duplicates these controls. The screen shows brief guidance, both controls, a mode-specific consequence and **Import to [store]**; supplementary guidance/help is collapsed under **More about importing**. Earlier Settings → Reminders list references below describe the old location, not the current UI. Preferences and import safeguards are unchanged.
@@ -428,6 +475,8 @@ Existing grocery rows, statuses, quantities, drafts, reminder links and retailer
 ### Share-sheet import (10 December 2026)
 
 The `ListRunnerShare` extension appears as **ListRunner** in the iOS share sheet for plain text. Sharing a Paprika grocery list, a note, an OurGroceries list, or any text with one item per line opens the **Add to ListRunner** review: ticked lines are parsed with the same `IngredientParser` the Paprika Reminders import uses (commas never split a line; common list markers are stripped), duplicates merge as manual adds do, and a destination is chosen each time (Inbox when on, then available enabled stores, starting from the last share choice or the last Add destination). OurGroceries sends a list from its iOS Share button as text and groups items by category with crossed-off items in their own section: category headings, the crossed-off heading and its items, checked lines (`☑`/`✓`/`- [x]`) and strikethrough-styled lines start unticked in the review, so only still-needed items are added unless ticked. There is no OurGroceries login or network access; its website ZIP/XLSX/JSON export is not imported (ListRunner has no file import). The chooser help row names OurGroceries alongside Paprika and Notes. Add queues one JSON file per share in the existing App Group container, beside — never inside — the SwiftData store, and the confirmation offers **Open ListRunner** to jump straight to the destination list (the queue file is written atomically first; if opening fails the sheet keeps the old “Open ListRunner to see them” message). Opening uses a single documented responder-chain helper (`ShareAppOpening.swift`) because Apple provides no supported share-extension route to the containing app — see the risk note in `plan.md`. The app drains the queue at launch and on becoming active through `ShoppingLists.stageAdd`, deleting each file only after its save succeeds; a destination that is no longer available keeps its file and offers another list or Discard. The `Import items` chooser also carries a non-importing explanation row. The Reminders import is now labelled **Apple Reminders** / **Import from Reminders** in display text only; preference keys and the stored `paprika` source value are unchanged. No Reminders-import text tells people to export from Paprika (removed 11 December 2026): Paprika appears only via the share-sheet route. Opening the app by URL (share-sheet Open button or widget) never runs a Reminders import, and the destination list clears any stale import notice left from an earlier attempt. Confirmed Reset Local Data clears the queue, the destination snapshot and the recorded ingested share IDs. Design: **Share-sheet import (proposal)** in the OpenPencil **List Runner — iOS 27** document.
+
+Sharing a product page from Safari or another iOS browser uses the same extension and queue: the share resolves to one sanitized product link (tracking parameters dropped, variant selections kept, short links never resolved by ListRunner) and a title when the browser vends one. The review edits the product name (never ingredient-parsed), quantity and destination; a registered store whose hosts match the page is preselected — the app publishes every registered store's hosts in the destination snapshot, so newly registered stores (for example Amazon AU or 99bikes, when their registrations land) match with no extension change. The product becomes a website product of that store only when the chosen list is that store and its definition allows the exact URL; a disabled or unknown site instead adds a plain item that keeps the link, with copy saying so, and Edit Item gains an **Open product page** button for those. When the page's store has no enabled list, the review also offers Inbox even while Inbox is off — saving there keeps the link without turning Inbox or any store on (find it in All items under Inbox; turning Inbox on adds its own list scope). Re-sharing the same URL merges quantity; the same title at a different URL stays a separate row. Browser-shared items store their sanitized link in schema V7 (`productURL`, never synced) and tapping one in its store reopens the exact page in the shopping sheet instead of searching. Plain-text Paprika, Notes and OurGroceries shares are unchanged. See `plan.md` → Browser share-sheet product import.
 
 ### Alternate Settings navigation (29 October 2026)
 

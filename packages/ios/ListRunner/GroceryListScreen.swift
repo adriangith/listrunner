@@ -231,7 +231,10 @@ struct ShoppingRootScreen: View {
             // explicit launch argument that is never saved in the scheme;
             // Release builds contain none of this.
             .onAppear {
-                if ProcessInfo.processInfo.arguments.contains("--share-open-proof") {
+                if ProcessInfo.processInfo.arguments.contains("--share-open-proof")
+                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-product")
+                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-amazonau")
+                    || ProcessInfo.processInfo.arguments.contains("--share-open-proof-99bikes") {
                     showingShareProof = true
                 }
             }
@@ -289,9 +292,18 @@ struct ShoppingRootScreen: View {
         shareImports.publishDestinations(ShareImportSnapshot(
             destinations: owners.map { owner in
                 let widget = widgetDescriptor(for: owner)
-                return ShareImportDestination(id: widget.id, name: widget.name, rgb: widget.rgb)
+                return ShareImportDestination(id: widget.id, name: widget.name, rgb: widget.rgb,
+                                              storeID: owner.store?.rawValue)
             },
-            preferredListID: preferred?.listID))
+            preferredListID: preferred?.listID,
+            // Registered-store hosts for browser-share matching, including
+            // stores that are currently off. New stores registered by the
+            // catalogue join automatically — no extension change needed.
+            knownStores: sessions.definitions.map { definition in
+                ShareKnownStore(storeID: definition.id.rawValue, displayName: definition.displayName,
+                                hosts: definition.allowedHosts.map { $0.lowercased() })
+            },
+            inboxListID: ListOwner.inboxListID))
     }
 
     // Drain the share queue through the manual-add path. A file is deleted
@@ -309,17 +321,35 @@ struct ShoppingRootScreen: View {
                 continue
             }
             guard let owner = ownersByListID[request.destinationListID],
-                  availableOwners.contains(owner) else {
+                  ShareImportDestinationChoice.allowsIngestion(
+                      destinationListID: request.destinationListID,
+                      availableListIDs: availableOwners.map(\.listID),
+                      inboxListID: ListOwner.inboxListID,
+                      isBrowserProduct: request.browserProduct != nil) else {
                 unavailable.append(request)
                 continue
             }
-            let entries = ShareTextParser.entries(fromLines: request.lines, parser: .application)
-            guard !entries.isEmpty else {
-                queue.remove(id: request.id)
-                continue
+            // Browser products keep their exact link and (only when the
+            // destination store really owns the URL) their store origin;
+            // an unusable queued product falls back to its plain-text
+            // name line through the ordinary text path below.
+            let promoted: [GroceryItem]
+            if let product = request.browserProduct,
+               let browserPromoted = ShareImportIngestion.ingestBrowserProduct(
+                   product, to: owner, allItems: allItems, context: modelContext,
+                   definition: owner.store.flatMap { store in
+                       sessions.definitions.first { $0.id == store }
+                   }) {
+                promoted = browserPromoted
+            } else {
+                let entries = ShareTextParser.entries(fromLines: request.lines, parser: .application)
+                guard !entries.isEmpty else {
+                    queue.remove(id: request.id)
+                    continue
+                }
+                promoted = ShareImportIngestion.ingest(entries: entries, to: owner,
+                                                         allItems: allItems, context: modelContext)
             }
-            let promoted = ShareImportIngestion.ingest(entries: entries, to: owner,
-                                                        allItems: allItems, context: modelContext)
             do {
                 try saveShoppingContext(modelContext)
             } catch {
@@ -470,7 +500,26 @@ struct ShoppingRootScreen: View {
 // way Paprika/Notes do, with plain-text token lines.
 private struct ShareProofActivityView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: ["shareopenmilk\nshareopeneggs"],
+        // --share-open-proof-product shares a page title plus its URL as
+        // two activity items, the way a browser's share sheet vends them
+        // (the presenting host is still ListRunner itself, not Safari —
+        // see ShareOpenButtonTests). The extension is exercised for real.
+        if ProcessInfo.processInfo.arguments.contains("--share-open-proof-product"),
+           let url = URL(string: "https://www.coles.com.au/product/share-browser-milk-1234567?utm_source=proof") {
+            return UIActivityViewController(activityItems: ["Share Browser Milk 2L | Coles", url],
+                                            applicationActivities: nil)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--share-open-proof-amazonau"),
+           let url = URL(string: "https://www.amazon.com.au/dp/B01CAADVJO") {
+            return UIActivityViewController(activityItems: ["Sample Amazon Product | Amazon AU", url],
+                                            applicationActivities: nil)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--share-open-proof-99bikes"),
+           let url = URL(string: "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022") {
+            return UIActivityViewController(activityItems: ["Met Vinci MIPS Helmet White 2022", url],
+                                            applicationActivities: nil)
+        }
+        return UIActivityViewController(activityItems: ["shareopenmilk\nshareopeneggs"],
                                  applicationActivities: nil)
     }
 
@@ -1903,7 +1952,10 @@ private struct AllItemsScreen: View {
                         }
                         // Browse cards use a VStack, so supply the vertical
                         // insets that native List rows already add in edit/store lists.
-                        .padding(.vertical, usesNativeGroupRows ? 0 : 11)
+                        // Native insetGrouped rows add 15pt top/bottom on
+                        // iOS 27 (measured: store Clear row half-height 37pt
+                        // with the 44pt button), matching the store row.
+                        .padding(.vertical, usesNativeGroupRows ? 0 : 15)
                         .accessibilityLabel("Clear \(group.title) list")
                         .accessibilityIdentifier("all-items-clear-\(group.id)")
                         .confirmationDialog("Clear your list?", isPresented: Binding(
@@ -2790,6 +2842,7 @@ struct GroceryListScreen: View {
     @State private var productActionsFrame: CGRect = .zero
     @State private var showStoreFrame: CGRect = .zero
     @State private var productEntryRevealTask: Task<Void, Never>?
+    @State private var productEntryRevealedForKeyboard = false
     @State private var isRevealingProductEntry = false
     @State private var productEntryRevealStatus = "idle"
     @State private var recentlyAddedItemIDs = Set<UUID>()
@@ -3226,6 +3279,11 @@ struct GroceryListScreen: View {
             }
             .onDisappear {
                 groceryInputFocused = false
+                // Resign directly, not only via the queued focus sync: while
+                // covered the async sync can be skipped (dismantled/window
+                // guards), leaving the editor first responder so returning
+                // reactivates the keyboard. All items already resigns here.
+                productEntryFocus.resignFirstResponder()
                 isListScreenVisible = false
                 onListVisibilityChange(false)
             }
@@ -3281,6 +3339,7 @@ struct GroceryListScreen: View {
                                 },
                                 onShare: canShareList ? { shareOptionsPresented = true } : nil) {
                     groceryInputFocused = false
+                    productEntryFocus.resignFirstResponder()
                     showingSettings = true
                 }
             }
@@ -3431,6 +3490,7 @@ struct GroceryListScreen: View {
         }
         .onChange(of: groceryInputFocused) { _, focused in
             productEntryRevealTask?.cancel()
+            productEntryRevealedForKeyboard = false
             if focused { revealFocusedProductEntry() }
         }
         .onChange(of: items.map(\.id)) { _, itemIDs in
@@ -3441,9 +3501,21 @@ struct GroceryListScreen: View {
             scrollToAddedItem(itemID, using: scrollProxy)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            revealFocusedProductEntry()
+            // Reveal once when the keyboard appears. Repeated shows
+            // (e.g. first-responder reloads while a row menu is
+            // presented) must not restart it: the reveal's isRevealing
+            // toggle flips keyboardDismissMode and re-evaluates the
+            // page, which re-presents the menu and re-fires
+            // keyboardDidShow — an endless loop. The flag is set only
+            // here, when a post-show reveal really starts; the
+            // focus-change reveal above runs before the show.
+            if !productEntryRevealedForKeyboard, groceryInputFocused, scrollTargetItemID == nil {
+                productEntryRevealedForKeyboard = true
+                revealFocusedProductEntry()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            productEntryRevealedForKeyboard = false
             #if DEBUG
             if let enabled = ProductEntryEditor.EntryTextView.lastResignAnimationsEnabled {
                 let updateEnabled = ProductEntryEditor.EntryTextView.lastFocusUpdateAnimationsEnabled == true
@@ -4392,6 +4464,14 @@ private struct ProductEntryEditor: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.isScrollEnabled = false
         view.returnKeyType = .continue
+        // Seed from the binding now: a recycled/remade editor must not sit
+        // empty until updateUIView, where a keystroke landing first could
+        // publish just itself over the restored draft.
+        view.text = text
+        context.coordinator.recordPublished(text)
+        if !text.isEmpty {
+            view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        }
         view.accessibilityIdentifier = accessibilityIdentifier
         view.accessibilityLabel = String(localized: "Type or paste products")
         view.onWindowAttachment = { [weak coordinator = context.coordinator] view in
@@ -4407,9 +4487,52 @@ private struct ProductEntryEditor: UIViewRepresentable {
         focusControl.view = view
         context.coordinator.parent = self
         context.coordinator.observeListScroll(from: view)
-        if view.text != text {
+        // The binding normally reads live at update time, but a coalesced
+        // delayed update can still carry an older published value during
+        // a rapid burst; the stale-snapshot guard below handles that.
+        // Applying a changed text still resets the selection (UIKit
+        // default), which made the next keystrokes
+        // insert at the wrong offset after a remake or external change
+        // (clear on Add, draft restore) and scrambled rapid typing.
+        // A cursor at the end of the old text was typing-appending, so it
+        // stays at the end of the new text; a focused editor's mid-text
+        // cursor is preserved (clamped). Preserving a raw offset instead
+        // stranded the cursor between characters ("scroll" -> "scrol
+        // Navigationl" in testing), and a remade/reused editor's stale
+        // offset must never be preserved — it resumes at the end.
+        if view.text != text, view.markedTextRange == nil {
+            // Stale-snapshot guard (diag5c event log, 18 Dec): during a
+            // rapid burst a coalesced delayed update can arrive carrying
+            // an older value this editor already published ("sc") while
+            // the live editor text is ahead ("scro"). Applying it
+            // truncates the draft mid-burst ("scroll" -> "scll"; whole
+            // words vanish the same way). A proper-prefix incoming value
+            // that this editor previously published, on the focused
+            // editor, is proof of that lag — skip the apply and re-sync
+            // the binding from the live text on the next runloop turn
+            // (writing @State during updateUIView is unsafe). Genuine
+            // external edits (clear on Add, suggestion apply, draft
+            // restore) are not earlier publishes of this editor, and
+            // clear is empty, so they still apply.
+            let isStaleSnapshot = view.isFirstResponder && !text.isEmpty
+                && view.text.hasPrefix(text) && context.coordinator.hasPublished(text)
+            if isStaleSnapshot {
+                DispatchQueue.main.async { [weak coordinator = context.coordinator, weak view] in
+                    guard let coordinator, let view, !coordinator.isDismantled,
+                          coordinator.parent.focusControl.view === view else { return }
+                    coordinator.parent.text = view.text
+                }
+                view.updatePlaceholder()
+                context.coordinator.synchronizeFocus(for: view)
+                return
+            }
+            let previousSelection = view.selectedRange
+            let wasAtEnd = previousSelection.location >= (view.text as NSString).length
             view.text = text
             view.invalidateIntrinsicContentSize()
+            let length = (text as NSString).length
+            let location = (wasAtEnd || !view.isFirstResponder) ? length : min(previousSelection.location, length)
+            view.selectedRange = NSRange(location: location, length: 0)
         }
         view.updatePlaceholder()
         context.coordinator.synchronizeFocus(for: view)
@@ -4430,6 +4553,17 @@ private struct ProductEntryEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ProductEntryEditor
         var isDismantled = false
+        // Every string this editor has published (plus its seed), most
+        // recent last, capped. Lets updateUIView recognise a coalesced
+        // delayed update carrying an older published value (stale
+        // snapshot) instead of truncating the live editor text with it.
+        private var publishedHistory: [String] = []
+        func recordPublished(_ value: String) {
+            guard !value.isEmpty else { return }
+            publishedHistory.append(value)
+            if publishedHistory.count > 64 { publishedHistory.removeFirst(publishedHistory.count - 64) }
+        }
+        func hasPublished(_ value: String) -> Bool { publishedHistory.contains(value) }
         private var focusUpdateScheduled = false
         private weak var listPan: UIPanGestureRecognizer?
         private var dismissedKeyboardForPan = false
@@ -4497,9 +4631,33 @@ private struct ProductEntryEditor: UIViewRepresentable {
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self else { return }
                 self.focusUpdateScheduled = false
-                guard !self.isDismantled, let view, view.window != nil,
-                      self.parent.focusControl.view === view else { return }
-                if self.parent.isFocused && !view.isFirstResponder { view.becomeFirstResponder() }
+                guard !self.isDismantled, let view, view.window != nil else { return }
+                if self.parent.isFocused {
+                    // Only the current editor may take focus (a recycled
+                    // editor must not steal it). The resign path below is
+                    // deliberately not identity-gated: when the binding is
+                    // false, no editor may stay first responder, and
+                    // skipping the resign because focusControl.view lags a
+                    // remade editor left the keyboard to reactivate when
+                    // the covered list reappeared.
+                    guard self.parent.focusControl.view === view else { return }
+                }
+                if self.parent.isFocused && !view.isFirstResponder {
+                    // A remade editor was seeded from the binding at make
+                    // time; the superseded editor may have accepted more
+                    // keystrokes since. Focusing before updateUIView
+                    // applies the latest binding would strand those
+                    // segments in the old editor and regress the draft
+                    // to this editor's shorter text on its next publish.
+                    // Re-apply the live binding synchronously here (main
+                    // thread: no keystroke can interleave), then focus.
+                    if view.text != self.parent.text, view.markedTextRange == nil {
+                        view.text = self.parent.text
+                        view.invalidateIntrinsicContentSize()
+                        view.selectedRange = NSRange(location: (self.parent.text as NSString).length, length: 0)
+                    }
+                    view.becomeFirstResponder()
+                }
                 else if !self.parent.isFocused && view.isFirstResponder { view.resignFirstResponder() }
             }
         }
@@ -4511,7 +4669,30 @@ private struct ProductEntryEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            // A dismantled editor must not publish frozen text over the
+            // live draft. Identity alone is the wrong guard here, though:
+            // focusControl.view lags a remade editor until its first
+            // updateUIView, so dropping this first responder's publish
+            // would let that update truncate the draft to the binding
+            // from before the remake. Adopt the responder instead; a
+            // view that is not first responder receives no edits.
+            guard !isDismantled else { return }
+            if parent.focusControl.view !== textView {
+                // Only the current editor may publish. A superseded editor
+                // that is no longer first responder can still be asked to
+                // publish (programmatic text changes, lagging delegate
+                // calls); its frozen text must not overwrite the live
+                // draft. A superseded editor that IS first responder is
+                // the one receiving keystrokes during the remake lag, so
+                // adopt it (the replacement editor then receives the
+                // advanced binding via updateUIView/focus-sync apply).
+                guard textView.isFirstResponder else {
+                    return
+                }
+                parent.focusControl.view = textView
+            }
             parent.text = textView.text
+            recordPublished(textView.text)
             (textView as? EntryTextView)?.updatePlaceholder()
             textView.invalidateIntrinsicContentSize()
         }
@@ -4880,6 +5061,20 @@ private struct ItemEditorSheet: View {
                             Text("Ticking a store adds it to that list; unticking removes it from there. An item is in Inbox on its own, or on one or more stores.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
+                    }
+                }
+                if let productURL = item.productURL,
+                   let sanitized = ShareBrowserProductParser.sanitizeURL(productURL),
+                   let url = URL(string: sanitized) {
+                    Section {
+                        Button {
+                            UIApplication.shared.open(url)
+                        } label: {
+                            Label("Open product page", systemImage: "arrow.up.forward.app")
+                        }
+                        .accessibilityIdentifier("item-open-product-page")
+                    } footer: {
+                        Text("Opens the shared product page in your browser. It does not change any store cart.")
                     }
                 }
                 Section {

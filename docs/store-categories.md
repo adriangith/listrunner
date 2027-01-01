@@ -27,22 +27,22 @@ Schema 7 is independent of SwiftData schema V3. `automationSchemaVersion`, capab
 
 ## Approved assignments
 
-These assignments cover all 33 registered destinations in the planning baseline, including temporarily unavailable stores. Regional destinations retain independent lists and sessions even when they share one category.
+These assignments cover all 45 registered destinations in the planning baseline, including temporarily unavailable stores. Regional destinations retain independent lists and sessions even when they share one category.
 
 | Category | Destinations |
 |---|---|
-| Grocery | Coles, Woolworths AU, Kroger, Morrisons, New World, Ocado, PAK’nSAVE, Sainsbury’s, Tesco, Waitrose |
+| Grocery | Coles, Woolworths AU, Fred Meyer, Fry’s, King Soopers, Kroger, Morrisons, New World, Ocado, PAK’nSAVE, Pick ’n Save, Ralphs, Sainsbury’s, Smith’s, Tesco, Waitrose, Safeway, Albertsons, H-E-B, Instacart |
 | Groceries & Home | Costco AU, Costco US, Walmart, Asda, Target US |
 | Clothing & Home | Kmart AU, Target Australia, BIG W, The Warehouse |
 | Home & Furniture | IKEA Australia |
-| Online Marketplace | Amazon US |
+| Online Marketplace | Amazon US, Amazon AU |
 | Hardware & Garden | Bunnings AU, Bunnings NZ |
 | Pharmacy & Beauty | Chemist Warehouse, Priceline, Boots, CVS, Walgreens |
 | Electronics | JB Hi-Fi |
 | Office Supplies | Officeworks |
 | Pet Supplies | Petbarn |
 | Automotive | Supercheap Auto |
-| Outdoor & Camping | BCF |
+| Outdoor & Camping | BCF, 99 Bikes |
 
 Grocery and Groceries & Home are intentionally separate groups. Target US is not Target Australia. Pharmacy/beauty is not a prescription-service guarantee; grocery does not imply fresh delivery, Amazon Fresh or Whole Foods; category membership does not certify that ListRunner can search or transact at that retailer.
 

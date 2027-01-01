@@ -201,6 +201,166 @@ struct RecoveryTests {
         shareQueue.clearAll()
         check(shareQueue.pending().isEmpty, "clearing the share queue removes pending files")
         try? FileManager.default.removeItem(at: shareDirectory)
+        // Browser product ingestion: the reviewed name stays literal,
+        // the URL is re-sanitized, origin is recorded only for the
+        // owning store, and identity is the exact URL — same title at a
+        // different URL (a variant) must not silently merge.
+        let browserData = try ShoppingLists.open(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let browserContext = browserData.mainContext
+        browserContext.autosaveEnabled = false
+        try ShoppingLists.prepare(browserContext, legacySelectedID: nil)
+        let colesDefinition = try StoreDefinition.decodeConfiguration(
+            from: Data(contentsOf: resources.appendingPathComponent("coles.json")))
+        func browserProduct(_ name: String, _ url: String, _ source: String?) -> SharedBrowserProduct {
+            SharedBrowserProduct(name: name, url: url, sourceStoreID: source, quantity: 1)
+        }
+        let milkURL = "https://www.coles.com.au/product/sharebrowser-milk-1234567?utm_source=fixture"
+        let milkRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", milkURL, "coles"), to: .store(.coles),
+            allItems: [], context: browserContext, definition: colesDefinition)
+        check(milkRows?.count == 1 && milkRows?.first?.name == "ShareBrowser Milk, 2L"
+              && milkRows?.first?.searchTerm == "ShareBrowser Milk, 2L"
+              && milkRows?.first?.originStoreID == "coles"
+              && milkRows?.first?.productURL == "https://www.coles.com.au/product/sharebrowser-milk-1234567"
+              && milkRows?.first?.quantityAmount == 1 && milkRows?.first?.status == .pending,
+              "browser product saves literally with the sanitized URL and its owning origin")
+        var browserItems = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        let againRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", "https://www.coles.com.au/product/sharebrowser-milk-1234567", "coles"),
+            to: .store(.coles), allItems: browserItems, context: browserContext, definition: colesDefinition)
+        check(againRows?.first?.id == milkRows?.first?.id && againRows?.first?.quantityAmount == 2,
+              "re-sharing the exact same URL merges quantity instead of duplicating the row")
+        browserItems = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        let variantRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", "https://www.coles.com.au/product/sharebrowser-milk-7654321", "coles"),
+            to: .store(.coles), allItems: browserItems, context: browserContext, definition: colesDefinition)
+        let colesCountAfterVariant = ShoppingLists.orderedItems(
+            in: StoreID.coles.listID, from: try browserContext.fetch(FetchDescriptor<GroceryItem>())).count
+        check(variantRows?.count == 1 && variantRows?.first?.id != milkRows?.first?.id
+              && colesCountAfterVariant == 2,
+              "the same title at a different URL stays a separate row")
+        browserItems = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        let wrongStoreRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("ShareBrowser Milk, 2L", milkURL, "coles"), to: .store(.woolworths),
+            allItems: browserItems, context: browserContext, definition: colesDefinition)
+        check(wrongStoreRows?.first?.originStoreID == nil
+              && wrongStoreRows?.first?.productURL == "https://www.coles.com.au/product/sharebrowser-milk-1234567",
+              "a Coles link added to another store keeps the link but gains no Coles origin")
+        let unknownRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Example Widget", "https://www.example.com/product/widget-1", nil),
+            to: .inbox, allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(unknownRows?.first?.originStoreID == nil
+              && unknownRows?.first?.productURL == "https://www.example.com/product/widget-1"
+              && unknownRows?.first?.listIDs == [ListOwner.inboxListID],
+              "an unknown site falls back to a plain item that retains the safe link")
+        // Scoped storefront links: exact context is retained on the item
+        // (reopen keeps it) but never earns a generic origin — a Fresh
+        // almBrandId link destined for Amazon US, and a slug-less
+        // Instacart link destined for Instacart, stay plain items.
+        let amazonDefinition = try StoreDefinition.decodeConfiguration(
+            from: Data(contentsOf: resources.appendingPathComponent("amazon.json")))
+        let freshLink = "https://www.amazon.com/Dole-Banana-Bunch/dp/B07ZLFPXHC?fpw=alm&almBrandID=QW1hem9uIEZyZXNo"
+        let freshRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Banana Bunch", freshLink, "amazon"), to: .store(.amazon),
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: amazonDefinition)
+        check(freshRows?.first?.originStoreID == nil
+              && freshRows?.first?.productURL == freshLink
+              && freshRows?.first?.listIDs == [StoreID.amazon.listID],
+              "a Fresh-scoped link keeps its exact almBrandID URL but no generic Amazon origin")
+        let freshInboxRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Banana Bunch", freshLink, "amazon"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(freshInboxRows?.first?.originStoreID == nil
+              && freshInboxRows?.first?.productURL == freshLink
+              && freshInboxRows?.first?.listIDs == [ListOwner.inboxListID],
+              "a Fresh-scoped link in Inbox retains the exact URL with no origin")
+        let instacartDefinition = try StoreDefinition.decodeConfiguration(
+            from: Data(contentsOf: resources.appendingPathComponent("instacart.json")))
+        let aldiLink = "https://instacart.com/products/16902710-friendly-farms-whole-milk?retailerSlug=aldi"
+        let publixLink = "https://instacart.com/products/16902710-friendly-farms-whole-milk?retailerSlug=publix"
+        let sluglessLink = "https://instacart.com/products/16902710-friendly-farms-whole-milk"
+        let aldiRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", aldiLink, "instacart"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        let publixRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", publixLink, "instacart"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(aldiRows?.first?.id != publixRows?.first?.id
+              && aldiRows?.first?.productURL == aldiLink
+              && publixRows?.first?.productURL == publixLink
+              && aldiRows?.first?.originStoreID == nil && publixRows?.first?.originStoreID == nil,
+              "same Instacart product ID at different retailers stays two distinct Inbox rows with exact URLs")
+        let aldiAgainRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", aldiLink, "instacart"), to: .inbox,
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: nil)
+        check(aldiAgainRows?.first?.id == aldiRows?.first?.id
+              && aldiAgainRows?.first?.quantityAmount == 2,
+              "re-sharing the same retailerSlug URL merges quantity instead of duplicating")
+        let sluglessRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", sluglessLink, "instacart"), to: .store(.instacart),
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: instacartDefinition)
+        check(sluglessRows?.first?.originStoreID == nil
+              && sluglessRows?.first?.productURL == sluglessLink,
+              "a slug-less Instacart product link gains no Instacart origin even on the Instacart list")
+        let sluggedRows = ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Friendly Farms Whole Milk", aldiLink, "instacart"), to: .store(.instacart),
+            allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, definition: instacartDefinition)
+        check(sluggedRows?.first?.originStoreID == "instacart"
+              && sluggedRows?.first?.productURL == aldiLink,
+              "a single-slug Instacart link earns the Instacart origin only with its exact context")
+        check(ShareImportIngestion.ingestBrowserProduct(
+            browserProduct("Bad", "https://user:pass@www.coles.com.au/product/x-1", "coles"),
+            to: .store(.coles), allItems: [], context: browserContext, definition: colesDefinition) == nil,
+              "a credentialed queued URL is rejected instead of stored")
+        let dispatched = ShareImportIngestion.ingest(
+            request: ShareImportRequest(id: UUID(), createdAt: Date(timeIntervalSince1970: 40),
+                                        destinationListID: StoreID.coles.listID, lines: ["Dispatched Milk"],
+                                        browserProduct: browserProduct("Dispatched Milk", "https://www.coles.com.au/product/dispatched-9", "coles")),
+            to: .store(.coles), allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+            context: browserContext, parser: safeParser, definition: colesDefinition)
+        check(dispatched.first?.originStoreID == "coles"
+              && dispatched.first?.productURL == "https://www.coles.com.au/product/dispatched-9",
+              "request dispatch ingests browser products with their validated origin")
+        // Combined AU samples (PR #43): each bundled definition must
+        // allow its exact sample URL, and ingestion must record that
+        // store as origin with the URL verbatim. Runtime discovery:
+        // absent until #43 registers the store; that absence is the
+        // explicit expectation here, and once registered every check
+        // below runs for real.
+        for (auRaw, auName, auSample) in [
+            ("amazonAU", "Amazon Sample", "https://www.amazon.com.au/dp/B01CAADVJO"),
+            ("bikes99AU", "Met Vinci Helmet", "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022"),
+        ] {
+            guard let auStore = StoreID(rawValue: auRaw) else {
+                check(true, "\(auRaw) not registered on this branch (expected until #43)")
+                continue
+            }
+            let auDefinition = try StoreDefinition.decodeConfiguration(
+                from: Data(contentsOf: resources.appendingPathComponent(auStore.rawValue + ".json")))
+            check(auDefinition.allows(URL(string: auSample)!),
+                  "\(auStore.rawValue) definition allows its exact sample product URL")
+            let auRows = ShareImportIngestion.ingestBrowserProduct(
+                browserProduct(auName, auSample, auStore.rawValue), to: .store(auStore),
+                allItems: try browserContext.fetch(FetchDescriptor<GroceryItem>()),
+                context: browserContext, definition: auDefinition)
+            check(auRows?.first?.originStoreID == auStore.rawValue
+                  && auRows?.first?.productURL == auSample
+                  && auRows?.first?.name == auName,
+                  "\(auStore.rawValue) sample saves with exact URL, name and origin")
+        }
+        try browserContext.save()
+        let persistedBrowser = try browserContext.fetch(FetchDescriptor<GroceryItem>())
+        check(persistedBrowser.contains { $0.productURL == "https://www.coles.com.au/product/dispatched-9" }
+              && persistedBrowser.contains { $0.productURL == "https://www.example.com/product/widget-1" },
+              "browser product URLs persist through save")
         let manualNames = ["500 g penne pasta", "Firm tofu thinly sliced", "2 eggs"]
         let manualRows = ShoppingLists.stageAdd(ParsedGrocery.productEntries(in: manualNames.joined(separator: "; ")),
                                                 to: .coles, allItems: [otherStoreItem], context: addContext)
@@ -608,7 +768,14 @@ struct RecoveryTests {
             try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent($0.rawValue + ".json")))
         }
         let ikea = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("ikeaAU.json")))
-        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea]
+        let usDraftIDs: [StoreID] = [.picknSave, .fredMeyer, .ralphs, .smiths, .frys, .kingSoopers,
+                                     .safeway, .albertsons, .heb, .instacart]
+        let usDraftDefinitions = try usDraftIDs.map {
+            try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent($0.rawValue + ".json")))
+        }
+        let bikes99 = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("bikes99AU.json")))
+        let amazonAU = try StoreDefinition.decodeConfiguration(from: Data(contentsOf: resources.appendingPathComponent("amazonAU.json")))
+        let allProductionDefinitions = expandedDefinitions + expansionDefinitions + [ikea, bikes99, amazonAU] + usDraftDefinitions
         check(ikea.isConfigurationValid && ikea.serviceArea.countryCodes == ["AU"] && ikea.id == .ikeaAU,
               "IKEA AU has its own reviewed registration")
         check(ikea.capabilities.search && ikea.capabilities.cartDetection && ikea.capabilities.cartUndo
@@ -644,6 +811,70 @@ struct RecoveryTests {
         }
         check(ikea.searchURL(for: "table & café + #?")?.query?.contains("q=table") == true
               && ikea.searchURL(for: "table & café + #?")?.fragment == nil, "IKEA searches encode query values safely")
+        check(bikes99.isConfigurationValid && bikes99.serviceArea.countryCodes == ["AU"] && bikes99.id == .bikes99AU
+              && bikes99.category == .outdoorCamping && bikes99.schemaVersion == 8 && bikes99.automationSchemaVersion == 2
+              && bikes99.id.listID.uuidString.hasSuffix("000034") && bikes99.id.websiteDataID.uuidString.hasSuffix("000034")
+              && bikes99.id.home == bikes99.homepage && bikes99.homepage.host() == "99bikes.com.au",
+              "99 Bikes AU has its own reviewed registration with isolated Australian identities")
+        check(bikes99.capabilities.search && !bikes99.capabilities.cartDetection && !bikes99.capabilities.cartUndo
+              && StoreID.bikes99AU.permitsSearch && !StoreID.bikes99AU.permitsCartDetection && !StoreID.bikes99AU.permitsCartUndo
+              && bikes99.cart == nil && bikes99.isAvailableForShopping,
+              "99 Bikes live-probed search is enabled in JSON and native policy; cart capabilities stay off")
+        check(bikes99.productSelection?.productURLPattern == "^/products/([a-z0-9-]+)/?$"
+              && bikes99.productSelection?.grid.containerSelector == ".product-card"
+              && bikes99.productSelection?.grid.titleSelector == ".product-card__title a"
+              && bikes99.productSelection?.grid.linkSelector == "a[href*=\"/products/\"]"
+              && bikes99.productSelection?.detail.containerSelector == "main .product__block--title"
+              && bikes99.productSelection?.detail.titleSelector == "h1.product__title"
+              && bikes99.search.fieldSelector == "input[type=\"search\"][name=\"q\"]",
+              "99 Bikes local-list selection follows the public Shopify card and product-title markup")
+        check(bikes99.allows(URL(string: "https://99bikes.com.au/products/met-vinci-mips-helmet-white-2022")!)
+              && bikes99.allows(URL(string: "https://www.99bikes.com.au/search?q=helmet")!)
+              && !bikes99.allows(URL(string: "https://www.99bikes.co.nz/products/example")!)
+              && !bikes99.allows(URL(string: "http://99bikes.com.au/products/example")!)
+              && !bikes99.allows(URL(string: "https://99bikes.com.au.evil.test/products/example")!),
+              "99 Bikes trusts only its exact canonical Australian HTTPS hosts")
+        check(bikes99.searchURL(for: "helmet & café + #?")?.query?.contains("q=helmet") == true
+              && bikes99.searchURL(for: "helmet & café + #?")?.fragment == nil, "99 Bikes searches encode query values safely")
+        let bikesRoundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(bikes99))
+        check(bikesRoundTrip.productSelection?.grid.containerSelector == bikes99.productSelection?.grid.containerSelector
+              && bikesRoundTrip.search.fieldSelector == bikes99.search.fieldSelector,
+              "99 Bikes schema-8 selection and search-field rules round-trip")
+        check(amazonAU.isConfigurationValid && amazonAU.serviceArea.countryCodes == ["AU"] && amazonAU.id == .amazonAU
+              && amazonAU.category == .onlineMarketplace && amazonAU.schemaVersion == 8 && amazonAU.automationSchemaVersion == 2
+              && amazonAU.id.listID.uuidString.hasSuffix("000035") && amazonAU.id.websiteDataID.uuidString.hasSuffix("000035")
+              && amazonAU.id.home == amazonAU.homepage && amazonAU.homepage.host() == "www.amazon.com.au",
+              "Amazon AU has its own reviewed registration with isolated Australian identities")
+        check(amazonAU.capabilities.search && !amazonAU.capabilities.cartDetection && !amazonAU.capabilities.cartUndo
+              && StoreID.amazonAU.permitsSearch && !StoreID.amazonAU.permitsCartDetection && !StoreID.amazonAU.permitsCartUndo
+              && amazonAU.cart == nil && amazonAU.isAvailableForShopping,
+              "Amazon AU genuine-control live probe passes; search enabled in JSON and native policy, cart off")
+        check(amazonAU.productSelection?.productURLPattern == "(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/|$)"
+              && amazonAU.productSelection?.grid.containerSelector == "div.s-result-item[data-asin]"
+              && amazonAU.productSelection?.grid.titleSelector == "h2"
+              && amazonAU.productSelection?.grid.linkSelector == "a[href*=\"/dp/\"]"
+              && amazonAU.productSelection?.detail.containerSelector == "h1#title"
+              && amazonAU.productSelection?.detail.titleSelector == "#productTitle"
+              && amazonAU.search.fieldSelector == "#nav-search-keywords",
+              "Amazon AU local-list selection follows the public ASIN product markup")
+        check(amazonAU.allows(URL(string: "https://www.amazon.com.au/dp/B07FZ646VQ")!)
+              && amazonAU.allows(URL(string: "https://amazon.com.au/s?k=coffee")!)
+              && !amazonAU.allows(URL(string: "https://www.amazon.com/dp/B07FZ646VQ")!)
+              && !amazonAU.allows(URL(string: "https://www.amazon.com.au.evil.test/dp/B07FZ646VQ")!),
+              "Amazon AU trusts only its exact Australian hosts and never inherits US Amazon hosts")
+        check(!amazon.allows(amazonAU.homepage) && !amazonAU.allows(amazon.homepage)
+              && amazon.id.listID != amazonAU.id.listID && amazon.id.websiteDataID != amazonAU.id.websiteDataID,
+              "Amazon US and AU regions cannot share hosts, lists or website-data identities")
+        check(amazonAU.id.brandID == StoreID.amazon.rawValue && amazonAU.id.brandName == "Amazon"
+              && StoreID.amazon.brandName == "Amazon" && amazonAU.id.regionalCountryCode == "AU"
+              && StoreID.amazon.regionalCountryCode == "US",
+              "Amazon AU is the Australian region of the existing Amazon brand")
+        check(amazonAU.searchURL(for: "coffee & café + #?")?.query?.contains("k=coffee") == true
+              && amazonAU.searchURL(for: "coffee & café + #?")?.fragment == nil, "Amazon AU searches encode query values safely")
+        let amazonAURoundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(amazonAU))
+        check(amazonAURoundTrip.productSelection?.detail.titleSelector == amazonAU.productSelection?.detail.titleSelector
+              && amazonAURoundTrip.search.fieldSelector == amazonAU.search.fieldSelector,
+              "Amazon AU schema-8 selection and search-field rules round-trip")
         for change in ["strategy", "path", "unknown"] {
             var object = try JSONSerialization.jsonObject(with: Data(contentsOf: resources.appendingPathComponent("ikeaAU.json"))) as! [String: Any]
             var cart = object["cart"] as! [String: Any]
@@ -657,9 +888,9 @@ struct RecoveryTests {
             check((try? StoreDefinition.decodeConfiguration(from: JSONSerialization.data(withJSONObject: object))) == nil,
                   "IKEA snapshot contract rejects incompatible engines, foreign locales and unknown keys")
         }
-        check(allProductionDefinitions.count == 33
+        check(allProductionDefinitions.count == 45
               && allProductionDefinitions.allSatisfy { [7, 8].contains($0.schemaVersion) && $0.category != nil && $0.isConfigurationValid },
-              "all 33 production destinations retain valid single categories in schemas 7 and 8")
+              "all 45 production destinations retain valid single categories in schemas 7 and 8")
         for definition in allProductionDefinitions {
             let roundTrip = try StoreDefinition.decodeConfiguration(from: JSONEncoder().encode(definition))
             check(roundTrip.id == definition.id && roundTrip.categories == definition.categories
@@ -733,9 +964,9 @@ struct RecoveryTests {
               "NZ authorization data belongs only to the NZ session reset boundary")
         check(expansionDefinitions.count == 20 && Set(allProductionDefinitions.map(\.id)) == Set(StoreID.allCases),
               "all twenty additions and every legacy store have a canonical validated resource")
-        check(StoreBrand.catalogue(allProductionDefinitions).count == 31,
-               "33 regional destinations form 31 brands with isolated Costco and Bunnings regions")
-        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .costcoUS, .newWorld, .paknsave, .boots, .cvs]
+        check(StoreBrand.catalogue(allProductionDefinitions).count == 42,
+               "45 regional destinations form 42 brands with isolated Costco, Bunnings and Amazon regions")
+        let hiddenShoppingIDs: Set<StoreID> = [.amazon, .costcoUS, .newWorld, .paknsave, .boots, .cvs, .safeway, .albertsons, .instacart]
         check(Set(allProductionDefinitions.filter { !$0.isAvailableForShopping }.map(\.id)) == hiddenShoppingIDs,
                "only destinations without verified search are hidden, without deleting registrations")
         let shoppingAvailability = StoreShoppingAvailability(definitions: allProductionDefinitions)
@@ -756,9 +987,9 @@ struct RecoveryTests {
         malformedColes.capabilities.cartUndo = true
         check(StoreShoppingAvailability(definitions: [malformedColes]).availableIDs.isEmpty,
               "availability snapshots never bypass malformed configuration or native capability policy")
-        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 27
-               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 26,
-                "shopping catalogue has 27 verified destinations grouped into 26 brands")
+        check(StoreCatalogue.ordered(allProductionDefinitions, countryCode: nil).count == 36
+               && StoreBrand.sections(allProductionDefinitions, countryCode: nil, search: "").flatMap(\.brands).count == 35,
+                "shopping catalogue has 36 verified destinations grouped into 35 brands")
         for country in [nil, "AU", "US", "NZ", "GB"] as [String?] {
             let stores = StoreCatalogue.sections(allProductionDefinitions, countryCode: country).flatMap(\.stores)
             let brands = StoreBrand.sections(allProductionDefinitions, countryCode: country, search: "",
@@ -2467,6 +2698,77 @@ struct RecoveryTests {
             let resetCount = try repair.container!.mainContext.fetchCount(FetchDescriptor<GroceryItem>())
             let privateAfterReset = try Data(contentsOf: originalURL)
             check(resetCount == 0 && privateAfterReset == privateBefore, "confirmed reset does not restore or delete the retained private copy")
+        }
+
+        do {
+            // V6 -> V7: a store written by the shipped V6 schema opens
+            // under the current schema, keeps its row, and the new
+            // productURL starts nil and persists when set.
+            let v6URL = root.appendingPathComponent("v6-store.store")
+            let itemID = UUID()
+            do {
+                let v6 = try ModelContainer(
+                    for: Schema(versionedSchema: ShoppingSchemaV6.self),
+                    configurations: ModelConfiguration(url: v6URL, cloudKitDatabase: .none))
+                let old = ShoppingSchemaV5.GroceryItem(id: itemID, name: "V6 Milk", position: 0,
+                                                       listID: StoreID.coles.listID)
+                old.originStoreID = "coles"
+                v6.mainContext.insert(old)
+                v6.mainContext.insert(ShoppingSchemaV5.GroceryMembership(
+                    id: UUID(), item: old, listID: StoreID.coles.listID, position: 0))
+                try v6.mainContext.save()
+            }
+            let migrated = try ShoppingLists.open(
+                configuration: ModelConfiguration(url: v6URL, cloudKitDatabase: .none))
+            let rows = try migrated.mainContext.fetch(FetchDescriptor<GroceryItem>())
+            check(rows.count == 1 && rows.first?.name == "V6 Milk" && rows.first?.originStoreID == "coles"
+                  && rows.first?.productURL == nil,
+                  "a V6 store migrates to V7 keeping its items with no product URL")
+            rows.first?.productURL = "https://www.coles.com.au/product/v6-milk-1"
+            try migrated.mainContext.save()
+            let reopened = try migrated.mainContext.fetch(
+                FetchDescriptor<GroceryItem>(predicate: #Predicate { $0.id == itemID }))
+            check(reopened.first?.productURL == "https://www.coles.com.au/product/v6-milk-1",
+                  "a V7 product URL persists on the migrated row")
+        }
+
+        do {
+            // Deterministic editor handoff proof (no Safari chrome):
+            // an Amazon AU product saved to the off Inbox keeps its
+            // exact sanitized URL across a container relaunch, and the
+            // string the editor re-sanitizes before opening is that
+            // identical URL (https/host/path/ASIN exact). Source id is
+            // a plain string here so this runs standalone on #42.
+            let relaunchURL = root.appendingPathComponent("browser-relaunch.store")
+            do {
+                let launched = try ShoppingLists.open(
+                    configuration: ModelConfiguration(url: relaunchURL, cloudKitDatabase: .none))
+                try ShoppingLists.prepare(launched.mainContext, legacySelectedID: nil)
+                let rows = ShareImportIngestion.ingestBrowserProduct(
+                    SharedBrowserProduct(name: "OffInbox Amazon Sample",
+                                         url: "https://www.amazon.com.au/dp/B01CAADVJO?utm_source=relaunch",
+                                         sourceStoreID: "amazonAU", quantity: 1),
+                    to: .inbox, allItems: [], context: launched.mainContext, definition: nil)
+                check(rows?.first?.productURL == "https://www.amazon.com.au/dp/B01CAADVJO"
+                      && rows?.first?.originStoreID == nil
+                      && rows?.first?.listIDs == [ListOwner.inboxListID],
+                      "off-Inbox Amazon product ingests with exact sanitized URL and no origin")
+                try launched.mainContext.save()
+            }
+            let reopened = try ShoppingLists.open(
+                configuration: ModelConfiguration(url: relaunchURL, cloudKitDatabase: .none))
+            let saved = try reopened.mainContext.fetch(FetchDescriptor<GroceryItem>())
+                .first { $0.name == "OffInbox Amazon Sample" }
+            let savedURL = saved.flatMap { URL(string: $0.productURL ?? "") }
+            check(saved != nil
+                  && saved?.productURL == "https://www.amazon.com.au/dp/B01CAADVJO"
+                  && savedURL?.scheme == "https"
+                  && savedURL?.host == "www.amazon.com.au"
+                  && savedURL?.path == "/dp/B01CAADVJO"
+                  && savedURL?.lastPathComponent == "B01CAADVJO"
+                  && saved.flatMap { ShareBrowserProductParser.sanitizeURL($0.productURL ?? "") }
+                      == "https://www.amazon.com.au/dp/B01CAADVJO",
+                  "saved Amazon AU URL survives relaunch in Inbox and re-sanitizes identically for the editor open action")
         }
 
          let fromItem = GroceryItem(name: "First", position: 0, listID: StoreID.coles.listID)

@@ -256,22 +256,86 @@ enum ShoppingSchemaV4: VersionedSchema {
     }
 }
 
+// Version 5 froze the live classes as shipped (memberships, originating
+// store, status/widget revisions). They are frozen copies below because
+// the live GroceryItem gained `productURL` in V7: V5/V6 must keep their
+// shipped shapes (the exact fields the live classes had through V6).
 enum ShoppingSchemaV5: VersionedSchema {
     static var versionIdentifier = Schema.Version(5, 0, 0)
     static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self] }
+
+    @Model final class GroceryItem {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var searchTerm: String
+        var quantityAmount: Double?
+        var quantityUnit: String?
+        var statusRawValue: String
+        var position: Int
+        var listID: UUID? = nil
+        var paprikaReminderID: String? = nil
+        var originStoreID: String? = nil
+        var statusRevision: UUID? = nil
+        var widgetTickRevision: UUID? = nil
+        var widgetPreviousStatusRevision: UUID? = nil
+        var widgetReminderWritePending: Bool? = nil
+        @Relationship(deleteRule: .cascade, inverse: \GroceryMembership.item)
+        var memberships: [GroceryMembership] = []
+
+        init(id: UUID = UUID(), name: String, position: Int, listID: UUID?) {
+            self.id = id; self.name = name; searchTerm = name
+            statusRawValue = GroceryStatus.pending.rawValue
+            self.position = position; self.listID = listID
+        }
+    }
+
+    @Model final class GroceryList {
+        @Attribute(.unique) var id: UUID
+        var storeID: String
+        var selectedItemID: UUID?
+        var lastActiveDay: String?
+
+        init(id: UUID, storeID: String, selectedItemID: UUID? = nil, lastActiveDay: String? = nil) {
+            self.id = id; self.storeID = storeID; self.selectedItemID = selectedItemID; self.lastActiveDay = lastActiveDay
+        }
+    }
+
+    @Model final class GroceryMembership {
+        @Attribute(.unique) var id: UUID
+        var listID: UUID
+        var position: Int
+        var item: GroceryItem?
+
+        init(id: UUID, item: GroceryItem, listID: UUID, position: Int) {
+            self.id = id; self.item = item; self.listID = listID; self.position = position
+        }
+    }
 }
 
-// Version 6 adds SharedListMetadata for separate shared lists. V5 above
-// stays exactly as shipped (live classes) so existing stores keep their
-// version hash; V6 differs only by the new entity.
+// Version 6 adds SharedListMetadata for separate shared lists. It reuses
+// V5's frozen item/list/membership copies (entity names and shapes are
+// unchanged), so existing V6 stores keep their version hash; V6 differs
+// from V5 only by the new entity.
 enum ShoppingSchemaV6: VersionedSchema {
     static var versionIdentifier = Schema.Version(6, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [ShoppingSchemaV5.GroceryItem.self, ShoppingSchemaV5.GroceryList.self,
+         ShoppingSchemaV5.GroceryMembership.self, SharedListMetadata.self]
+    }
+}
+
+// Version 7 adds the optional sanitized browser-shared product URL to
+// the live GroceryItem. Additive (nil for every older row) and migrated
+// with a lightweight stage; older builds cannot open a V7 store, using
+// the existing local recovery instead.
+enum ShoppingSchemaV7: VersionedSchema {
+    static var versionIdentifier = Schema.Version(7, 0, 0)
     static var models: [any PersistentModel.Type] { [GroceryItem.self, GroceryList.self, GroceryMembership.self, SharedListMetadata.self] }
 }
 
 enum ShoppingMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self, ShoppingSchemaV5.self, ShoppingSchemaV6.self]
+        [ShoppingSchemaV1.self, ShoppingSchemaV2.self, ShoppingSchemaV3.self, ShoppingSchemaV4.self, ShoppingSchemaV5.self, ShoppingSchemaV6.self, ShoppingSchemaV7.self]
     }
     static var stages: [MigrationStage] {
         [
@@ -279,13 +343,14 @@ enum ShoppingMigration: SchemaMigrationPlan {
             .lightweight(fromVersion: ShoppingSchemaV2.self, toVersion: ShoppingSchemaV3.self),
             .lightweight(fromVersion: ShoppingSchemaV3.self, toVersion: ShoppingSchemaV4.self),
             .lightweight(fromVersion: ShoppingSchemaV4.self, toVersion: ShoppingSchemaV5.self),
-            .lightweight(fromVersion: ShoppingSchemaV5.self, toVersion: ShoppingSchemaV6.self)
+            .lightweight(fromVersion: ShoppingSchemaV5.self, toVersion: ShoppingSchemaV6.self),
+            .lightweight(fromVersion: ShoppingSchemaV6.self, toVersion: ShoppingSchemaV7.self)
         ]
     }
 }
 
 enum ShoppingLists {
-    static let currentSchema = ShoppingSchemaV6.self
+    static let currentSchema = ShoppingSchemaV7.self
     static var schema: Schema { Schema(versionedSchema: currentSchema) }
 
     // Items on one list, ordered by that list's own positions. Rows written
@@ -335,6 +400,8 @@ enum ShoppingLists {
             let statusRevision: UUID?
             let position: Int
             let membershipPosition: Int?
+            let originStoreID: String?
+            let productURL: String?
         }
         private let rows: [Row]
 
@@ -346,7 +413,8 @@ enum ShoppingLists {
             rows = items.filter { $0.listIDs.contains(owner.listID) }.map {
                 Row(item: $0, listID: owner.listID, amount: $0.quantityAmount, unit: $0.quantityUnit,
                     status: $0.statusRawValue, statusRevision: $0.statusRevision, position: $0.position,
-                    membershipPosition: $0.membership(in: owner.listID)?.position)
+                    membershipPosition: $0.membership(in: owner.listID)?.position,
+                    originStoreID: $0.originStoreID, productURL: $0.productURL)
             }
         }
 
@@ -362,6 +430,8 @@ enum ShoppingLists {
                 if row.item.listID == row.listID && row.item.position != row.position {
                     row.item.position = row.position
                 }
+                if row.item.originStoreID != row.originStoreID { row.item.originStoreID = row.originStoreID }
+                if row.item.productURL != row.productURL { row.item.productURL = row.productURL }
             }
         }
     }
@@ -406,6 +476,46 @@ enum ShoppingLists {
         let ids = Set(promoted.map(\.id))
         let untouched = staged.filter { !ids.contains($0.id) }
         let ordered = insertion == .start ? promoted + untouched : untouched + promoted
+        for (index, item) in ordered.enumerated() {
+            setPosition(index, of: item, in: owner.listID, context: context)
+        }
+        return promoted
+    }
+
+    // Browser-shared products: identity is the exact sanitized URL, not
+    // the (editable) name. Re-sharing the same URL to the same list
+    // merges quantity and reactivates that row; the same title at a
+    // different URL (a variant, a different seller's page) creates a
+    // separate row instead of silently merging. A new row is a literal
+    // website product (no ingredient parsing): searchTerm is the name,
+    // and `originStoreID` is set only when the caller proved the URL
+    // belongs to the destination store. Promoted rows move to the end,
+    // like share-text ingestion.
+    @MainActor
+    static func stageAddBrowserProduct(name: String, quantity: Int, productURL: String,
+                                       originStoreID: String?, to owner: ListOwner,
+                                       allItems: [GroceryItem], context: ModelContext) -> [GroceryItem] {
+        var staged = orderedItems(in: owner.listID, from: allItems)
+        let promoted: [GroceryItem]
+        if let existing = staged.first(where: { $0.productURL == productURL }) {
+            existing.quantityAmount = (existing.quantityAmount ?? 0) + Double(max(1, quantity))
+            existing.status = .pending
+            if existing.originStoreID == nil, let originStoreID {
+                existing.originStoreID = originStoreID
+            }
+            promoted = [existing]
+        } else {
+            let item = GroceryItem(name: name, amount: Double(max(1, quantity)), unit: nil,
+                                   position: staged.count, listID: owner.listID)
+            item.productURL = productURL
+            item.originStoreID = originStoreID
+            context.insert(item)
+            context.insert(GroceryMembership(item: item, listID: owner.listID, position: staged.count))
+            staged.append(item)
+            promoted = [item]
+        }
+        let ids = Set(promoted.map(\.id))
+        let ordered = staged.filter { !ids.contains($0.id) } + promoted
         for (index, item) in ordered.enumerated() {
             setPosition(index, of: item, in: owner.listID, context: context)
         }

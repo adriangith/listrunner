@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 8,
+  "id": "amazonAU",
+  "category": "onlineMarketplace",
+  "automationSchemaVersion": 2,
+  "displayName": "Amazon AU",
+  "serviceArea": {"countryCodes": ["AU"]},
+  "homepage": "https://www.amazon.com.au",
+  "allowedHosts": ["www.amazon.com.au", "amazon.com.au"],
+  "search": {"strategy": "urlTemplate", "template": "https://www.amazon.com.au/s?k={query}", "resultsSelector": "div.s-result-item[data-asin]", "resultsTopOffset": 120, "fieldSelector": "#nav-search-keywords"},
+  "addedColor": {"red": 35, "green": 47, "blue": 62},
+  "brandColors": {
+    "primary": {"red": 35, "green": 47, "blue": 62},
+    "highlight": {"red": 255, "green": 153, "blue": 0}
+  },
+  "capabilities": {"search": true, "cartDetection": false, "cartUndo": false},
+  "productSelection": {
+    "productURLPattern": "(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/|$)",
+    "grid": {
+      "containerSelector": "div.s-result-item[data-asin]",
+      "titleSelector": "h2",
+      "linkSelector": "a[href*=\"/dp/\"]"
+    },
+    "detail": {
+      "containerSelector": "h1#title",
+      "titleSelector": "#productTitle"
+    }
+  },
+  "cart": null
+}

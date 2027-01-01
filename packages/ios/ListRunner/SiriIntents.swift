@@ -322,7 +322,10 @@ struct OpenListIntent: OpenIntent {
 // Free-form item text cannot appear in a phrase, so Siri asks for the items
 // after "Add items in ListRunner". List names can: they expand from the
 // enabled lists, refreshed when those change. Each intent keeps one phrase
-// without a list so Shortcuts also shows a generic tile that asks.
+// without a list so Shortcuts also shows a generic tile that asks. The
+// "Stock up" wording is a distinct-verb variant of the generic add phrase:
+// on a real phone "Add items in ListRunner" was claimed by Reminders, which
+// offered to create a "Runner" list instead of running this intent.
 struct ListRunnerShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -331,7 +334,8 @@ struct ListRunnerShortcuts: AppShortcutsProvider {
                 "Add items in \(.applicationName)",
                 "Add to my \(.applicationName) list",
                 "Add to \(\.$list) in \(.applicationName)",
-                "Add to my \(\.$list) list in \(.applicationName)"
+                "Add to my \(\.$list) list in \(.applicationName)",
+                "Stock up in \(.applicationName)"
             ],
             shortTitle: "Add Items",
             systemImageName: "plus.circle"

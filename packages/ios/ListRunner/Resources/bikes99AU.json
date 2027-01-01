@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 8,
+  "id": "bikes99AU",
+  "category": "outdoorCamping",
+  "automationSchemaVersion": 2,
+  "displayName": "99 Bikes",
+  "serviceArea": {"countryCodes": ["AU"]},
+  "homepage": "https://99bikes.com.au",
+  "allowedHosts": ["99bikes.com.au", "www.99bikes.com.au"],
+  "search": {"strategy": "urlTemplate", "template": "https://99bikes.com.au/search?q={query}", "resultsSelector": ".product-card", "resultsTopOffset": 120, "fieldSelector": "input[type=\"search\"][name=\"q\"]"},
+  "addedColor": {"red": 220, "green": 36, "blue": 30},
+  "brandColors": {
+    "primary": {"red": 220, "green": 36, "blue": 30},
+    "highlight": {"red": 25, "green": 25, "blue": 25}
+  },
+  "capabilities": {"search": true, "cartDetection": false, "cartUndo": false},
+  "productSelection": {
+    "productURLPattern": "^/products/([a-z0-9-]+)/?$",
+    "grid": {
+      "containerSelector": ".product-card",
+      "titleSelector": ".product-card__title a",
+      "linkSelector": "a[href*=\"/products/\"]"
+    },
+    "detail": {
+      "containerSelector": "main .product__block--title",
+      "titleSelector": "h1.product__title"
+    }
+  },
+  "cart": null
+}
